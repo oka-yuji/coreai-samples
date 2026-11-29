@@ -428,6 +428,7 @@ class CompareTests(unittest.TestCase):
             self.assertTrue(self.run_compare()["passed"])
         limits = {name: (size, limit) for name, size, limit in calls}
         self.assertEqual(limits["record.json"], (None, speculation.RECORD_LIMIT))
+        self.assertEqual(speculation.RECORD_LIMIT, 1 << 20)
         values = {"short": 26, "long": 1400}
         for name, rows in values.items():
             for output, width in (("hidden_states", HIDDEN), ("tap_hidden_states", 6 * HIDDEN)):
