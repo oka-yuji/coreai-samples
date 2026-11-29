@@ -62,7 +62,7 @@ def watched_arrays():
     return Watching("ndarray", (), {})
 
 FAKE = """#!{python}
-import hashlib, json, math, sys
+import hashlib, json, math, os, subprocess, sys, time
 from pathlib import Path
 import numpy as np
 
@@ -75,6 +75,11 @@ name = next(key for key, value in plan["conditions"].items() if value == [len(id
 change = plan["changes"].get(name, {{}})
 with Path(plan["calls"]).open("a") as calls:
     calls.write(name + "\\n")
+if change.get("hang"):
+    parent_file, child_file = change["hang"]
+    Path(child_file).write_text(str(subprocess.Popen(["sleep", "600"]).pid))
+    Path(parent_file).write_text(str(os.getpid()))
+    time.sleep(600)
 source = plan["sources"][name]
 hidden = plan["hidden"]
 reference = {{key: np.load(path) for key, path in plan["arrays"][source].items()}}
@@ -376,6 +381,47 @@ class CompareTests(unittest.TestCase):
                 result = self.run_compare({name: change}, label=label.replace(" ", "-"))
                 self.assertEqual([entry["name"] for entry in result["conditions"] if not entry["passed"]], [name])
                 self.assertTrue(self.conditions(result)[name]["problems"])
+
+    def test_a_verifier_that_does_not_finish_in_time_fails_only_its_condition_and_is_stopped_with_its_child(self):
+        parent_file, child_file, limit = Path(f"{self.verifier}.pid"), Path(f"{self.verifier}.child"), 0.8
+        self.write_fake({"short-c8": {"hang": [str(parent_file), str(child_file)]}})
+        self.addCleanup(kill_recorded, parent_file, child_file)
+        output = self.folder / "timed-out"
+        arguments = ["speculation", "--export", str(self.export), "--reference", str(self.reference),
+                     "--verifier", str(self.verifier), "--output", str(output)]
+        compare, printed, forced, finished = speculation.compare, io.StringIO(), [], threading.Event()
+
+        def stop_if_kept():
+            if not finished.wait(10):
+                forced.append(True)
+                kill_recorded(parent_file, child_file)
+
+        watchdog = threading.Thread(target=stop_if_kept, daemon=True)
+        watchdog.start()
+        try:
+            with mock.patch.object(speculation, "TIMEOUT_S", limit), mock.patch.object(sys, "argv", arguments), \
+                    mock.patch.object(speculation, "compare",
+                                      side_effect=lambda *items: compare(*items, self.contract)), \
+                    contextlib.redirect_stdout(printed):
+                code = speculation.main()
+        finally:
+            finished.set()
+            watchdog.join(10)
+        saved = read_json(output / "comparison.json")
+        message = f"the verifier did not finish within {limit} s"
+        entries = {entry["name"]: entry for entry in saved["conditions"]}
+        self.assertEqual(list(entries), [name for name, *_ in CONDITIONS])
+        self.assertEqual({name: (entry["passed"], entry["problems"]) for name, entry in entries.items()},
+                         {"short-c1": (True, []), "short-c8": (False, [message]), "long-main": (True, []),
+                          "long-prefill": (True, [])})
+        self.assertEqual((code, saved["passed"], forced), (1, False, []))
+        self.assertFalse((output / "failure.json").exists())
+        self.assertEqual(self.calls.read_text().split(), list(entries))
+        summary = json.loads(printed.getvalue())
+        self.assertEqual((summary["passed"], summary["conditions"]["short-c8"]["problems"]), (False, [message]))
+        found = recorded_numbers(parent_file, child_file)
+        self.assertEqual(len(found), 2)
+        self.assertEqual([vanished(number) for number in found], [True, True])
 
     def test_a_condition_that_cannot_be_compared_is_recorded_and_the_others_are_still_compared(self):
         original, calls = speculation.taps, []
