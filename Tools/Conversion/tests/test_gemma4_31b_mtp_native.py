@@ -222,6 +222,16 @@ class TopTwoTests(unittest.TestCase):
                 self.assertTrue(all(type(value) is float for value in probabilities))
 
     @unittest.skipIf(torch is None, "PyTorch is required")
+    def test_equal_best_logits_far_apart_in_a_large_vector_are_ranked_by_the_smaller_id(self):
+        for size, places in ((1000, [7, 250, 600, 999]), (262144, [5, 100, 70000, 200000])):
+            values = torch.zeros(size, dtype=torch.float32)
+            values[places] = 3.0
+            with self.subTest(size=size):
+                ids, probabilities = mtp_native.top_two(values)
+                self.assertEqual(ids, places[:2])
+                self.assertEqual(probabilities[0], probabilities[1])
+
+    @unittest.skipIf(torch is None, "PyTorch is required")
     def test_the_probabilities_are_those_of_a_softmax_of_temperature_one_in_float64(self):
         values = torch.tensor([10.0, 9.0, 0.0, -5.0], dtype=torch.float32)
         ids, probabilities = mtp_native.top_two(values)
@@ -295,10 +305,31 @@ class RoundingTests(unittest.TestCase):
     def test_a_value_beyond_the_range_of_float16_is_counted_as_not_finite(self):
         half, reference, statistics = mtp_native.rounded(self.arguments([1.0, 70000.0, -1e6, 2.0], [0.5, 1.0]))
         self.assertEqual(statistics["hidden_states"]["non_finite"], 2)
+        self.assertEqual(statistics["hidden_states"]["elements"], 4)
         self.assertEqual(statistics["hidden_states"]["changed"], 2)
         self.assertEqual(statistics["hidden_states"]["largest_difference"], 0.0)
         self.assertEqual(sum(statistics[name]["non_finite"] for name in ROUNDED if name != "hidden_states"), 0)
         self.assertTrue(torch.isinf(half[1]).any())
+
+
+@unittest.skipIf(np is None or torch is None, "NumPy and PyTorch are required")
+class RowFileTests(unittest.TestCase):
+    def test_a_tensor_of_another_type_than_its_input_is_refused_before_its_file_is_written(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        good = tuple(torch.zeros(shape, dtype=getattr(torch, dtype)) for shape, dtype in zip(
+            shapes(4, 3), TYPES))
+        mtp_native.write_row(folder / "good", good)
+        self.assertEqual(sorted(path.name for path in (folder / "good").iterdir()),
+                         sorted(["inputs.json"] + [f"{name}.bin" for name in NAMES]))
+        for number, other in ((0, torch.int64), (1, torch.float32), (2, torch.int64), (3, torch.float32), (4, torch.float64),
+                              (5, torch.float32), (6, torch.float64)):
+            changed = tuple(tensor.to(other) if index == number else tensor for index, tensor in enumerate(good))
+            case = folder / f"case-{number}"
+            with self.subTest(input=NAMES[number]), self.assertRaises(ValueError):
+                mtp_native.write_row(case, changed)
+            self.assertFalse((case / f"{NAMES[number]}.bin").exists())
+            self.assertFalse((case / "inputs.json").exists())
 
 
 @fixtures
@@ -488,11 +519,13 @@ class WrittenTests(Folder, unittest.TestCase):
     def test_a_value_that_is_not_finite_after_the_rounding_fails_the_run_and_still_leaves_the_record(self):
         path = self.feature()
         tensors = {key: value.to(torch.float32) for key, value in load_file(str(path)).items()}
+        tensors["postnorm"][1099, 0] = 1e5
         tensors["postnorm"][1104, 0] = 1e5
         save_file({key: value.to(torch.bfloat16).contiguous() for key, value in tensors.items()}, str(path))
         record = self.write()
         self.assertFalse(record["passed"])
-        self.assertEqual(record["rounding"]["hidden_states"]["non_finite"], 1)
+        self.assertEqual(record["rounding"]["hidden_states"]["non_finite"], 2)
+        self.assertEqual(record["rounding"]["hidden_states"]["elements"], 8 * 48)
         self.assertTrue(any("hidden_states" in problem for problem in record["problems"]))
         self.assertEqual(self.names(), LISTED)
         self.assertEqual(read_json(self.output / "record.json"), record)
@@ -507,8 +540,7 @@ class WrittenTests(Folder, unittest.TestCase):
         with patched:
             record = self.write()
         self.assertFalse(record["passed"])
-        self.assertEqual(len(record["problems"]), 8)
-        self.assertTrue(all(problem.startswith("row ") for problem in record["problems"]))
+        self.assertEqual([problem.split(":")[0] for problem in record["problems"]], [f"row {number}" for number in range(8)])
         self.assertEqual(read_json(self.output / "record.json"), record)
 
     def test_a_reference_that_is_not_finite_fails_the_run(self):
