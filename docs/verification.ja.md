@@ -53,7 +53,7 @@ swift build -c release
 .build/release/coreai-verify chat --model <bundle> --runtime own --max-tokens 64 --prompt "What is the capital of France? Answer with one word."
 ```
 
-`CoreAISamplesKit` フォルダで `swift test` を実行すると、使い回しの計画、解析器、サンプラー、文脈の詰め方、RAG の段落と日付のような、モデルの要らない試験が流れます。モデルを読む試験は、環境変数で有効にしたときだけ流れます。`COREAI_TEST_BUNDLES` にバンドルのフォルダを `:` で区切って並べると流れる試験と、専用の変数を持つ試験があります(例: Gemma 4 31B の呼び出しの形は `COREAI_GEMMA4_SHAPE_BUNDLES`、エンジンの追加の出力は `COREAI_OUTPUT_ROWS_BUNDLE`)。`AGENTS.md` に書いてある試験は、変数と流し方がそこにあり(呼び出しの形・追加の出力・仮の読みは [Gemma 4 31B engine checks](gemma4-31b-engine-checks.md))、ほかの試験の変数は、その試験のソースにあります。
+`CoreAISamplesKit` フォルダで `swift test` を実行すると、使い回しの計画、解析器、サンプラー、文脈の詰め方、RAG の段落と日付のような、モデルの要らない試験が流れます。モデルを読む試験は、環境変数で有効にしたときだけ流れます。`COREAI_TEST_BUNDLES` にバンドルのフォルダを `:` で区切って並べると流れる試験と、専用の変数を持つ試験があります(例: Gemma 4 31B の呼び出しの形は `COREAI_GEMMA4_SHAPE_BUNDLES`、エンジンの追加の出力は `COREAI_OUTPUT_ROWS_BUNDLE`)。`AGENTS.md` に書いてある試験は、変数と流し方がそこにあり、ほかの試験の変数は、その試験のソースにあります。
 
 ```bash
 cd CoreAISamplesKit
