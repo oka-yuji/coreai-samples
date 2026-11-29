@@ -761,8 +761,9 @@ themselves. The two outputs are new folders, one for the reference and one for t
   --output .local/conversion/gemma4_31b/speculation/comparison-float16
 ~~~
 
-It refuses an existing output before it reads anything, and stops without writing anything when its inputs cannot be
-compared. It runs `coreai-verify` once per condition, in a new process, and stops each call after 1,800 s:
+Once the command line is parsed (the parser reports a missing argument before anything else), it refuses an existing
+output before it reads anything, and stops without writing anything when its inputs cannot be compared. It runs
+`coreai-verify` once per condition, in a new process, and stops each call after 1,800 s:
 
 | Condition | Tokens | `--start` | `--chunk` | Compared rows |
 |---|---|---:|---:|---|
@@ -797,23 +798,24 @@ its size nor its SHA-256): the comparison is still written, with `passed` false,
 `comparison.json`. It writes `comparison.json` last, after every condition, so a folder with `comparison.json` is
 complete (its `passed` says whether the comparison passed).
 Its records follow the promises of `run` ([FP32 outputs of the first layers](#fp32-outputs-of-the-first-layers)): an
-error that reaches the tool itself (for example a failure while it writes `comparison.json`) leaves `failure.json`
-with the type of the error and no `comparison.json`, and when it cannot write `failure.json` either (a disk that stays
-full), neither record remains; SIGINT and SIGTERM are held back while it makes the folder and writes `comparison.json`
-or `failure.json`, and an interruption stops `coreai-verify` too, also when it arrives as the
-process starts. What `run` does not promise is not promised here either, and a folder with no record is unfinished. It
-reads the reference, the verifier, the export record and the `hidden_states` and `tap_hidden_states` files that
-`coreai-verify` writes only as regular files, opened without waiting and refusing a link as the last part of the path
-(a link given for `--verifier` is followed, because the path is resolved first), of the recorded size where a record
-gives one, and no further than a limit on the open file: 1 MiB for the reference record; for an array of the reference,
-the rows × width × 4 bytes of its values plus up to 64 KiB of header, and a recorded size outside that range is refused
-before the file is opened; the rows × width × 2 bytes of the file for each of those files; and 16 MiB for the export
-record and for the two bundle files that it keeps in memory (`main.hash` and `metadata.json`). It only hashes the other
-bundle files and the verifier, without keeping them: a bundle file must have its recorded size, and the verifier has no
-limit. It reads the header of an array of the reference first and refuses a shape, type (little-endian float32) or order
-other than the record's before it makes the array from the values. It resolves `--verifier` to an absolute path, then
-hashes that file and starts that same path. It prints a short summary, and the exit code is 0 only when the comparison
-passed. The specialization cache that `coreai-verify` makes stays in place; remove it yourself.
+error that reaches the tool after it has made the folder (for example a failure while it writes `comparison.json`)
+leaves `failure.json` with the type of the error and no `comparison.json`. When it cannot write `failure.json` either
+(for example when the volume of the output folder is full), neither record remains; treat a folder with no record as
+unfinished. SIGINT and SIGTERM are held back while it makes the folder and writes `comparison.json` or `failure.json`,
+and an interruption stops `coreai-verify` too, also when it arrives as the process starts. What `run` does not promise
+is not promised here either. It reads the reference, the verifier, the export record and the `hidden_states` and
+`tap_hidden_states` files that `coreai-verify` writes only as regular files, opened without waiting and refusing a link
+as the last part of the path (a link given for `--verifier` is followed, because the path is resolved first), of the
+recorded size where a record gives one, and no further than a limit on the open file: 1 MiB for the reference record;
+for an array of the reference, the rows × width × 4 bytes of its values plus up to 64 KiB of header, and a recorded size
+outside that range is refused before the file is opened; the rows × width × 2 bytes of the file for each of those files;
+and 16 MiB for the export record and for the two bundle files that it keeps in memory (`main.hash` and `metadata.json`).
+It only hashes the other bundle files and the verifier, without keeping them: a bundle file must have its recorded size,
+and the verifier has no limit. It reads the header of an array of the reference first and refuses a shape, type
+(little-endian float32) or order other than the record's before it makes the array from the values. It resolves
+`--verifier` to an absolute path, then hashes that file and starts that same path. It prints a short summary, and the
+exit code is 0 only when the comparison passed. The specialization cache that `coreai-verify` makes stays in place;
+remove it yourself.
 
 The numbers of the first six layers are in
 [docs/validation/gemma4-31b](../../../../docs/validation/gemma4-31b/README.md#outputs-for-speculation-read-by-the-own-engine-in-the-first-six-layers-702).
