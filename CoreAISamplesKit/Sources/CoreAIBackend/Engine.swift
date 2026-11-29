@@ -98,11 +98,11 @@ public final class Engine {
     public var stats = Stats()
     public var measuresPreparation = false
 
-    private var main: InferenceFunction?
-    private var prefillFunction: InferenceFunction?
+    private var main: EngineFunction?
+    private var prefillFunction: EngineFunction?
     private var context: Context
     private let logitsName: String
-    private let logitsDescriptor: NDArrayDescriptor
+    private let makeLogits: (Int) -> NDArray
     private var logitsArray: NDArray
     private var logitsRows = 1
     private var logitsOffset = 0
@@ -118,7 +118,7 @@ public final class Engine {
         try await self.init(bundle: bundle, contextLimit: contextLimit, markCachedLoadFailure: false)
     }
 
-    init(bundle: ModelBundle, contextLimit: Int?, markCachedLoadFailure: Bool) async throws {
+    convenience init(bundle: ModelBundle, contextLimit: Int?, markCachedLoadFailure: Bool) async throws {
         let clock = ContinuousClock()
         let start = clock.now
         let options = Self.specializationOptions()
@@ -161,28 +161,44 @@ public final class Engine {
             buffers.append(try StateBuffer(name: name, descriptor: state, capacity: min(256, limit)))
         }
 
+        let vocabSize = bundle.vocabSize
+        self.init(
+            vocabSize: vocabSize, contextLimit: limit, states: buffers, capacity: min(256, limit),
+            prefillChunkSize: Self.prefillChunkSize(
+                modelID: bundle.sourceModelID, assetHash: bundle.mainHash,
+                isHybrid: buffers.contains { $0.sequenceDim == nil },
+                physicalMemory: ProcessInfo.processInfo.physicalMemory),
+            callShapeRule: Self.callShapeRule(modelID: bundle.sourceModelID),
+            main: .model(main), prefill: prefillFunction.map(EngineFunction.model), logitsName: logitsName,
+            makeLogits: { NDArray(descriptor: logitsDescriptor.resolvingDynamicDimensions([1, $0, vocabSize])) },
+            loadStats: LoadStats(
+                cached: resolved.cached,
+                specializeSeconds: resolved.specializeSeconds,
+                totalSeconds: (clock.now - start) / .seconds(1),
+                requestedComputeUnit: Self.computeUnitName(options.preferredComputeUnitKind),
+                expectsFrequentReshapes: options.expectFrequentReshapes,
+                cacheQueryError: resolved.cacheQueryError))
+    }
+
+    init(
+        vocabSize: Int, contextLimit: Int, states: [StateBuffer], capacity: Int, prefillChunkSize: Int,
+        callShapeRule: CallShapeRule?, main: EngineFunction, prefill: EngineFunction?, logitsName: String,
+        makeLogits: @escaping (Int) -> NDArray, loadStats: LoadStats
+    ) {
         self.main = main
-        self.prefillFunction = prefillFunction
+        self.prefillFunction = prefill
         self.logitsName = logitsName
-        self.logitsDescriptor = logitsDescriptor
-        self.logitsArray = NDArray(descriptor: logitsDescriptor.resolvingDynamicDimensions([1, 1, bundle.vocabSize]))
-        self.context = Context(buffers: buffers, capacity: min(256, limit), limit: limit)
-        self.vocabSize = bundle.vocabSize
-        self.contextLimit = limit
-        self.hasPrefillFunction = prefillFunction != nil
-        self.isHybrid = buffers.contains { $0.sequenceDim == nil }
-        self.prefillChunkSize = Self.prefillChunkSize(
-            modelID: bundle.sourceModelID, assetHash: bundle.mainHash, isHybrid: isHybrid,
-            physicalMemory: ProcessInfo.processInfo.physicalMemory)
-        self.callShapeRule = Self.callShapeRule(modelID: bundle.sourceModelID)
-        self.scratch = [Float](repeating: 0, count: bundle.vocabSize)
-        self.loadStats = LoadStats(
-            cached: resolved.cached,
-            specializeSeconds: resolved.specializeSeconds,
-            totalSeconds: (clock.now - start) / .seconds(1),
-            requestedComputeUnit: Self.computeUnitName(options.preferredComputeUnitKind),
-            expectsFrequentReshapes: options.expectFrequentReshapes,
-            cacheQueryError: resolved.cacheQueryError)
+        self.makeLogits = makeLogits
+        self.logitsArray = makeLogits(1)
+        self.context = Context(buffers: states, capacity: capacity, limit: contextLimit)
+        self.vocabSize = vocabSize
+        self.contextLimit = contextLimit
+        self.hasPrefillFunction = prefill != nil
+        self.isHybrid = states.contains { $0.sequenceDim == nil }
+        self.prefillChunkSize = prefillChunkSize
+        self.callShapeRule = callShapeRule
+        self.scratch = [Float](repeating: 0, count: vocabSize)
+        self.loadStats = loadStats
     }
 
     static func resolveModel<Model>(
@@ -263,7 +279,7 @@ public final class Engine {
         if let prefillFunction, usePrefillFunction {
             for length in callLengths(from: context.tokens.count, count: rest.count - 1) {
                 let chunk = rest.prefix(length)
-                try await forward(prefillFunction, chunk, logits: false)
+                try await forward(prefillFunction, chunk, prefill: true, logits: false)
                 stats.prefillTokens += chunk.count
                 rest = rest.dropFirst(chunk.count)
                 onProgress(input.count - rest.count)
@@ -271,7 +287,7 @@ public final class Engine {
         }
         for length in callLengths(from: context.tokens.count, count: rest.count) {
             let chunk = rest.prefix(length)
-            try await forward(main, chunk, logits: true)
+            try await forward(main, chunk, prefill: false, logits: true)
             stats.prefillTokens += chunk.count
             rest = rest.dropFirst(chunk.count)
             onProgress(input.count - rest.count)
@@ -283,7 +299,7 @@ public final class Engine {
         guard let main else { throw EngineError.unloaded }
         try context.checkRoom(1)
         let start = ContinuousClock.now
-        try await forward(main, [token][...], logits: true)
+        try await forward(main, [token][...], prefill: false, logits: true)
         stats.decodeTokens += 1
         stats.decodeSeconds += (ContinuousClock.now - start) / .seconds(1)
     }
@@ -299,11 +315,11 @@ public final class Engine {
         guard let main else { throw EngineError.unloaded }
         try context.checkRoom(chunk.count)
         if usePrefillFunction, let prefillFunction {
-            let outputs = try Self.rowOutputs(names, of: prefillFunction.descriptor, except: nil)
-            try await forward(prefillFunction, chunk[...], logits: false, outputs: outputs)
+            let outputs = try Self.rowOutputs(names, of: prefillFunction, except: nil)
+            try await forward(prefillFunction, chunk[...], prefill: true, logits: false, outputs: outputs)
         } else {
-            let outputs = try Self.rowOutputs(names, of: main.descriptor, except: logitsName)
-            try await forward(main, chunk[...], logits: true, outputs: outputs)
+            let outputs = try Self.rowOutputs(names, of: main, except: logitsName)
+            try await forward(main, chunk[...], prefill: false, logits: true, outputs: outputs)
         }
     }
 
@@ -312,16 +328,17 @@ public final class Engine {
     }
 
     static func rowOutputs(
-        _ names: Set<String>, of function: InferenceFunctionDescriptor, except logits: String?
-    ) throws(OutputRowError) -> [String: NDArrayDescriptor] {
+        _ names: Set<String>, of function: EngineFunction, except logits: String?
+    ) throws(OutputRowError) -> [String: (Int) -> NDArray] {
         guard !names.isEmpty else { return [:] }
-        try OutputRows.check(names, outputNames: function.outputNames, except: logits)
-        var outputs: [String: NDArrayDescriptor] = [:]
+        let table = function.outputs
+        try OutputRows.check(names, outputNames: table.map(\.name), except: logits)
+        var outputs: [String: (Int) -> NDArray] = [:]
         for name in names {
-            guard case .ndArray(let descriptor) = function.outputDescriptor(of: name),
-                OutputRows.readable(descriptor.scalarType, shape: descriptor.shape)
+            guard let output = table.first(where: { $0.name == name })?.array,
+                OutputRows.readable(output.scalarType, shape: output.shape)
             else { throw .unreadableOutput(name) }
-            outputs[name] = descriptor
+            outputs[name] = output.make
         }
         return outputs
     }
@@ -368,7 +385,7 @@ public final class Engine {
         try context.restore(checkpoint)
         hasLogits = checkpoint.logits.count == vocabSize
         guard hasLogits else { return }
-        var array = NDArray(descriptor: logitsDescriptor.resolvingDynamicDimensions([1, 1, vocabSize]))
+        var array = makeLogits(1)
         array.mutableView(as: Float16.self).withUnsafeMutablePointer { pointer, _, _ in
             checkpoint.logits.withUnsafeBufferPointer { pointer.update(from: $0.baseAddress!, count: $0.count) }
         }
@@ -409,26 +426,44 @@ public final class Engine {
     }
 
     private func forward(
-        _ function: InferenceFunction, _ chunk: ArraySlice<Int32>, logits: Bool,
-        outputs: [String: NDArrayDescriptor] = [:]
+        _ function: EngineFunction, _ chunk: ArraySlice<Int32>, prefill: Bool, logits: Bool,
+        outputs: [String: (Int) -> NDArray] = [:]
     ) async throws {
         let prepareStart = measuresPreparation ? ContinuousClock.now : nil
         rowLayout.clear()
-        outputRows = OutputRows(
-            arrays: outputs.map { name, descriptor in
-                (
-                    name,
-                    NDArray(descriptor: descriptor.resolvingDynamicDimensions([1, chunk.count, descriptor.shape[2]]))
-                )
-            })
+        outputRows = OutputRows(arrays: outputs.map { name, make in (name, make(chunk.count)) })
         let end = context.tokens.count + chunk.count
         context.reserve(end)
         context.writeInputs(chunk)
+        if logits {
+            if logitsRows != chunk.count {
+                logitsArray = makeLogits(chunk.count)
+                logitsRows = chunk.count
+            }
+            logitsOffset = (chunk.count - 1) * logitsArray.strides[1]
+        }
+        let call = EngineCall(usesPrefillFunction: prefill, tokenCount: chunk.count, end: end, writesLogits: logits)
+        switch function {
+        case .model(let model): try await run(model, call, preparedSince: prepareStart)
+        case .fake(let fake, _): try fake(call, &context, &logitsArray, &outputRows)
+        }
+        context.tokens.append(contentsOf: chunk)
+        hasLogits = logits
+        outputRows.isRead = true
+        if logits {
+            rowLayout.update(
+                rows: chunk.count, strides: logitsArray.strides, interleaved: logitsArray.interleaveLayout != nil)
+        }
+    }
+
+    private func run(
+        _ function: InferenceFunction, _ call: EngineCall, preparedSince prepareStart: ContinuousClock.Instant?
+    ) async throws {
         let inputTokens = context.inputTokens
         let positions = context.positions
         var inputs = InferenceFunction.Inputs()
-        inputs.insert(inputTokens.rawView().slice(at: [0..<1, 0..<chunk.count]), for: "input_ids")
-        inputs.insert(positions.rawView().slice(at: [0..<1, 0..<end]), for: "position_ids")
+        inputs.insert(inputTokens.rawView().slice(at: [0..<1, 0..<call.tokenCount]), for: "input_ids")
+        inputs.insert(positions.rawView().slice(at: [0..<1, 0..<call.end]), for: "position_ids")
         var stateViews = InferenceFunction.MutableViews()
         for index in context.buffers.indices {
             let name = context.buffers[index].name
@@ -436,14 +471,8 @@ public final class Engine {
                 unsafe _overrideLifetime(context.buffers[index].array.mutableRawView(), borrowing: self), for: name)
         }
         var outputViews = InferenceFunction.MutableViews()
-        if logits {
-            if logitsRows != chunk.count {
-                logitsArray = NDArray(
-                    descriptor: logitsDescriptor.resolvingDynamicDimensions([1, chunk.count, vocabSize]))
-                logitsRows = chunk.count
-            }
+        if call.writesLogits {
             outputViews.insert(unsafe _overrideLifetime(logitsArray.mutableRawView(), borrowing: self), for: logitsName)
-            logitsOffset = (chunk.count - 1) * logitsArray.strides[1]
         }
         for index in outputRows.arrays.indices {
             let name = outputRows.arrays[index].name
@@ -452,13 +481,6 @@ public final class Engine {
         }
         if let prepareStart { stats.prepareSeconds += (ContinuousClock.now - prepareStart) / .seconds(1) }
         _ = try await function.run(inputs: inputs, states: stateViews, outputViews: outputViews)
-        context.tokens.append(contentsOf: chunk)
-        hasLogits = logits
-        outputRows.isRead = true
-        if logits {
-            rowLayout.update(
-                rows: chunk.count, strides: logitsArray.strides, interleaved: logitsArray.interleaveLayout != nil)
-        }
     }
 
     static func argmax(_ values: UnsafeBufferPointer<Float16>, scratch: inout [Float]) -> Int32 {
