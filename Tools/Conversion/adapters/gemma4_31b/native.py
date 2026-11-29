@@ -24,7 +24,7 @@ from .export import (BUNDLE, FUNCTIONS, INCOMPLETE, MARGIN_BYTES, PACKAGES as EX
                      required_bytes)
 from .layers import (CONDITIONS, CONTEXT_SCHEMA, PACKAGES as REFERENCE_PACKAGES, PARTS, QUANTIZED, REFERENCE_CHUNK,
                      WEIGHT_KINDS, check_layers, check_taps, joined, rounded_scale,
-                     kept_rows, tokens)
+                     kept_rows, terminated_as_interrupt, tokens)
 from .prepare import TOKENIZER_FILES, load_contract
 from .reference import LOADED_FILES, SWAP_INCREASE_LIMIT_BYTES
 
@@ -745,7 +745,8 @@ def main():
     for name in ("export", "reference", "verifier", "output"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     args = parser.parse_args()
-    result = compare(args.export, args.reference, args.verifier, args.output)
+    with terminated_as_interrupt():
+        result = compare(args.export, args.reference, args.verifier, args.output)
     print(json.dumps({"passed": result["passed"], "problems": result["problems"],
                       "conditions": {item["name"]: {"passed": item["passed"], "max_abs_logit": item.get("max_abs_logit")}
                                      for item in result["conditions"]}}, indent=2), flush=True)
