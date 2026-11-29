@@ -6,20 +6,25 @@ final class EngineFake {
     var calls: [EngineCall] = []
     var made: [String] = []
     var failure: (call: Int, afterWriting: Bool)?
+    var failureError: any Error = EngineFakeError.requested
+    var cancelsAt: Int?
+    var sentinelBeyondEnd = false
 
     func engine(
         contextLimit: Int = 64, capacity: Int = 4, chunk: Int = 4, rule: Engine.CallShapeRule? = nil,
-        prefillFunction: Bool = true, layout: (rowPadding: Int, elementStride: Int)? = nil
+        prefillFunction: Bool = true, fixedState: Bool = true, layout: (rowPadding: Int, elementStride: Int)? = nil
     ) -> Engine {
-        let states = [
+        var states = [
             StateBuffer(name: "k", scalarType: .float16, sequenceDim: 1, shape: [2, capacity, 3]) { shape in
                 ([shape[1] * 3, 3, 1], shape[1] * 12)
             },
             StateBuffer(name: "v", scalarType: .float32, sequenceDim: 0, shape: [capacity, 2]) { shape in
                 ([4, 1], shape[0] * 16)
             },
-            StateBuffer(name: "s", scalarType: .float16, sequenceDim: nil, shape: [4]) { _ in ([1], 8) },
         ]
+        if fixedState {
+            states.append(StateBuffer(name: "s", scalarType: .float16, sequenceDim: nil, shape: [4]) { _ in ([1], 8) })
+        }
         let run: EngineFunction.Run = { [self] call, context, logits, outputs in
             try self.run(call, &context, &logits, &outputs)
         }
@@ -62,16 +67,24 @@ final class EngineFake {
     ) throws {
         calls.append(call)
         let callIndex = calls.count - 1
-        if let failure, failure.call == callIndex, !failure.afterWriting { throw EngineFakeError.requested }
+        if let failure, failure.call == callIndex, !failure.afterWriting { throw failureError }
         let offset = call.end - call.tokenCount
         guard let k = context.buffers.firstIndex(where: { $0.name == "k" }),
             let v = context.buffers.firstIndex(where: { $0.name == "v" }),
-            let s = context.buffers.firstIndex(where: { $0.name == "s" }),
             offset >= 0, call.tokenCount <= context.inputTokens.shape[1], call.end <= context.positions.shape[1],
             call.end <= context.buffers[k].array.shape[1], call.end <= context.buffers[v].array.shape[0],
             !call.writesLogits || logits.shape[1] == call.tokenCount,
             outputs.arrays.allSatisfy({ $0.array.shape[1] == call.tokenCount })
         else { throw EngineFakeError.outOfRange }
+        let s = context.buffers.firstIndex(where: { $0.name == "s" })
+        if sentinelBeyondEnd {
+            for position in call.end..<context.buffers[k].array.shape[1] {
+                for head in 0..<2 {
+                    for column in 0..<3 { Self.write(&context.buffers[k].array, [head, position, column], 1999) }
+                }
+                for column in 0..<2 { Self.write(&context.buffers[v].array, [position, column], 1999) }
+            }
+        }
         let tokens = try (0..<call.tokenCount).map { try Self.value(context.inputTokens, [0, $0]) }
         let positions = try (0..<call.end).map { try Self.value(context.positions, [0, $0]) }
         for (row, token) in tokens.enumerated() {
@@ -82,7 +95,8 @@ final class EngineFake {
             }
             for column in 0..<2 { Self.write(&context.buffers[v].array, [offset + row, column], token * 7 + column) }
         }
-        var fixed = try (0..<4).map { try Self.value(context.buffers[s].array, [$0]) }
+        var fixed = [0, 0, 0, 0]
+        if let s { fixed = try (0..<4).map { try Self.value(context.buffers[s].array, [$0]) } }
         var sum = 0
         var trail = 0
         for position in 0..<call.end {
@@ -93,7 +107,7 @@ final class EngineFake {
             trail = (trail * 3 + positions[position] + 1) % 509
             guard position >= offset else { continue }
             let row = position - offset
-            fixed = fixed.indices.map { (fixed[$0] * 3 + tokens[row] + $0) % 251 }
+            if s != nil { fixed = fixed.indices.map { (fixed[$0] * 3 + tokens[row] + $0) % 251 } }
             if call.writesLogits {
                 for column in 0..<logits.shape[2] {
                     let value = (sum + trail * 17 + fixed[column % 4] * 19 + column * 23) % 1009
@@ -108,8 +122,9 @@ final class EngineFake {
                 }
             }
         }
-        for index in fixed.indices { Self.write(&context.buffers[s].array, [index], fixed[index]) }
-        if let failure, failure.call == callIndex, failure.afterWriting { throw EngineFakeError.requested }
+        if let s { for index in fixed.indices { Self.write(&context.buffers[s].array, [index], fixed[index]) } }
+        if let failure, failure.call == callIndex, failure.afterWriting { throw failureError }
+        if cancelsAt == callIndex { withUnsafeCurrentTask { $0?.cancel() } }
     }
 
     private static func value(_ array: NDArray, _ index: [Int]) throws -> Int {
