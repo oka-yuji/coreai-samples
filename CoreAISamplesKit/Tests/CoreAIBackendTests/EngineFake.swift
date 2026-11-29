@@ -84,24 +84,26 @@ final class EngineFake {
         }
         var fixed = try (0..<4).map { try Self.value(context.buffers[s].array, [$0]) }
         var sum = 0
+        var trail = 0
         for position in 0..<call.end {
             sum +=
                 try Self.value(context.buffers[k].array, [0, position, 0])
                 + Self.value(context.buffers[k].array, [1, position, 2])
                 + Self.value(context.buffers[v].array, [position, 1])
+            trail = (trail * 3 + positions[position] + 1) % 509
             guard position >= offset else { continue }
             let row = position - offset
             fixed = fixed.indices.map { (fixed[$0] * 3 + tokens[row] + $0) % 251 }
             if call.writesLogits {
                 for column in 0..<logits.shape[2] {
-                    let value = (sum + positions[position] * 17 + fixed[column % 4] * 19 + column * 23) % 1009
+                    let value = (sum + trail * 17 + fixed[column % 4] * 19 + column * 23) % 1009
                     Self.write(&logits, [0, row, column], value)
                 }
             }
             for index in outputs.arrays.indices {
                 let salt = ["hidden": 1, "tap": 2][outputs.arrays[index].name] ?? 0
                 for column in 0..<outputs.arrays[index].array.shape[2] {
-                    let value = (sum * 2 + positions[position] * 31 + fixed[column % 4] + column * 29 + salt) % 1013
+                    let value = (sum * 2 + trail * 31 + fixed[column % 4] + column * 29 + salt) % 1013
                     Self.write(&outputs.arrays[index].array, [0, row, column], value)
                 }
             }

@@ -12,17 +12,20 @@ import Testing
     private static func expected(_ history: [Int32]) -> [Row] {
         var rows: [Row] = []
         var sum = 0
+        var positionTrail = 0
         var fixed = [0, 0, 0, 0]
         for (position, token) in history.map({ Int($0) }).enumerated() {
             sum += 13 * token + 8
+            positionTrail = (3 * positionTrail + position + 1) % 509
             fixed = (0..<4).map { (3 * fixed[$0] + token + $0) % 251 }
             let total = sum
+            let trail = positionTrail
             let state = fixed
             rows.append(
                 (
-                    logits: (0..<7).map { Float16((total + 17 * position + 19 * state[$0 % 4] + 23 * $0) % 1009) },
-                    hidden: (0..<4).map { Float16((2 * total + 31 * position + state[$0 % 4] + 29 * $0 + 1) % 1013) },
-                    tap: (0..<6).map { Float16((2 * total + 31 * position + state[$0 % 4] + 29 * $0 + 2) % 1013) }
+                    logits: (0..<7).map { Float16((total + 17 * trail + 19 * state[$0 % 4] + 23 * $0) % 1009) },
+                    hidden: (0..<4).map { Float16((2 * total + 31 * trail + state[$0 % 4] + 29 * $0 + 1) % 1013) },
+                    tap: (0..<6).map { Float16((2 * total + 31 * trail + state[$0 % 4] + 29 * $0 + 2) % 1013) }
                 ))
         }
         return rows
