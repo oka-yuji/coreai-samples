@@ -1214,6 +1214,118 @@ synthetic drafter class in the converter environment and checks the names and ty
 against the descriptors that `export-weights` checks the assets against, the arrays against the class on the files, and
 that the logits follow the weights of the assistant and the table of the target, each when the other is the same.
 
+### Comparison of the assets with the reference values
+
+~~~sh
+.local/conversion/gemma4_31b/.venv/bin/python -m Tools.Conversion.adapters.gemma4_31b.mtp_native_compare \
+  --model Tools/Conversion/recipes/gemma4_31b/model.json \
+  --assistant Tools/Conversion/recipes/gemma4_31b/assistant.json \
+  --reference .local/conversion/gemma4_31b/drafter-inputs \
+  --records .local/conversion/gemma4_31b/spike-691/records \
+  --inputs .local/conversion/gemma4_31b/evaluation/G31-QC-v1-primary-inputs/inputs.jsonl \
+  --outputs .local/conversion/gemma4_31b/evaluation/runs/G31-QC-v1-primary-reference/outputs.jsonl \
+  --export .local/conversion/gemma4_31b/drafter-assets \
+  --verifier Tools/Verify/.build/release/coreai-verify \
+  --steps 7 --output .local/conversion/gemma4_31b/drafter-comparison
+~~~
+
+`adapters/gemma4_31b/mtp_native_compare.py` runs the two assets of `export-weights` through `coreai-verify function` on
+the input files that `mtp_native.py inputs` wrote, and compares what the assets return with the reference values of that
+tool. For each of the 47 rows it starts the verifier once for each asset, with `--repeat 3`, so 94 times. Build the
+verifier with `swift build --package-path Tools/Verify -c release --force-resolved-versions`. Run the tool under the
+shared machine lock, which it does not take itself: only `coreai-verify` loads a model, and the first run of each asset
+specializes it into the Core AI cache of the process `coreai-verify`, which the tool neither measures nor removes. The
+tool imports NumPy, PyTorch and safetensors and not the converter, and it reads no weight of the model or the
+assistant.
+
+- Arguments, all required and none with a default: `--model`, `--assistant`, `--records`, `--inputs` and `--outputs` as
+  for `mtp_native.py inputs`; `--reference`, the output folder of `mtp_native.py inputs`; `--export`, the output folder
+  of `export-weights`; `--verifier`, the executable `coreai-verify`; `--steps`, a whole number from 1 to 15, the same
+  as for those two tools; `--output`, a path that does not exist, a link included.
+- Checks before the output folder is made. The output path and `--steps` come first. Then `model.json` and
+  `assistant.json`, each opened once, without waiting and not through a link, regular files of at most 1,048,576 B; and the
+  rows, which are made again from `model.json` and the records of #691 by the functions of `mtp_native.py inputs`
+  (only the headers of the features are read) and must be, row by row, the number, `id`, `category`, `anchor`,
+  `output_index` and the lengths `sliding` and `full` that the reference record gives. A failure of one of these stops the
+  tool at once. The rest are collected, and the refusal lists them all: the quality contract of `Tools/LLMEvaluation`,
+  loaded and validated; the reference folder; the export folder; and the verifier, whose path is made absolute and
+  hashed and then used to start it. The reference record and the export record are read with a limit of 1,048,576 B. Each
+  must have the schema of its tool, `passed` true, no problem, `--steps` as `steps` and the SHA-256 of the two contracts
+  that were read, and the reference record must give the SHA-256 of the records of #691 that the rows were made from.
+  The type, shape and size of every file of the reference (the seven inputs of each row and the four arrays) are those
+  of the fixed definitions, the record must give the same, and each file is read to that size at most and its SHA-256
+  compared with the record; `inputs.json` is hashed with the size that the record gives; the logits and the
+  two best probabilities must be finite. In the files of the reference only the first problem is listed. In the
+  export, each asset must be equal to `mtp.expected_assets` (the function, the inputs, the outputs in their order, no
+  state, every parameter float16) and hold exactly its three files, which are hashed against the record
+  (`main.mlirb` is streamed and not kept); `main.hash` must be the recorded `main_hash`, which must be the SHA-256 of
+  `main.mlirb`. When one of these checks fails, and when an argument is missing or is one that the command does not
+  have, the tool stops and no folder or file is made.
+- Runs. First for the verification asset (function `verify_step`), then for the distribution asset (function `draft_7`
+  for `--steps 7`), for each row in order, the tool starts `coreai-verify function` with the asset folder, the function,
+  the `inputs.json` of the row in the reference folder, a new folder `ASSET/NNN` in the output folder and `--repeat 3`,
+  through `native.run_verifier` with the time limit `native.TIMEOUT_S`, 1,800 s. The standard error of a run is kept as
+  `ASSET/NNN.log` in the output folder. A run that fails (the exit code, the time limit, a record or an output file that
+  does not correspond) is recorded in `problems` of its row and asset, and the tool goes on with the other runs. The record
+  that the verifier prints is used only after the kind of each key is checked. It must give `record` as `function`,
+  `byte_order` as `little`, the function, the `main_hash` of the export, exactly the seven inputs of the row with the
+  names, types, shapes, sizes and SHA-256 of the reference record, exactly the outputs of the asset (names in their
+  order, types, shapes, sizes and the file `NAME.bin`), three calls and `repeat_identical` true. Each output file is read to
+  its expected size at most, and its SHA-256 compared with the record of the verifier, before it becomes an array.
+  `cache_query_error` of the record is not copied.
+- Judgement. The two limits are those of `layer1` in `Tools/LLMEvaluation/contract.json`: 0.03 for the probability
+  error and 0.01 for the near tie. Verification, for the one position of a row, as `verify_llm.compare` judges it:
+  no value of the logits of the asset (float16) that is not finite; the largest absolute difference of the probabilities
+  with those of the reference logits (float32) at most 0.03; and a different best token only as a near tie, which is
+  when the two best tokens are the same ones and the reference probabilities of the best token of the reference and of
+  the best token of the asset differ by at most 0.01. The divergence of the reference from the asset is recorded too.
+  Distribution: the tokens of the asset are those of `drafts.bin`, or at the first step where they differ the token of
+  the asset is the second best token of the reference and the two best probabilities of the reference differ by at most
+  0.01; the steps after the first difference are not compared. A row and asset with a problem in its run has no
+  judgement, and does not pass.
+- `comparison.json`, written last, holds no absolute path and no list of token IDs: `schema`, `passed`, `steps`,
+  `criteria` (the two limits, and the version and SHA-256 of the quality contract), `sources` (the SHA-256 of the two
+  contracts, `record.json`, `export.json` and the verifier), `assets` (the function and `main_hash` of each), `summary` and
+  `rows`. A row has the number, `id`, `category`, `anchor`, `output_index` and the lengths and, for each asset,
+  `problems`, `checks`, `passed`, the judgement and `verifier` (`cached`, `specialize_s`, `load_s` and `call_s` of the
+  record of the verifier). The judgement of the verification asset is the number of values that are not finite, the
+  largest probability error, the divergence, whether the best token is the same and whether a difference is a near tie;
+  that of the distribution asset is the outcome `match`, `near_tie` or `mismatch` and the number of the first step that
+  differs. The summary has the counts, the largest and the mean probability error, the largest divergence and how
+  often each step is the first that differs. `passed` is true only when no row and asset has a problem and every check of
+  every one is true. A run that did not pass keeps `comparison.json` with `passed` false, writes no `failure.json` and
+  exits with 1.
+- Records and interruptions. `comparison.json` is written last, after the files are checked a second time by the
+  function that checked them first, which must find the same SHA-256 of the two contracts, the two records and the
+  verifier, and the files that the records describe still as the records give them; where `comparison.json` exists, the
+  runs are complete. An error that stops the tool after the output folder is made (an exception, an
+  interruption, or a second check that differs) leaves `failure.json` (the schema and the name of the error) and no
+  `comparison.json`, and the folders and logs of the runs stay; a folder that holds neither is unfinished. SIGINT and
+  SIGTERM are held while the output folder is made and while `comparison.json` or `failure.json` is written, and raised
+  as an interruption when the section ends; one that arrives outside these sections is raised at once as
+  `KeyboardInterrupt`, stops the verifier that runs and its child processes, and takes the path of an error (in the main
+  thread SIGTERM raises it from the start of the command until the handler that was set before is set again). Four
+  cases are not guaranteed, each within a few instructions except the last: (1) another interruption that arrives
+  between the start of the handling of an error or an interruption and the start of the section that writes
+  `failure.json`, where no record may be left; (2) a SIGTERM that arrives after the handler that was set before is set
+  again, where that handler handles it and a `comparison.json` that was written stays; (3) an interruption that arrives
+  just as that handler is being set again, where the handler of the tool can stay in the process (the command ends
+  afterwards); (4) a `failure.json` that cannot be written, for example because the volume is full, where neither
+  record is left.
+- Limits. The second check finds a file that is different when it runs; a file that is replaced after the first check
+  and put back before the second one is not found by the checks. An input file that the verifier read in that time is
+  found through the SHA-256 that the verifier records for it, a file of an asset is not. The tool does not run an
+  asset itself and trusts the outputs of the verifier only as far as they are checked above. The reference values are
+  those of the class in float32 on the CPU, so a pass says that the assets are within the two limits of them on the 47
+  rows and nothing about other inputs. The seconds in the record are those of one run and are not judged.
+
+`Tools/Conversion/tests/test_gemma4_31b_mtp_native_compare.py` fixes the checks before the output folder is made (each
+refusal, with a folder that `mtp_native.py inputs` wrote and an export made by hand), the runs with a fake
+`coreai-verify` (the arguments that it gets, a record or an output file that does not correspond, a time limit, a run
+that cannot be compared), the judgement on logits and token lists made for each case, `comparison.json` and
+`failure.json`, the signals, the command stopped by SIGTERM while it waits for the verifier, and the arguments of the
+command. It runs in the reference environment, the converter environment and the system Python.
+
 ## Terms
 
 Gemma 4 31B is distributed under Apache-2.0. The weights stay outside Git.
