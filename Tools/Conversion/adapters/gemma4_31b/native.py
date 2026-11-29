@@ -36,6 +36,7 @@ TIMEOUT_S = 1800
 LARGEST = 2**63 - 1
 BLOCK_BYTES = 16 * 2**20
 EXPORT_LIMIT = 16 * 2**20
+RECORD_LIMIT = 1 << 20
 CRITERIA = {"max_abs_logit": MAX_ABS_LOGIT, "near_tie": NEAR_TIE}
 KNOWN_CALL = {"ends": [KNOWN_ENDS[0], KNOWN_ENDS[-1]], "shortest": KNOWN_SHORTEST}
 PREFILL_CHUNKS = (2048, 4096)
@@ -273,7 +274,7 @@ def layer_problems(record, contract, label):
 def load_reference(folder, contract, contract_path):
     import numpy as np
 
-    record, hashed, _ = read_record(folder / "record.json")
+    record, hashed, _ = read_record(folder / "record.json", RECORD_LIMIT)
     problems = [] if (record.get("schema"), record.get("implementation")) == (CONTEXT_SCHEMA, "original") else [
         "the reference is not a context run of the original implementation"]
     problems += layer_problems(record, contract, "reference")

@@ -1277,6 +1277,29 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(gone, [True, True])
         self.assertFalse((output / "comparison.json").exists())
 
+    def test_a_reference_record_above_the_limit_is_refused_and_not_read_beyond_the_limit_and_one_block(self):
+        contract, size = load_contract(self.contract), (self.reference / "record.json").stat().st_size
+        reads, real, fstat = [], os.read, os.fstat
+
+        def counting(descriptor, count):
+            block = real(descriptor, count)
+            reads.append(len(block))
+            return block
+
+        lying = lambda descriptor: types.SimpleNamespace(st_mode=fstat(descriptor).st_mode, st_size=100)
+        with mock.patch.object(native, "RECORD_LIMIT", size - 1), mock.patch.object(
+                native.os, "read", side_effect=counting), self.assertRaises(ValueError):
+            native.load_reference(self.reference, contract, self.contract)
+        self.assertEqual(reads, [])
+        with mock.patch.object(native, "RECORD_LIMIT", size - 1), mock.patch.object(
+                native.os, "fstat", side_effect=lying), mock.patch.object(
+                    native.os, "read", side_effect=counting), self.assertRaises(ValueError):
+            native.load_reference(self.reference, contract, self.contract)
+        self.assertEqual(sum(reads), size)
+        with mock.patch.object(native, "RECORD_LIMIT", size):
+            self.assertEqual(native.load_reference(self.reference, contract, self.contract)[3], [])
+        self.assertEqual(native.RECORD_LIMIT, 2**20)
+
 
 def awaited(event, finished, seconds=30):
     deadline = time.monotonic() + seconds
