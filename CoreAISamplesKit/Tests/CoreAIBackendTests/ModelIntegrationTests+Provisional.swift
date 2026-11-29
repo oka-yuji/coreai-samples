@@ -204,6 +204,7 @@ extension ModelIntegrationTests {
             bundle, prefix: rulePrefix, read: Array(tokens[100..<108]), keep: 8, next: Array(tokens[108..<111]))
 
         let comparisons: [String: [String: Any]] = [
+            "repeat": Self.judged(repeated, rule: sameCalls, hidden: repeatedHidden),
             "tail": Self.judged(
                 Self.compare(first.logits, tail.logits), rule: sameCalls,
                 hidden: Self.compareHidden(first.hidden, tail.hidden)),
@@ -223,8 +224,7 @@ extension ModelIntegrationTests {
         ]
         let report: [String: Any] = [
             "bundle": bundle.name, "main_hash": bundle.mainHash ?? NSNull(), "token_count": tokens.count,
-            "repeat": repeated, "repeat_hidden_states": repeatedHidden, "same_call_rule": sameCalls,
-            "capacity_kv": grown.capacity, "comparisons": comparisons,
+            "same_call_rule": sameCalls, "capacity_kv": grown.capacity, "comparisons": comparisons,
         ]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: URL(filePath: reportPath), options: .withoutOverwriting)
