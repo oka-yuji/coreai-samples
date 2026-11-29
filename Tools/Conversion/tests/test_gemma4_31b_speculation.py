@@ -23,8 +23,9 @@ from Tools.Conversion.adapters.gemma4_31b.prepare import TOKENIZER_FILES, load_c
 from Tools.Conversion.adapters.pinned import sha256
 from Tools.Conversion.storage import digest, read_json, write_json
 from Tools.Conversion.tests.test_gemma4_31b_layers import TEXT, complete_export, write_contract
-from Tools.Conversion.tests.test_gemma4_31b_native import (MAIN_HASH, bounded, edit, model_record, release,
-                                                           watched_children)
+from Tools.Conversion.tests.test_gemma4_31b_native import (MAIN_HASH, bounded, edit, interrupt_when_waiting,
+                                                           kill_recorded, model_record, recorded, recorded_numbers,
+                                                           release, vanished, watched_children)
 
 HIDDEN = TEXT["hidden_size"]
 MAIN_OUTPUTS = ("main.hidden_states", "main.tap_hidden_states")
@@ -815,6 +816,39 @@ class CompareTests(unittest.TestCase):
             self.assertEqual(speculation.main(), 0)
         self.assertEqual(seen, [layers.raise_interruption])
         self.assertIs(signal.getsignal(signal.SIGTERM), signal.SIG_DFL)
+
+    def test_the_command_stopped_by_sigterm_while_it_waits_for_the_verifier_stops_the_verifier_and_its_child(self):
+        parent_file, child_file = Path(f"{self.verifier}.pid"), Path(f"{self.verifier}.child")
+        self.verifier.write_text('#!/bin/sh\n[ -e "$0.pid" ] && exit 3\nsleep 600 &\necho $! > "$0.child"\n'
+                                 'echo $$ > "$0.pid"\nwait\n')
+        self.verifier.chmod(0o755)
+        output = self.folder / "interrupted"
+        arguments = ["speculation", "--export", str(self.export), "--reference", str(self.reference),
+                     "--verifier", str(self.verifier), "--output", str(output)]
+        compare, spare, forced, finished = speculation.compare, [], [], threading.Event()
+        spare_handler = lambda number, frame: spare.append(number)
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.signal(signal.SIGTERM, spare_handler))
+        gone = []
+        with watched_children() as (started, entered):
+            thread = threading.Thread(target=interrupt_when_waiting, daemon=True, args=(
+                signal.SIGTERM, entered, finished, lambda: recorded(parent_file, child_file),
+                lambda: kill_recorded(parent_file, child_file), forced))
+            thread.start()
+            try:
+                with mock.patch.object(sys, "argv", arguments), mock.patch.object(
+                        speculation, "compare", side_effect=lambda *items: compare(*items, self.contract)), \
+                        self.assertRaises(KeyboardInterrupt):
+                    speculation.main()
+                gone = [vanished(found) for found in recorded_numbers(parent_file, child_file)]
+            finally:
+                finished.set()
+                thread.join(10)
+                kill_recorded(parent_file, child_file)
+        self.assertEqual((forced, spare), ([], []))
+        self.assertEqual(gone, [True, True])
+        self.assertEqual(read_json(output / "failure.json"),
+                         {"schema": speculation.SCHEMA, "passed": False, "error": "KeyboardInterrupt"})
+        self.assertFalse((output / "comparison.json").exists())
 
     def test_the_command_prints_a_summary_and_exits_with_one_unless_it_passes(self):
         conditions = [{"name": "long-main", "passed": False, "problems": ["shape"], "checks": {"finite": True, "mixup": False}},
