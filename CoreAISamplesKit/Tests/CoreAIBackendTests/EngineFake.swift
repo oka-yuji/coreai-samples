@@ -4,6 +4,7 @@ import CoreAI
 
 final class EngineFake {
     var calls: [EngineCall] = []
+    var keyValueRanges: [[Int]] = []
     var made: [String] = []
     var failure: (call: Int, afterWriting: Bool)?
     var failureError: any Error = EngineFakeError.requested
@@ -78,13 +79,23 @@ final class EngineFake {
         else { throw EngineFakeError.outOfRange }
         let s = context.buffers.firstIndex(where: { $0.name == "s" })
         if sentinelBeyondEnd {
-            for position in call.end..<context.buffers[k].array.shape[1] {
+            for position in offset..<context.buffers[k].array.shape[1] {
                 for head in 0..<2 {
                     for column in 0..<3 { Self.write(&context.buffers[k].array, [head, position, column], 1999) }
                 }
                 for column in 0..<2 { Self.write(&context.buffers[v].array, [position, column], 1999) }
             }
         }
+        var range: [Int] = []
+        for head in 0..<2 {
+            for position in 0..<offset {
+                range += try (0..<3).map { try Self.value(context.buffers[k].array, [head, position, $0]) }
+            }
+        }
+        for position in 0..<offset {
+            range += try (0..<2).map { try Self.value(context.buffers[v].array, [position, $0]) }
+        }
+        keyValueRanges.append(range)
         let tokens = try (0..<call.tokenCount).map { try Self.value(context.inputTokens, [0, $0]) }
         let positions = try (0..<call.end).map { try Self.value(context.positions, [0, $0]) }
         for (row, token) in tokens.enumerated() {

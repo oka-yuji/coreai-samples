@@ -28,6 +28,12 @@ import Testing
         return rows
     }
 
+    private static func keyValueRange(_ history: [Int32]) -> [Int] {
+        let tokens = history.map { Int($0) }
+        let keys = (0..<2).flatMap { head in tokens.flatMap { token in (0..<3).map { 3 * token + 5 * head + $0 } } }
+        return keys + tokens.flatMap { token in (0..<2).map { 7 * token + $0 } }
+    }
+
     private static func top(_ values: [Float16]) -> Int32 {
         Int32(values.indices.reduce(0) { values[$1] > values[$0] ? $1 : $0 })
     }
@@ -90,7 +96,8 @@ import Testing
         "Keeping all, some or one of the provisional tokens leaves the tokens, the logits and the output row of the kept tokens without changing the statistics, and reading on matches reading the kept tokens from the start",
         arguments: [8, 4, 1])
     func keepLeavesTheKeptTokens(count: Int) async throws {
-        let engine = Self.engine(EngineFake(), chunk: 8)
+        let fake = EngineFake()
+        let engine = Self.engine(fake, chunk: 8)
         let prefix: [Int32] = [11, 4, 9]
         let read: [Int32] = [2, 7, 1, 8, 2, 8, 1, 8]
         try await engine.prefill(prefix)
@@ -108,6 +115,7 @@ import Testing
         #expect(
             engine.stats.prefillSeconds == stats.prefillSeconds && engine.stats.decodeSeconds == stats.decodeSeconds)
         try await engine.step(13)
+        #expect(fake.keyValueRanges.last == Self.keyValueRange(history))
         history.append(13)
         #expect(try Self.lastLogits(engine) == Self.expected(history).last?.logits)
         try await engine.readInOneCall([6, 5], outputs: ["hidden"])
@@ -125,7 +133,9 @@ import Testing
         "Two runs that keep the same tokens and differ only in the discarded tail read on to the same logits, outputs, tokens and capacity, also when the rows of the states past the positions hold sentinel values"
     )
     func discardedTailDoesNotChangeWhatFollows() async throws {
-        func run(tail: [Int32], sentinel: Bool) async throws -> (rows: [[Float16]], tokens: [Int32], capacity: Int) {
+        func run(tail: [Int32], sentinel: Bool) async throws -> (
+            rows: [[Float16]], tokens: [Int32], capacity: Int, ranges: [[Int]]
+        ) {
             let fake = EngineFake()
             let engine = Self.engine(fake, chunk: 8)
             try await engine.prefill([3, 1, 4])
@@ -139,15 +149,17 @@ import Testing
             }
             try await engine.readInOneCall([5, 3], outputs: ["hidden"])
             rows += [try engine.logits(row: 0), try engine.logits(row: 1), try engine.output("hidden", row: 1)]
-            return (rows, engine.tokens, engine.kvCapacity)
+            return (rows, engine.tokens, engine.kvCapacity, Array(fake.keyValueRanges.suffix(4)))
         }
         let first = try await run(tail: [9, 2, 6, 5, 3, 5], sentinel: false)
         let second = try await run(tail: [8, 8, 8, 1, 1, 1], sentinel: true)
         #expect(first.rows == second.rows)
         #expect(first.tokens == second.tokens && first.capacity == second.capacity)
+        #expect(first.ranges == second.ranges)
         let history: [Int32] = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3]
         let rows = Self.expected(history)
         #expect(first.tokens == history)
+        #expect(first.ranges == [5, 6, 7, 8].map { Self.keyValueRange(Array(history[..<$0])) })
         #expect(
             first.rows == [
                 rows[4].logits, rows[4].hidden, rows[5].logits, rows[6].logits, rows[7].logits, rows[8].logits,
@@ -159,7 +171,8 @@ import Testing
         "Discarding a provisional read brings back the tokens, the logits, whether there are logits and the outputs from before it, also when there were no logits, and reading on matches the tokens without the provisional ones"
     )
     func discardBringsBackTheEarlierState() async throws {
-        let engine = Self.engine(EngineFake())
+        let fake = EngineFake()
+        let engine = Self.engine(fake)
         try await engine.readProvisionally([4, 4, 1])
         try engine.discard()
         #expect(engine.tokens.isEmpty)
@@ -176,6 +189,7 @@ import Testing
         #expect(try engine.output("hidden", row: 3) == hidden)
         #expect(logits == Self.expected(prefix).last?.logits)
         try await engine.step(5)
+        #expect(fake.keyValueRanges.last == Self.keyValueRange(prefix))
         #expect(try Self.lastLogits(engine) == Self.expected(prefix + [5]).last?.logits)
     }
 
@@ -189,6 +203,7 @@ import Testing
         try await engine.prefill([8, 3, 5])
         try await engine.readProvisionally(read, outputs: ["hidden"])
         #expect(chunked.calls == [Self.main(3, 3), Self.main(4, 7), Self.main(4, 11)])
+        #expect(chunked.keyValueRanges.last == Self.keyValueRange([8, 3, 5] + read.prefix(4)))
         let rows = Self.expected([8, 3, 5] + read)
         #expect(try (0..<8).map { try engine.provisionalLogits(row: $0) } == rows[3..<11].map { $0.logits })
         #expect(try (0..<8).map { try engine.provisionalOutput("hidden", row: $0) } == rows[3..<11].map { $0.hidden })
@@ -200,6 +215,7 @@ import Testing
         try await other.prefill(prefix)
         try await other.readProvisionally(read)
         #expect(ruled.calls.suffix(2) == [Self.main(7, 107), Self.main(1, 108)])
+        #expect(ruled.keyValueRanges.last == Self.keyValueRange(prefix + read.prefix(7)))
         let ruledRows = Self.expected(prefix + read)
         #expect(try (0..<8).map { try other.provisionalLogits(row: $0) } == ruledRows[100..<108].map { $0.logits })
         try other.keep(8)
@@ -210,7 +226,8 @@ import Testing
         "A provisional read that grows the state capacity twice reads on as expected after keep and after discard",
         arguments: [true, false])
     func provisionalReadsAcrossCapacityGrowth(keeps: Bool) async throws {
-        let engine = Self.engine(EngineFake(), capacity: 4)
+        let fake = EngineFake()
+        let engine = Self.engine(fake, capacity: 4)
         var history: [Int32] = [2, 4, 6]
         try await engine.prefill(history)
         let read: [Int32] = [1, 3, 5, 7, 9, 2, 4, 6]
@@ -224,6 +241,7 @@ import Testing
         }
         for token: Int32 in [8, 1] {
             try await engine.step(token)
+            #expect(fake.keyValueRanges.last == Self.keyValueRange(history))
             history.append(token)
             #expect(try Self.lastLogits(engine) == Self.expected(history).last?.logits)
         }

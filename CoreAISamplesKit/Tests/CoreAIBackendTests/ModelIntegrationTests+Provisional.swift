@@ -68,16 +68,20 @@ extension ModelIntegrationTests {
     }
 
     private func emulatedKeepRun(_ bundle: ModelBundle, prefix: [Int32], read: [Int32], keep: Int, next: [Int32])
-        async throws -> [[Float16]]
+        async throws -> (logits: [[Float16]], hidden: [Float16])
     {
         let engine = try await Engine(bundle: bundle)
         defer { engine.unload() }
         try await engine.prefill(prefix, usePrefillFunction: false)
         var rows: [[Float16]] = []
+        var hidden: [Float16] = []
         var start = 0
         for length in engine.callLengths(from: prefix.count, count: read.count) {
-            try await engine.readInOneCall(Array(read[start..<(start + length)]))
+            try await engine.readInOneCall(Array(read[start..<(start + length)]), outputs: ["hidden_states"])
             rows += try (0..<length).map { try engine.logits(row: $0) }
+            if (start..<(start + length)).contains(keep - 1) {
+                hidden = try engine.output("hidden_states", row: keep - 1 - start)
+            }
             start += length
         }
         let kept = Array(prefix + read.prefix(keep))
@@ -87,7 +91,7 @@ extension ModelIntegrationTests {
             try await engine.step(token)
             logits.append(engine.logits())
         }
-        return logits
+        return (logits, hidden)
     }
 
     private static func probabilityError(_ a: [Float16], _ b: [Float16]) -> Double {
@@ -101,24 +105,55 @@ extension ModelIntegrationTests {
         return zip(softmax(a), softmax(b)).reduce(0) { max($0, abs($1.0 - $1.1)) }
     }
 
+    private static func number(_ value: Double) -> Any {
+        value.isFinite ? value : String(describing: value)
+    }
+
     private static func compare(_ base: [[Float16]], _ other: [[Float16]]) -> [String: Any] {
         let checks = zip(base, other).map { StateCheck(current: $0.0, reread: $0.1) }
         let errors = zip(base, other).map { probabilityError($0.0, $0.1) }
         let nonFinite = (base + other).reduce(0) { $0 + $1.count(where: { !$0.isFinite }) }
+        let equalRows = zip(base, other).filter { $0.0.map(\.bitPattern) == $0.1.map(\.bitPattern) }.count
         return [
-            "rows": base.count, "byte_equal": base.count == other.count && zip(base, other).allSatisfy { $0.0 == $0.1 },
-            "byte_equal_rows": zip(base, other).filter { $0.0 == $0.1 }.count,
+            "rows": base.count, "byte_equal": base.count == other.count && equalRows == base.count,
+            "byte_equal_rows": equalRows,
             "contract_rule": base.count == other.count && checks.allSatisfy(\.passed)
                 && errors.allSatisfy { $0 <= 0.03 } && nonFinite == 0,
-            "top1_or_near_tie": checks.map(\.passed), "max_abs_diff": Double(checks.map(\.maxAbsDiff).max() ?? 0),
-            "max_probability_error": errors.max() ?? 0, "non_finite": nonFinite,
+            "top1_or_near_tie": checks.map(\.passed),
+            "max_abs_diff": number(Double(checks.map(\.maxAbsDiff).max() ?? 0)),
+            "max_probability_error": number(errors.max() ?? 0), "non_finite": nonFinite,
         ]
     }
 
-    private static func judged(_ comparison: [String: Any], rule: String, hiddenMatches: Bool = true) -> [String: Any] {
+    private static func compareHidden(_ base: [Float16], _ other: [Float16]) -> [String: Any] {
+        let a = base.map(Double.init)
+        let b = other.map(Double.init)
+        let dot = zip(a, b).reduce(0) { $0 + $1.0 * $1.1 }
+        let norms = a.reduce(0) { $0 + $1 * $1 }.squareRoot() * b.reduce(0) { $0 + $1 * $1 }.squareRoot()
+        let cosine = norms > 0 ? dot / norms : 0
+        let nonFinite = (base + other).count(where: { !$0.isFinite })
+        return [
+            "bit_equal": base.map(\.bitPattern) == other.map(\.bitPattern),
+            "max_abs_diff": number(zip(a, b).reduce(0) { max($0, abs($1.0 - $1.1)) }), "cosine": number(cosine),
+            "non_finite": nonFinite, "cosine_rule": a.count == b.count && cosine >= 0.999 && nonFinite == 0,
+        ]
+    }
+
+    private static func judged(_ comparison: [String: Any], rule: String, hidden: [String: Any]? = nil)
+        -> [String: Any]
+    {
         var judged = comparison
         judged["rule"] = rule
-        judged["passed"] = hiddenMatches && comparison[rule == "byte" ? "byte_equal" : "contract_rule"] as? Bool == true
+        var passed =
+            comparison[rule == "byte" ? "byte_equal" : "contract_rule"] as? Bool == true
+            && comparison["non_finite"] as? Int == 0
+        if let hidden {
+            judged["hidden_states"] = hidden
+            passed =
+                passed && hidden[rule == "byte" ? "bit_equal" : "cosine_rule"] as? Bool == true
+                && hidden["non_finite"] as? Int == 0
+        }
+        judged["passed"] = passed
         return judged
     }
 
@@ -145,7 +180,9 @@ extension ModelIntegrationTests {
         let tail = try await keptRun(
             bundle, prefix: shortPrefix, read: Array(read[..<4]) + otherTail, keep: 4, next: next)
         let repeated = Self.compare(first.logits, second.logits)
-        let sameCalls = repeated["byte_equal"] as? Bool == true && first.hidden == second.hidden ? "byte" : "contract-4"
+        let repeatedHidden = Self.compareHidden(first.hidden, second.hidden)
+        let repeatsBitForBit = repeated["byte_equal"] as? Bool == true && repeatedHidden["bit_equal"] as? Bool == true
+        let sameCalls = repeatsBitForBit ? "byte" : "contract-4"
 
         let discardPrefix = Array(tokens[0..<40])
         let discarded = try await discardRun(
@@ -166,14 +203,19 @@ extension ModelIntegrationTests {
         let splitEmulated = try await emulatedKeepRun(
             bundle, prefix: rulePrefix, read: Array(tokens[100..<108]), keep: 8, next: Array(tokens[108..<111]))
 
-        let hiddenMatches = sameCalls != "byte" || first.hidden == tail.hidden
         let comparisons: [String: [String: Any]] = [
-            "tail": Self.judged(Self.compare(first.logits, tail.logits), rule: sameCalls, hiddenMatches: hiddenMatches),
+            "tail": Self.judged(
+                Self.compare(first.logits, tail.logits), rule: sameCalls,
+                hidden: Self.compareHidden(first.hidden, tail.hidden)),
             "discard": Self.judged(Self.compare(undisturbed, discarded), rule: sameCalls),
-            "capacity_same_calls": Self.judged(Self.compare(grownEmulated, grown.logits), rule: sameCalls),
+            "capacity_same_calls": Self.judged(
+                Self.compare(grownEmulated.logits, grown.logits), rule: sameCalls,
+                hidden: Self.compareHidden(grownEmulated.hidden, grown.hidden)),
             "capacity_one_token_calls": Self.judged(
                 Self.compare(Array(grownSequential[4...]), Array(grown.logits[1...])), rule: "contract-4"),
-            "split_same_calls": Self.judged(Self.compare(splitEmulated, split.logits), rule: sameCalls),
+            "split_same_calls": Self.judged(
+                Self.compare(splitEmulated.logits, split.logits), rule: sameCalls,
+                hidden: Self.compareHidden(splitEmulated.hidden, split.hidden)),
             "split_rows_one_token_calls": Self.judged(
                 Self.compare(Array(splitSequential[..<8]), split.rows), rule: "contract-4"),
             "split_continuation_one_token_calls": Self.judged(
@@ -181,8 +223,7 @@ extension ModelIntegrationTests {
         ]
         let report: [String: Any] = [
             "bundle": bundle.name, "main_hash": bundle.mainHash ?? NSNull(), "token_count": tokens.count,
-            "repeat": repeated, "repeat_hidden_byte_equal": first.hidden == second.hidden,
-            "tail_hidden_byte_equal": first.hidden == tail.hidden, "same_call_rule": sameCalls,
+            "repeat": repeated, "repeat_hidden_states": repeatedHidden, "same_call_rule": sameCalls,
             "capacity_kv": grown.capacity, "comparisons": comparisons,
         ]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
