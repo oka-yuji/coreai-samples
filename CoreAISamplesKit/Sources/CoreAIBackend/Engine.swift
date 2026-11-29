@@ -109,6 +109,7 @@ public final class Engine {
     private(set) var hasLogits = false
     private var rowLayout = LogitRowLayout()
     private var outputRows = OutputRows()
+    private var readState = EngineReadState.normal
     private var scratch: [Float]
 
     public var tokens: [Int32] { context.tokens }
@@ -273,6 +274,7 @@ public final class Engine {
         _ input: [Int32], usePrefillFunction: Bool, onProgress: @Sendable (Int) -> Void
     ) async throws {
         precondition(!input.isEmpty)
+        try readState.requireNormal()
         guard let main else { throw EngineError.unloaded }
         try context.checkRoom(input.count)
         let start = ContinuousClock.now
@@ -298,6 +300,7 @@ public final class Engine {
     }
 
     public func step(_ token: Int32) async throws {
+        try readState.requireNormal()
         guard let main else { throw EngineError.unloaded }
         try context.checkRoom(1)
         let start = ContinuousClock.now
@@ -314,6 +317,7 @@ public final class Engine {
         _ chunk: [Int32], usePrefillFunction: Bool = false, outputs names: Set<String> = []
     ) async throws {
         precondition(!chunk.isEmpty)
+        try readState.requireNormal()
         guard let main else { throw EngineError.unloaded }
         try context.checkRoom(chunk.count)
         if usePrefillFunction, let prefillFunction {
@@ -327,6 +331,106 @@ public final class Engine {
 
     @_spi(Verification) public func output(_ name: String, row: Int) throws(OutputRowError) -> [Float16] {
         try outputRows.row(row, of: name)
+    }
+
+    func readProvisionally(_ input: [Int32], outputs names: Set<String> = []) async throws {
+        try readState.requireNormal()
+        guard let main else { throw EngineError.unloaded }
+        guard !input.isEmpty else { throw ProvisionalReadError.noTokens }
+        guard !isHybrid else { throw ProvisionalReadError.fixedState }
+        try context.checkRoom(input.count)
+        let outputs = try Self.rowOutputs(names, of: main, except: logitsName)
+        var read = ProvisionalRead(
+            start: context.tokens.count, previousLogits: hasLogits ? logits() : nil, previousOutputs: outputRows,
+            outputs: outputs.mapValues { (make: $0, rows: []) })
+        var rest = input[...]
+        for length in callLengths(from: context.tokens.count, count: input.count) {
+            let chunk = rest.prefix(length)
+            do {
+                try await forward(main, chunk, prefill: false, logits: true, outputs: outputs)
+            } catch {
+                readState = .needsReset
+                hasLogits = false
+                throw error
+            }
+            do {
+                for row in 0..<chunk.count {
+                    read.logits.append(try logits(row: row))
+                    for name in outputs.keys { read.outputs[name]?.rows.append(try outputRows.row(row, of: name)) }
+                }
+            } catch {
+                undo(read)
+                throw error
+            }
+            guard !Task.isCancelled else {
+                undo(read)
+                throw CancellationError()
+            }
+            rest = rest.dropFirst(chunk.count)
+        }
+        readState = .provisional(read)
+        hasLogits = false
+        rowLayout.clear()
+        outputRows = OutputRows()
+    }
+
+    func provisionalLogits(row: Int) throws(ProvisionalReadError) -> [Float16] {
+        let rows = try readState.provisionalRead().logits
+        guard rows.indices.contains(row) else { throw .rowOutOfRange(row: row, rows: rows.count) }
+        return rows[row]
+    }
+
+    func provisionalToken(row: Int) throws(ProvisionalReadError) -> Int32 {
+        let values = try provisionalLogits(row: row)
+        return values.withUnsafeBufferPointer { Self.argmax($0, scratch: &scratch) }
+    }
+
+    func provisionalOutput(_ name: String, row: Int) throws(ProvisionalReadError) -> [Float16] {
+        guard let rows = try readState.provisionalRead().outputs[name]?.rows else { throw .notRead(name) }
+        guard rows.indices.contains(row) else { throw .rowOutOfRange(row: row, rows: rows.count) }
+        return rows[row]
+    }
+
+    func keep(_ count: Int) throws(ProvisionalReadError) {
+        let read = try readState.provisionalRead()
+        guard (1...read.logits.count).contains(count) else {
+            throw .countOutOfRange(count: count, read: read.logits.count)
+        }
+        context.truncate(to: read.start + count)
+        setLogits(read.logits[count - 1])
+        hasLogits = true
+        outputRows = OutputRows(
+            arrays: read.outputs.map { name, output in (name, Self.oneRow(output.make, output.rows[count - 1])) },
+            isRead: true)
+        rowLayout.clear()
+        readState = .normal
+    }
+
+    func discard() throws(ProvisionalReadError) {
+        undo(try readState.provisionalRead())
+    }
+
+    private func undo(_ read: ProvisionalRead) {
+        context.truncate(to: read.start)
+        if let previous = read.previousLogits { setLogits(previous) }
+        hasLogits = read.previousLogits != nil
+        outputRows = read.previousOutputs
+        rowLayout.clear()
+        readState = .normal
+    }
+
+    private func setLogits(_ values: [Float16]) {
+        logitsArray = Self.oneRow(makeLogits, values)
+        logitsRows = 1
+        logitsOffset = 0
+    }
+
+    private static func oneRow(_ make: (Int) -> NDArray, _ values: [Float16]) -> NDArray {
+        var array = make(1)
+        array.mutableView(as: Float16.self).withUnsafeMutablePointer { pointer, _, _ in
+            for (index, value) in values.enumerated() { pointer[index] = value }
+        }
+        return array
     }
 
     static func rowOutputs(
@@ -376,12 +480,14 @@ public final class Engine {
     }
 
     public func checkpoint() -> Checkpoint {
+        guard case .normal = readState else { preconditionFailure("no checkpoint during a provisional read") }
         var point = context.checkpoint()
         if hasLogits { point.logits = logits() }
         return point
     }
 
     public func restore(_ checkpoint: Checkpoint) throws {
+        try readState.requireNormal()
         rowLayout.clear()
         outputRows = OutputRows()
         try context.restore(checkpoint)
@@ -401,6 +507,7 @@ public final class Engine {
         hasLogits = false
         rowLayout.clear()
         outputRows = OutputRows()
+        readState = .normal
     }
 
     public func unload() {
@@ -413,6 +520,7 @@ public final class Engine {
         hasLogits = false
         rowLayout.clear()
         outputRows = OutputRows()
+        readState = .normal
     }
 
     func withLogits<R>(_ body: (UnsafeBufferPointer<Float16>) -> R) -> R {
@@ -664,6 +772,10 @@ struct Context {
     private func grownRow(_ row: NDArray, needed: Int) -> NDArray {
         let width = Engine.grownCapacity(current: row.shape[1], needed: needed, limit: limit)
         return NDArray(shape: [1, width], scalarType: .int32)
+    }
+
+    mutating func truncate(to count: Int) {
+        tokens.removeLast(tokens.count - count)
     }
 
     mutating func releaseInputs() {
