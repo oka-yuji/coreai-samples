@@ -104,19 +104,26 @@ extension ModelIntegrationTests {
     private static func compare(_ base: [[Float16]], _ other: [[Float16]]) -> [String: Any] {
         let checks = zip(base, other).map { StateCheck(current: $0.0, reread: $0.1) }
         let errors = zip(base, other).map { probabilityError($0.0, $0.1) }
+        let nonFinite = (base + other).reduce(0) { $0 + $1.count(where: { !$0.isFinite }) }
         return [
             "rows": base.count, "byte_equal": base.count == other.count && zip(base, other).allSatisfy { $0.0 == $0.1 },
             "byte_equal_rows": zip(base, other).filter { $0.0 == $0.1 }.count,
             "contract_rule": base.count == other.count && checks.allSatisfy(\.passed)
-                && errors.allSatisfy { $0 <= 0.03 },
+                && errors.allSatisfy { $0 <= 0.03 } && nonFinite == 0,
             "top1_or_near_tie": checks.map(\.passed), "max_abs_diff": Double(checks.map(\.maxAbsDiff).max() ?? 0),
-            "max_probability_error": errors.max() ?? 0,
-            "non_finite": (base + other).reduce(0) { $0 + $1.count(where: { !$0.isFinite }) },
+            "max_probability_error": errors.max() ?? 0, "non_finite": nonFinite,
         ]
     }
 
+    private static func judged(_ comparison: [String: Any], rule: String, hiddenMatches: Bool = true) -> [String: Any] {
+        var judged = comparison
+        judged["rule"] = rule
+        judged["passed"] = hiddenMatches && comparison[rule == "byte" ? "byte_equal" : "contract_rule"] as? Bool == true
+        return judged
+    }
+
     @Test(
-        "On the first layers of Gemma 4 31B, a provisional read with keep repeats byte for byte or within the contract, a discarded tail does not change what follows, and discard, capacity growth and a split by the call shape rule read on as without a provisional read",
+        "On the first layers of Gemma 4 31B, provisional reads match runs of the same call shapes byte for byte when a repeat does and within the contract otherwise, and match runs that read one token at a time within the contract rule for different call shapes",
         .enabled(if: !provisionalBundlePath.isEmpty))
     func provisionalReadsOnTheAsset() async throws {
         let reportPath = try #require(
@@ -138,8 +145,7 @@ extension ModelIntegrationTests {
         let tail = try await keptRun(
             bundle, prefix: shortPrefix, read: Array(read[..<4]) + otherTail, keep: 4, next: next)
         let repeated = Self.compare(first.logits, second.logits)
-        let byteRule = repeated["byte_equal"] as? Bool == true && first.hidden == second.hidden
-        let rule = byteRule ? "byte" : "contract-4"
+        let sameCalls = repeated["byte_equal"] as? Bool == true && first.hidden == second.hidden ? "byte" : "contract-4"
 
         let discardPrefix = Array(tokens[0..<40])
         let discarded = try await discardRun(
@@ -160,34 +166,33 @@ extension ModelIntegrationTests {
         let splitEmulated = try await emulatedKeepRun(
             bundle, prefix: rulePrefix, read: Array(tokens[100..<108]), keep: 8, next: Array(tokens[108..<111]))
 
-        let tailCompared = Self.compare(first.logits, tail.logits)
-        let discardCompared = Self.compare(undisturbed, discarded)
-        let grownCompared = Self.compare(Array(grownSequential[4...]), Array(grown.logits[1...]))
-        let splitRows = Self.compare(Array(splitSequential[..<8]), split.rows)
-        let splitCompared = Self.compare(Array(splitSequential[8...]), Array(split.logits[1...]))
-        func verdict(_ comparison: [String: Any]) -> Bool {
-            comparison[byteRule ? "byte_equal" : "contract_rule"] as? Bool == true
-        }
-        let verdicts: [String: Bool] = [
-            "tail": verdict(tailCompared) && (!byteRule || first.hidden == tail.hidden),
-            "discard": verdict(discardCompared), "capacity": verdict(grownCompared),
-            "split_rows": (splitRows["top1_or_near_tie"] as? [Bool] ?? []).allSatisfy { $0 },
-            "split_continuation": verdict(splitCompared),
+        let hiddenMatches = sameCalls != "byte" || first.hidden == tail.hidden
+        let comparisons: [String: [String: Any]] = [
+            "tail": Self.judged(Self.compare(first.logits, tail.logits), rule: sameCalls, hiddenMatches: hiddenMatches),
+            "discard": Self.judged(Self.compare(undisturbed, discarded), rule: sameCalls),
+            "capacity_same_calls": Self.judged(Self.compare(grownEmulated, grown.logits), rule: sameCalls),
+            "capacity_one_token_calls": Self.judged(
+                Self.compare(Array(grownSequential[4...]), Array(grown.logits[1...])), rule: "contract-4"),
+            "split_same_calls": Self.judged(Self.compare(splitEmulated, split.logits), rule: sameCalls),
+            "split_rows_one_token_calls": Self.judged(
+                Self.compare(Array(splitSequential[..<8]), split.rows), rule: "contract-4"),
+            "split_continuation_one_token_calls": Self.judged(
+                Self.compare(Array(splitSequential[8...]), Array(split.logits[1...])), rule: "contract-4"),
         ]
         let report: [String: Any] = [
             "bundle": bundle.name, "main_hash": bundle.mainHash ?? NSNull(), "token_count": tokens.count,
-            "rule": rule,
-            "repeat": repeated, "repeat_hidden_byte_equal": first.hidden == second.hidden, "tail": tailCompared,
-            "tail_hidden_byte_equal": first.hidden == tail.hidden, "discard": discardCompared,
-            "capacity": grownCompared, "capacity_kv": grown.capacity,
-            "capacity_emulated_keep": Self.compare(grownEmulated, grown.logits),
-            "split_rows": splitRows, "split_continuation": splitCompared,
-            "split_emulated_keep": Self.compare(splitEmulated, split.logits), "verdicts": verdicts,
+            "repeat": repeated, "repeat_hidden_byte_equal": first.hidden == second.hidden,
+            "tail_hidden_byte_equal": first.hidden == tail.hidden, "same_call_rule": sameCalls,
+            "capacity_kv": grown.capacity, "comparisons": comparisons,
         ]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: URL(filePath: reportPath), options: .withoutOverwriting)
-        print("provisional rule=\(rule) verdicts=\(verdicts.sorted { $0.key < $1.key })")
+        let passed = comparisons.mapValues { $0["passed"] as? Bool == true }.sorted { $0.key < $1.key }
+        print("provisional same_call_rule=\(sameCalls) passed=\(passed)")
         #expect(grown.capacity == [256, 512])
-        for (name, passed) in verdicts { #expect(passed, "\(name) did not pass by the \(rule) rule") }
+        for (name, comparison) in comparisons {
+            let rule = comparison["rule"] as? String ?? ""
+            #expect(comparison["passed"] as? Bool == true, "\(name) did not pass by the \(rule) rule")
+        }
     }
 }
