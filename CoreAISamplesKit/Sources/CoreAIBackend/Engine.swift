@@ -171,19 +171,21 @@ public final class Engine {
             callShapeRule: Self.callShapeRule(modelID: bundle.sourceModelID),
             main: .model(main), prefill: prefillFunction.map(EngineFunction.model), logitsName: logitsName,
             makeLogits: { NDArray(descriptor: logitsDescriptor.resolvingDynamicDimensions([1, $0, vocabSize])) },
-            loadStats: LoadStats(
-                cached: resolved.cached,
-                specializeSeconds: resolved.specializeSeconds,
-                totalSeconds: (clock.now - start) / .seconds(1),
-                requestedComputeUnit: Self.computeUnitName(options.preferredComputeUnitKind),
-                expectsFrequentReshapes: options.expectFrequentReshapes,
-                cacheQueryError: resolved.cacheQueryError))
+            loadStats: {
+                LoadStats(
+                    cached: resolved.cached,
+                    specializeSeconds: resolved.specializeSeconds,
+                    totalSeconds: (clock.now - start) / .seconds(1),
+                    requestedComputeUnit: Self.computeUnitName(options.preferredComputeUnitKind),
+                    expectsFrequentReshapes: options.expectFrequentReshapes,
+                    cacheQueryError: resolved.cacheQueryError)
+            })
     }
 
     init(
         vocabSize: Int, contextLimit: Int, states: [StateBuffer], capacity: Int, prefillChunkSize: Int,
         callShapeRule: CallShapeRule?, main: EngineFunction, prefill: EngineFunction?, logitsName: String,
-        makeLogits: @escaping (Int) -> NDArray, loadStats: LoadStats
+        makeLogits: @escaping (Int) -> NDArray, loadStats: () -> LoadStats
     ) {
         self.main = main
         self.prefillFunction = prefill
@@ -198,7 +200,7 @@ public final class Engine {
         self.prefillChunkSize = prefillChunkSize
         self.callShapeRule = callShapeRule
         self.scratch = [Float](repeating: 0, count: vocabSize)
-        self.loadStats = loadStats
+        self.loadStats = loadStats()
     }
 
     static func resolveModel<Model>(

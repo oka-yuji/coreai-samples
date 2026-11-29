@@ -321,6 +321,19 @@ import Testing
     }
 
     @Test(
+        "The initializer makes the load statistics once, as its last step after the first logits array, and later reads do not make them again"
+    )
+    func loadStatisticsAreMadeLast() async throws {
+        let fake = EngineFake()
+        let engine = fake.engine()
+        #expect(fake.made == ["logits 1", "load statistics"])
+        #expect(engine.loadStats.specializeSeconds == 1 && engine.loadStats.totalSeconds == 2)
+        try await engine.prefill([1, 2, 3, 4, 5])
+        try await engine.readInOneCall([6, 7])
+        #expect(fake.made == ["logits 1", "load statistics", "logits 2"])
+    }
+
+    @Test(
         "Warming up a prepared copy reads one token with the prefill function when there is one and then with main, and leaves the engine reset with its statistics and preparation setting as before",
         arguments: [true, false])
     func warmUpLeavesTheEngineReset(hasPrefillFunction: Bool) async throws {

@@ -4,6 +4,7 @@ import CoreAI
 
 final class EngineFake {
     var calls: [EngineCall] = []
+    var made: [String] = []
     var failure: (call: Int, afterWriting: Bool)?
 
     func engine(
@@ -31,13 +32,20 @@ final class EngineFake {
             ])
         let prefill = EngineFunction.fake(
             run, outputs: [("tap", (.float16, [1, -1, 6], Self.rows(width: 6, layout: layout)))])
+        let logits = Self.rows(width: 7, layout: layout)
         return Engine(
             vocabSize: 7, contextLimit: contextLimit, states: states, capacity: capacity, prefillChunkSize: chunk,
             callShapeRule: rule, main: main, prefill: prefillFunction ? prefill : nil, logitsName: "logits",
-            makeLogits: Self.rows(width: 7, layout: layout),
-            loadStats: Engine.LoadStats(
-                cached: false, specializeSeconds: 0, totalSeconds: 0, requestedComputeUnit: nil,
-                expectsFrequentReshapes: nil, cacheQueryError: nil))
+            makeLogits: { [self] rows in
+                made.append("logits \(rows)")
+                return logits(rows)
+            },
+            loadStats: { [self] in
+                made.append("load statistics")
+                return Engine.LoadStats(
+                    cached: false, specializeSeconds: 1, totalSeconds: 2, requestedComputeUnit: nil,
+                    expectsFrequentReshapes: nil, cacheQueryError: nil)
+            })
     }
 
     private static func rows(width: Int, layout: (rowPadding: Int, elementStride: Int)?) -> (Int) -> NDArray {
