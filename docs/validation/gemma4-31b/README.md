@@ -1490,3 +1490,222 @@ Mac after the run, whose OS build is the one that the work log recorded.
   --verifier Tools/Verify/.build/release/coreai-verify \
   --steps 7 --output .local/conversion/gemma4_31b/drafter-comparison
 ~~~
+
+## Speculative generation with the MTP drafter on the evaluation items, all 60 layers (#748)
+
+This section copies the numbers of the report that `evaluationItemsWithTheDrafterAsset` in `SpeculationEvaluationTests`
+wrote ([The evaluation items check](../../gemma4-31b-engine-checks.md#the-evaluation-items-check)) for the 8-bit asset
+of all 60 layers of the target and the drafter asset of [#713](#mtp-drafter-assets-with-the-real-weights-713). The
+speculation loop with the drafter generated the outputs of the 88 items of the numerical checks of [contract
+§4](../../specs/gemma4-31b-quality-contract.md#4-layer-1-numerical-checks), and the test compared the logits of the loop
+at every decided position with those of a new engine forced along the decided tokens.
+[`mtp-speculation-items-20261130.json`](mtp-speculation-items-20261130.json) holds `passed`, `limits`, `overall`,
+`bands`, `drafter_calls`, `draft_count`, `sequential_read` and `stop_tokens` of that report as they are, and its memory
+and loads under shorter names, with its SHA-256; the conditions of the run; the acceptance of the 48 items of #691 by
+category beside the values of #691 from [Accepted drafts on the teacher path](#accepted-drafts-on-the-teacher-path); the
+sums behind the times below (`time_sums`); and for each item one line, an array of the values of the report in the order
+of `item_columns`: the id, band, input and output tokens, stop and verdict, the comparison, the rounds, drafts, accepted
+drafts and round tokens, the times and drafter calls, and the key-value capacities of both stages. Besides the three
+stop tokens of contract §5 it has no token IDs, and it has no text or local paths; it leaves out the first mismatch and
+the first decided token that is not the top-1 token of the speculative row of each item, which no item has. The report,
+the input file and the scripts that made the JSON and checked this section stay in the local work directory.
+
+### Conditions
+
+- Mac16,6 (Apple M4 Max, 16 cores) with 128 GiB of memory, macOS 27.0 (26A428). The test ran built in release, at commit
+  `ac9895e62e53e7640b36cecea8aba729659d15ee` with no local changes (the head of PR #749, whose tree is that of its
+  squash commit 9242310b on main), in one run that held the shared machine lock from 2026-11-30 21:15:59 to 22:06:12 JST
+  (3,014 s). It took the lock only when the lock was free, on AC power, and no build, test, `coreai-verify`,
+  `coreai-chat` or demo-app process was running; the battery was at 98% when it took the lock and at 86% when it
+  released it, on AC power at both ends.
+- The specialization cache of the test held no entry for either asset before the run. After it, the entries that the run
+  had made took 37,701,268 KiB for the target and 4,586,996 KiB for the drafter (`du -sk`), and the run removed them.
+- Target: the 8-bit asset of all 60 layers with the functions `main` and `prefill`, bundle
+  `gemma4_31b_l60_8bit_main_prefill` with `main_hash`
+  `f33d2722e57b6add2a3e24a8cba76b742e189cd53cfbf398d2c2e42d2df560da`; its export is not part of this record. Drafter:
+  `distribution.aimodel` of #713 (`export.json` SHA-256
+  `b707e9390d4712e4ee00cb08503867814aca190808d72ee804790be138de9690`) with `draft_7` (`main_hash`
+  `f358241c28920457c377d62ea34e89bf22b889b8228c2f979674f820aa752144`, as in [the run of
+  #714](#mtp-drafter-assets-run-on-core-ai-against-the-reference-values-714)), up to 7 drafts in a round.
+- Inputs: a file of 88 items (SHA-256 `3ccac4e49b76688a6dbdccf1df8660baad830faff4eccd813894d0e0d97e3c84`), the items
+  that `chosen` of `Tools/LLMEvaluation/layer1.py` takes from the primary set of `G31-QC-v1` for contract §4: 71, 1, 12
+  and 4 of them in the bands 1–512, 513–2,048, 2,049–4,096 and 4,097–16,896, with 28 to 15,379 input tokens (116,705 in
+  all), the 48 items of #691 among them. The output limit of each item was its `max_new_tokens` (8 to 512, 23,872 in
+  all), the stop tokens were 1, 106 and 50 of contract §5, and the decoding was greedy. The test ran the items in
+  ascending order of their input token count.
+- Stages: the speculative stage read each input with `main` only and generated every item with one engine and the
+  drafter. The sequential stage read each input on a new engine with the `prefill` function and its last token with
+  `main` (`sequential_read` `function`, the default of the test), and then forced the decided tokens with `step`.
+
+### Judgement
+
+The rules and their limits were fixed by #748 before the run: the rule of contract §4 for the same assets called
+differently, at every decided position, a stop token included. The test holds the limits (0.03, 0.01 and 8 ticks), and
+the report repeats them.
+
+- At each position the probability error is the largest |p − q| over the vocabulary of the two softmaxes at
+  temperature 1. A position is a mismatch unless the top-1 token of the sequential row is the decided token, or only
+  the top-2 tokens are swapped and on each side the logit distance between its top-2 tokens is within 8 float16 ticks
+  (a near-tie swap, `StateCheck`).
+- An item passes when neither stage threw for it, it has as many compared positions as decided tokens and at least one,
+  no row has a non-finite value, the probability error is at most 0.03 at every position, no position is a mismatch, and
+  every decided token is the top-1 token of its speculative row.
+- A band of input token counts passes when all its items pass and the mean of the probability error over all positions
+  of all its items is at most 0.01. The run passes when at least one band has items, every band with items passes, and
+  the run did not stop on an error.
+- Because the sequential stage forces the decided tokens, the positions after a different top-1 token are compared too.
+  The positions are those of the speculative output, not of the reference outputs as in the layer-1 runs of contract §4,
+  and they are not limited to the first 128 of an item.
+
+### Results
+
+`passed` is true: the 88 items and the four bands passed, and no item had an error. At the 8,208 decided positions no
+value was non-finite, no position was a mismatch or a near-tie swap, and every decided token was the top-1 token of its
+speculative row.
+
+| Band | Items | Positions | Largest probability error | Mean probability error | Mismatches | Near-tie swaps | Non-finite | Verdict |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 1–512 | 71 | 7,408 | 1.47e-02 | 1.79e-04 | 0 | 0 | 0 | passed |
+| 513–2,048 | 1 | 144 | 3.88e-03 | 1.48e-04 | 0 | 0 | 0 | passed |
+| 2,049–4,096 | 12 | 464 | 9.28e-03 | 9.12e-05 | 0 | 0 | 0 | passed |
+| 4,097–16,896 | 4 | 192 | 9.30e-03 | 1.99e-04 | 0 | 0 | 0 | passed |
+| all | 88 | 8,208 | 1.47e-02 | 1.74e-04 | 0 | 0 | 0 | passed |
+
+81 items stopped on a stop token and 7 at their output limit of 256 tokens, all of them `free-ja`; the outputs have 2 to
+361 tokens, 8,208 in all. The largest probability error, 1.47e-02, is that of `free-ja-0002` (30 input tokens). The
+largest absolute logit difference, 3.89, was at output position 143 (counted from 0) of `code-gen-he-0005`, at a
+vocabulary entry far from the top: −2.86 and rank 2,021 in the sequential row, −6.75 and rank 43,533 in the speculative
+row (the rank is 1 + the number of larger logits; the report does not name the entry). In each of the other 87 items it
+was at most 1.25 (`code-gen-he-0001`).
+
+### Accepted drafts
+
+The 48 items of #691, by the categories of its `subset.json`. Rounds are the provisional reads of the loop after the
+input, and tokens are its round tokens: for each item min(output tokens, rounds + accepted drafts), the anchor of each
+round and its accepted drafts up to the end of the output, which is how #691 counts them.
+
+| Category | Items | Rounds | Tokens | Tokens per round | #691: rounds, tokens, tokens per round |
+|---|---:|---:|---:|---:|---|
+| ja-choice | 4 | 4 | 8 | 2.0000 | 4, 8, 2.0000 |
+| ja-reading | 4 | 4 | 20 | 5.0000 | 4, 20, 5.0000 |
+| code-gen-he | 4 | 82 | 589 | 7.1829 | 82, 589, 7.1829 |
+| code-gen-mbpp | 4 | 118 | 784 | 6.6441 | 113, 751, 6.6460 |
+| code-fix | 4 | 43 | 276 | 6.4186 | 39, 263, 6.7436 |
+| extract-ja | 6 | 75 | 563 | 7.5067 | 75, 563, 7.5067 |
+| long-ja-4k | 2 | 2 | 8 | 4.0000 | 2, 8, 4.0000 |
+| long-ja-16k | 1 | 1 | 6 | 6.0000 | 1, 6, 6.0000 |
+| synth-extract | 4 | 91 | 680 | 7.4725 | 96, 736, 7.6667 |
+| synth-format | 6 | 63 | 187 | 2.9683 | 58, 181, 3.1207 |
+| free-ja | 4 | 356 | 1,022 | 2.8708 | 348, 1,023, 2.9397 |
+| synth-long-4k | 3 | 26 | 174 | 6.6923 | 27, 174, 6.4444 |
+| synth-long-16k | 2 | 40 | 182 | 4.5500 | 41, 182, 4.4390 |
+| all | 48 | 905 | 4,499 | 4.9713 | 890, 4,504, 5.0607 |
+
+The reading was fixed by #748 before the run: if the 48 items give at least 0.8 times the 5.0607 tokens per round of
+#691, the inputs of the drafter (the keys and values and the output of the final norm of the target) are read as
+connected as in the original implementation; below 0.5 times, the connection or the quantization is examined in another
+unit; in between, the difference is recorded as one of the quantization and the output path. The 48 items gave 4.9713
+tokens per round, 0.982 times that of #691, so the connection is read as that of the original implementation.
+
+The values of #691 come from the original implementation in BF16 on the teacher path (its reference outputs), while this
+run used the Core AI assets of the target in 8-bit and of the drafter, on the output of the target asset itself. A
+category can differ for any of these reasons; 6 of the 13 categories have the rounds and tokens of #691. Over all 88
+items, 1,597 rounds advanced 8,196 tokens, 5.1321 tokens per round, and 6,667 of the 11,124 drafts were accepted.
+
+### Time
+
+The times are records of this run, not pass conditions and not a performance comparison under fixed conditions. By band,
+from the sums over its items (`time_sums` in the JSON):
+
+| Band | Input read, tokens/s: `main` only, `prefill` function | Seconds to the first logits, sum: speculative, sequential | Verification per round, ms | Drafter per call, ms | Copies per round, ms | Per output token, ms: speculative, sequential `step` |
+|---|---|---|---:|---:|---:|---|
+| 1–512 | 104, 103 | 107.2, 102.5 | 195.7 | 22.2 | 0.4 | 42.7, 84.3 |
+| 513–2,048 | 139, 138 | 4.8, 4.8 | 194.8 | 26.8 | 1.3 | 38.7, 88.5 |
+| 2,049–4,096 | 139, 149 | 324.4, 301.5 | 179.0 | 41.6 | 3.2 | 38.6, 97.1 |
+| 4,097–16,896 | 129, 140 | 471.3, 431.2 | 208.2 | 47.3 | 9.0 | 57.9, 109.0 |
+| all | 130, 139 | 907.8, 840.1 | 195.2 | 23.9 | 0.8 | 42.8, 85.7 |
+
+- Input read: the speculative stage reads all but the last input token with `main` (the difference of `Engine.Stats`;
+  the loop reads the last one in a provisional read), and the sequential stage the whole input, all but the last token
+  with the `prefill` function and the last with `main`; input tokens over seconds.
+- Seconds to the first logits: from just before the input is read to when the logits of the first output position are in
+  hand as an array, the same range on both stages (`first_logits_seconds`), summed over the items. With `main` only they
+  were 1.05, 1.01, 1.08 and 1.09 times those with the `prefill` function in the four bands, 1.08 over all items. The
+  input read of each of the four items of 14,875 to 15,379 input tokens took 114.9 to 121.3 s with `main` only and 105.3
+  to 110.3 s with the `prefill` function.
+- Verification: the provisional reads of the rounds, with copying out the rows of logits and outputs of each call, per
+  round. Drafter: per call; every round called the drafter (1,597 calls in 1,597 rounds), and the first call of the
+  process is in 1–512. Copies: the copies of the states for the drafter, per round.
+- Per output token: speculative, the verification, drafter and copy seconds over all output tokens (the seconds do not
+  include the input read, after which the first token is chosen); sequential, the `step` seconds over the `step` calls
+  (one fewer than the output tokens of each item), without reading the logits out.
+
+The key-value capacity after each item was the same on both stages for all 88 items:
+
+| Key-value capacity | Items | Bands | Mean `step` of an item, ms: median (smallest to largest) |
+|---:|---:|---|---|
+| 512 | 61 | 1–512 | 82.6 (79.8 to 89.7) |
+| 1,024 | 11 | 1–512 (10), 513–2,048 (1) | 85.4 (80.7 to 88.5) |
+| 4,096 | 12 | 2,049–4,096 | 90.3 (83.0 to 103.3) |
+| 16,384 | 4 | 4,097–16,896 | 96.6 (87.7 to 115.3) |
+
+The drafter calls of the run: 1,597, at positions 28 to 15,476. The first call of the process took 1,321.6 ms and the
+others 20.5 ms at the median. After it, the slowest were the first calls of 27 items, 134.7 to 212.1 ms, the largest
+that of `synth-long-16k-0002`, the item with the longest input; every other call took at most 44.3 ms. The cause was not
+examined.
+
+Memory of the process, `phys_footprint` and resident size in GiB: 0.7 and 36.6 at the first drafter call, 56.1 and 43.8
+at the end of the speculative stage (both assets loaded and every decided row of logits kept), 38.7 and 47.6 at the end
+of the sequential stage, and 18.3 and 4.8 after the engines and the drafter were dropped.
+
+Loads: the engine of the speculative stage took 109.1 s and the drafter 1.9 s, 98.5 s and 1.4 s of them for their
+specializations, which the cache did not hold; the engine of the sequential stage took 60.8 s with the specialization
+from the cache.
+
+#748 ran the test twice with the same assets, input file and rules. The first run, at commit
+`23f8000e471d20d745d4c73c4e5af2d1dde4a7bc`, held the lock from 19:52:56 to 20:42:22 JST (2,966 s). Its report lacks
+three records that the commit of the second run added after a review, without changing the verdict:
+`first_logits_seconds` on both stages and the key-value capacity of the sequential stage. Apart from the times, the
+memory and those three records, every value of the two reports is the same: the verdicts, the comparisons, the stops,
+the rounds, the drafts and the accepted drafts of all 88 items, and the sums of the bands and of the run. The sums of
+the times over the items of the second run differ from those of the first by +3.3% (input read with `main` only), +2.0%
+(with the `prefill` function), −0.1% (verification), −2.1% (drafter), −2.5% (copies) and +0.3% (`step`). The tables
+above are from the second run.
+
+### Limits
+
+- One Mac and one run for these numbers. The first run is a run of the same assets and input, not an independent
+  repetition, and two runs are too few to estimate the spread of the times.
+- The 8-bit asset only; the FP16 asset of all 60 layers was not run. Greedy decoding only.
+- The check compares two ways of calling the same 8-bit asset; a pass says nothing about the agreement of the 8-bit
+  asset with the BF16 reference.
+- The times are not a performance comparison under fixed conditions: the primary metric of contract §9 (the median total
+  completion time of a single conversation, warm, with 4,096 input tokens, 256 output tokens and greedy decoding) is
+  measured in a later unit. The speculative rerun of the primary set (1,250 items) is another later unit.
+- The run does not separate the effects of the quantization, of the output path and of the drafter asset on the
+  acceptance.
+
+### Sources
+
+| File | SHA-256 |
+|---|---|
+| Report of the second run | `59e63071d89de7f0b18b2ed341b417225a4e55cbda4560961bcd6daa3c89d1dd` |
+| Report of the first run | `e702301e5b95d38920104a125e7d01d802b5f14c9270644c0a99e78a3746e250` |
+| Input file of the 88 items | `3ccac4e49b76688a6dbdccf1df8660baad830faff4eccd813894d0e0d97e3c84` |
+| `subset.json` of #691 | `7ec2c60f8d453a3626f167d0a2187dcbbd4e056db70dab5ccc9adda4bfcc6dc9` |
+
+The test is `SpeculationEvaluationTests.evaluationItemsWithTheDrafterAsset` of #748 (PR #749); [The evaluation items
+check](../../gemma4-31b-engine-checks.md#the-evaluation-items-check) describes how to run it, its rules and its report.
+[`mtp-speculation-items-20261130.json`](mtp-speculation-items-20261130.json) was made by a script from the report of the
+second run, the work log of the runs, `subset.json` of #691, the summary of the input file and the table of #691 in this
+record, and another script checked the numbers of this section against them; the machine and the OS were read on the
+same Mac after the run, which had not restarted since before it.
+
+~~~sh
+swift build --package-path CoreAISamplesKit --force-resolved-versions -c release --build-tests -Xswiftc -enable-testing
+COREAI_SPECULATION_BUNDLE=<the 8-bit bundle of all 60 layers> \
+  COREAI_SPECULATION_DRAFTER=<distribution.aimodel of #713> \
+  COREAI_SPECULATION_ITEMS=<the input file> COREAI_SPECULATION_ITEMS_REPORT=<new report.json> \
+  swift test --package-path CoreAISamplesKit --force-resolved-versions -c release --skip-build \
+  -Xswiftc -enable-testing --filter SpeculationEvaluationTests.evaluationItemsWithTheDrafterAsset
+~~~
