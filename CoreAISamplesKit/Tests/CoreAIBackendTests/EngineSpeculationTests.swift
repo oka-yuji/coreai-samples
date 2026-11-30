@@ -652,7 +652,7 @@ import Testing
                     script.requests.allSatisfy {
                         expected.notified.dropFirst($0.position - condition.input.count).first == $0.anchor
                     }, label)
-                guard let record = speculative.record else { continue }
+                guard let record = speculative.record, !expected.overflows else { continue }
                 let rounds = Self.rounds(condition, tokens: expected.notified, proposals: speculative.proposals)
                 #expect(record.rounds == rounds.count, label)
                 #expect(record.draftedTokens == rounds.reduce(0) { $0 + $1.drafts }, label)
@@ -662,6 +662,34 @@ import Testing
         }
         #expect(notTop > 0)
         #expect(Path.allCases.allSatisfy { paths[$0, default: 0] > 0 }, "\(paths)")
+    }
+
+    @Test(
+        "When a round accepts a stop token and later drafts that also end the output, the loop ends at the first of them, and the record counts the later accepted drafts without a chooser but not with one",
+        arguments: [false, true])
+    func roundsEndAtTheFirstDraftThatEndsTheOutput(choosing: Bool) async throws {
+        let input: [Int32] = [5, 9, 2, 3, 1]
+        let reference = Self.greedy(Condition(name: "reference", maxTokens: 30)).notified
+        try #require(Array(reference[9...12]) == [0, 6, 6, 0])
+        let engine = EngineFake().engine(fixedState: false)
+        let script = DraftScript(.correct, reference: reference, inputCount: input.count)
+        var sampler = Sampler(mode: .greedy)
+        var chosen = 0
+        let choose: ((UnsafeBufferPointer<Float16>) -> Int32)? =
+            choosing
+            ? { logits in
+                chosen += 1
+                return sampler.next(logits)
+            } : nil
+        let result = try await engine.generateSpeculatively(
+            input, maxTokens: 24, stopTokens: [0], hiddenOutput: "hidden", maxDrafts: 7,
+            drafter: { script.draft($0) }, choose: choose)
+        #expect(result.tokens == Array(reference.prefix(10)))
+        #expect(engine.tokens == input + reference.prefix(9))
+        #expect(result.rounds == 2)
+        #expect(result.draftedTokens == 14)
+        #expect(result.acceptedTokens == (choosing ? 8 : 14))
+        #expect(chosen == (choosing ? 10 : 0))
     }
 
     @Test(

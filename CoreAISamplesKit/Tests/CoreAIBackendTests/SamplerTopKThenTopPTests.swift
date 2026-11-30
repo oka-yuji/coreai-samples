@@ -37,6 +37,9 @@ import Testing
         Example(
             name: "unordered logits at temperature 0.7", logits: [1.5, 2.5, 0.25, 2, -1, 0.75, 1, -0.5],
             temperature: 0.7, k: 6, p: 0.8, pool: [1, 3, 0], probabilities: [0.57830455, 0.28310417, 0.13859128]),
+        Example(
+            name: "candidates far below the top token", logits: [10, 0, 0, -10, -10, -10], temperature: 1, k: 3, p: 1,
+            pool: [0, 1, 2], probabilities: [0.99990921, 0.000045395808, 0.000045395808]),
     ]
 
     @Test(
