@@ -92,9 +92,12 @@ import Testing
     static let same: Position = ([2, 0, -2], [2, 0, -2], 0)
     static let nearTie: Position = ([1.001953125, 1, -8], [1, 1.001953125, -8], 1)
     static let mismatch: Position = ([0.001953125, 0, -8], [0, 0.001953125, -8], 1)
-    static let largeError: Position = ([0.5, 0, -8], [0.25, 0, -8], 0)
-    static let meanError: Position = ([0.078125, 0, -8], [0, -0.001953125, -8], 0)
+    static let belowLimit: Position = ([0.1220703125, 0, -8], [0, -0.001953125, -8], 0)
+    static let aboveLimit: Position = ([0.12213134765625, 0, -8], [0, -0.001953125, -8], 0)
+    static let belowMean: Position = ([0.04193115234375, 0, -8], [0, -0.001953125, -8], 0)
+    static let aboveMean: Position = ([0.041961669921875, 0, -8], [0, -0.001953125, -8], 0)
     static let nonFinite: Position = ([1, 0, -8], [1, 0, -.infinity], 0)
+    static let nonFiniteSequential: Position = ([1, 0, -.infinity], [1, 0, -8], 0)
     static let notTop: Position = ([0, 0.001953125, -8], [0.001953125, 0, -8], 1)
     static let smallDiff: Position = ([8, 0, -2], [8, 0.5, -2], 0)
     static let rankChange: Position = ([8, 0, -2], [8, -3, -1], 0)
@@ -117,22 +120,24 @@ import Testing
         #expect(same.positions == 1 && same.maxError == 0 && same.errorSum == 0)
         #expect(same.nearTieSwaps == 0 && same.mismatches == 0 && same.nonFinite == 0 && same.chosenNotTop == 0)
         #expect(same.largest == ItemComparison.Largest(value: 0, position: 0, ranks: [1, 1], logits: [2, 2]))
+        #expect(Self.compare([Self.same, Self.same]).largest?.position == 0)
 
-        let nearTie = Self.compare([Self.same, Self.nearTie])
-        #expect(nearTie.nearTieSwaps == 1 && nearTie.mismatches == 0 && nearTie.chosenNotTop == 0)
-        #expect(Self.close(nearTie.maxError, 0.0009765019934421804))
+        let nearTie = Self.compare([Self.nearTie, Self.same])
+        #expect(nearTie.positions == 2 && nearTie.nearTieSwaps == 1 && nearTie.mismatches == 0)
+        #expect(nearTie.chosenNotTop == 0 && Self.close(nearTie.maxError, 0.0009765019934421804))
         #expect(Self.close(nearTie.errorSum, 0.0009765019934421804))
 
         let mismatch = Self.compare([Self.same, Self.mismatch, Self.mismatch])
         #expect(mismatch.mismatches == 2 && mismatch.firstMismatch == 1 && mismatch.nearTieSwaps == 0)
         #expect(mismatch.chosenNotTop == 0 && Self.close(mismatch.maxError, 0.0009763985768770911))
 
-        let largeError = Self.compare([Self.largeError])
-        #expect(largeError.mismatches == 0 && largeError.nearTieSwaps == 0)
-        #expect(Self.close(largeError.maxError, 0.060286561997272226))
+        let aboveLimit = Self.compare([Self.aboveLimit])
+        #expect(aboveLimit.mismatches == 0 && aboveLimit.nearTieSwaps == 0 && aboveLimit.chosenNotTop == 0)
+        #expect(Self.close(aboveLimit.maxError, 0.030007134752328746))
+        #expect(Self.close(Self.compare([Self.belowLimit]).maxError, 0.02999193238361697))
 
-        let nonFinite = Self.compare([Self.nonFinite])
-        #expect(nonFinite.nonFinite == 1 && Self.close(nonFinite.maxError, 9.021165708731927e-05))
+        let nonFinite = Self.compare([Self.nonFinite, Self.nonFiniteSequential])
+        #expect(nonFinite.nonFinite == 2 && Self.close(nonFinite.maxError, 9.021165708731927e-05))
 
         let notTop = Self.compare([Self.same, Self.notTop, Self.notTop])
         #expect(notTop.chosenNotTop == 2 && notTop.firstChosenNotTop == 1)
@@ -146,40 +151,43 @@ import Testing
     }
 
     enum Scenario: CaseIterable, Sendable, CustomTestStringConvertible {
-        case agreeing, mismatch, largeError, bandMean, nonFinite, failedItem, incomplete, notRun, notTop
+        case agreeing, mismatch, itemLimit, bandLimit, nonFinite, failedItem, incomplete, notRun, notTop
 
         var testDescription: String { String(describing: self) }
 
         var outcomes: [ItemOutcome] {
+            typealias Rows = SpeculationItemsTests
             func item(_ band: String, _ positions: [Position], outputs: Int? = nil, error: String? = nil) -> ItemOutcome
             {
                 ItemOutcome(
                     band: band, outputTokens: outputs ?? positions.count, error: error,
-                    comparison: SpeculationItemsTests.compare(positions))
+                    comparison: Rows.compare(positions))
             }
-            let same = item("1-512", [SpeculationItemsTests.same])
+            let same = item("1-512", [Rows.same])
             switch self {
             case .agreeing:
                 return [
-                    same, item("1-512", [SpeculationItemsTests.nearTie]),
-                    item("2049-4096", [SpeculationItemsTests.smallDiff, SpeculationItemsTests.rankChange]),
+                    item("1-512", [Rows.nearTie]), same, item("2049-4096", [Rows.smallDiff, Rows.rankChange]),
                 ]
-            case .mismatch: return [same, item("1-512", [SpeculationItemsTests.mismatch])]
-            case .largeError: return [same, item("1-512", [SpeculationItemsTests.largeError])]
-            case .bandMean:
-                return [same, item("513-2048", [SpeculationItemsTests.meanError, SpeculationItemsTests.meanError])]
-            case .nonFinite: return [same, item("1-512", [SpeculationItemsTests.nonFinite])]
-            case .failedItem: return [same, item("1-512", [], outputs: 0, error: "The drafter threw")]
-            case .incomplete: return [same, item("1-512", [SpeculationItemsTests.same], outputs: 2)]
+            case .mismatch: return [same, item("1-512", [Rows.mismatch])]
+            case .itemLimit:
+                return [
+                    item("1-512", [Rows.belowLimit, Rows.same, Rows.same]),
+                    item("1-512", [Rows.aboveLimit, Rows.same, Rows.same]),
+                ]
+            case .bandLimit: return [item("513-2048", [Rows.belowMean]), item("2049-4096", [Rows.aboveMean])]
+            case .nonFinite: return [same, item("1-512", [Rows.nonFinite])]
+            case .failedItem: return [same, item("1-512", [Rows.same], error: "The drafter threw")]
+            case .incomplete: return [same, item("1-512", [Rows.same], outputs: 2)]
             case .notRun: return [same, item("1-512", [], outputs: 0)]
-            case .notTop: return [same, item("1-512", [SpeculationItemsTests.notTop])]
+            case .notTop: return [same, item("1-512", [Rows.notTop])]
             }
         }
 
         var itemsPass: [Bool] {
             switch self {
             case .agreeing: [true, true, true]
-            case .bandMean: [true, true]
+            case .bandLimit: [true, true]
             default: [true, false]
             }
         }
@@ -187,7 +195,7 @@ import Testing
         var bandsPass: [String: Bool] {
             switch self {
             case .agreeing: ["1-512": true, "2049-4096": true]
-            case .bandMean: ["1-512": true, "513-2048": false]
+            case .bandLimit: ["513-2048": true, "2049-4096": false]
             default: ["1-512": false]
             }
         }
@@ -213,13 +221,13 @@ import Testing
         #expect(agreeing["2049-4096"]?.meanError.map { Self.close($0, 0.0002680270974026555) } == true)
         #expect(agreeing["513-2048"] == nil && agreeing["4097-16896"] == nil)
 
-        let mean = BandVerdict.judge(Scenario.bandMean.outcomes)["513-2048"]
-        #expect(mean?.positions == 2 && mean?.failedItems == 0)
-        #expect(mean.map { Self.close($0.maxError, 0.019033331965252698) } == true)
-        #expect(mean?.meanError.map { Self.close($0, 0.019033331965252698) } == true)
+        let mean = BandVerdict.judge(Scenario.bandLimit.outcomes)["2049-4096"]
+        #expect(mean?.positions == 1 && mean?.failedItems == 0)
+        #expect(mean.map { Self.close($0.maxError, 0.01000079782290142) } == true)
+        #expect(mean?.meanError.map { Self.close($0, 0.01000079782290142) } == true)
 
         let failed = BandVerdict.judge(Scenario.failedItem.outcomes)["1-512"]
-        #expect(failed?.items == 2 && failed?.failedItems == 1 && failed?.errors == 1 && failed?.positions == 1)
+        #expect(failed?.items == 2 && failed?.failedItems == 1 && failed?.errors == 1 && failed?.positions == 2)
         #expect(BandVerdict.judge([]).isEmpty && !BandVerdict.passed([:]))
     }
 }

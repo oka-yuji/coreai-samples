@@ -79,7 +79,7 @@ struct ItemComparison: Equatable {
         let error = ModelIntegrationTests.probabilityError(sequential, speculative)
         maxError = max(maxError, error)
         errorSum += error
-        nonFinite += (sequential + speculative).count { !$0.isFinite }
+        nonFinite += sequential.count { !$0.isFinite } + speculative.count { !$0.isFinite }
         if check.currentTop != Int(token) {
             if check.passed {
                 nearTieSwaps += 1
