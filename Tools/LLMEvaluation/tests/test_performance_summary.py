@@ -528,6 +528,41 @@ class CommandTests(unittest.TestCase):
                 self.assertEqual(sorted(entry.name for entry in self.folder.iterdir()),
                                  ["configurations.json", "m", "n"])
 
+    def test_outputs_that_are_symbolic_links_are_refused(self):
+        output, markdown, target = (self.folder / name for name in ("summary.json", "summary.md", "target.json"))
+        for linked in ([output], [markdown], [output, markdown]):
+            with self.subTest([path.name for path in linked]):
+                for path in linked:
+                    path.symlink_to(target)
+                with self.assertRaisesRegex(ValueError, "symbolic link"):
+                    self.command("--markdown", str(markdown))
+                self.assertFalse(target.exists())
+                self.assertEqual([path.name for path in (output, markdown) if path.exists() or path.is_symlink()],
+                                 [path.name for path in linked])
+                for path in linked:
+                    path.unlink()
+
+    def test_an_output_that_appears_before_writing_is_not_followed(self):
+        output, target = self.folder / "summary.json", self.folder / "target.json"
+        original = summary.markdown
+
+        def racing(found):
+            output.symlink_to(target)
+            return original(found)
+
+        with mock.patch.object(summary, "markdown", racing), self.assertRaises(FileExistsError):
+            self.command("--markdown", str(self.folder / "summary.md"))
+        self.assertFalse(target.exists())
+        self.assertFalse((self.folder / "summary.md").exists())
+
+    def test_a_configuration_list_that_is_not_utf8_is_refused(self):
+        for encoding in ("utf-16", "utf-32"):
+            with self.subTest(encoding):
+                self.list.write_bytes(json.dumps([N, M]).encode(encoding))
+                with self.assertRaises(UnicodeDecodeError):
+                    self.command()
+                self.assertFalse((self.folder / "summary.json").exists())
+
     def test_unreadable_rows_are_reported_with_exit_status_0(self):
         count = len(self.paths[1].read_text(encoding="utf-8").splitlines())
         with self.paths[1].open("a", encoding="utf-8") as stream:

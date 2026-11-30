@@ -258,12 +258,12 @@ python3 -m Tools.LLMEvaluation performance-summary \
 |---|---|
 | `--records` | Required. Record files with one JSON object per line. Rows are told apart by their content, so they may be split over the files in any way; the files in the given order and their lines give the order of the rows. File names must differ, because the summary names a row `<file name>:<line>` |
 | `--configurations` | Required. The configuration list |
-| `--output` | Required. A new JSON file |
-| `--markdown` | Optional. A new Markdown file |
+| `--output` | Required. A new JSON file, not a symbolic link |
+| `--markdown` | Optional. A new Markdown file, not a symbolic link |
 
 The configuration list is a JSON array with one object per configuration of the comparison, in the listed order of §6: `name` (printable, without `` ` `` or `|`), `main_hash` and `drafter_hash` (the asset hashes in the rows; `drafter_hash` is `null` without speculation), `draft_count` (0 exactly when `drafter_hash` is `null`), `role` (`fp16`, `w8` or `w4`, contract §2) and `eligibility` (`eligible` or `preliminary`). Names and the `main_hash`, `drafter_hash` and `draft_count` of the configurations are unique.
 
-It stops with an error and writes nothing when an output exists, a file cannot be read or is not UTF-8, two record files have the same name, the configuration list does not have this form, or `performance-plan.json` or `sets/performance.json` differs from its SHA-256 in the plan document. It also stops before writing when `--output` and `--markdown` name the same file, however written: in the same folder, with names equal after NFC normalization and case folding. Problems of the rows are reported in the summary instead, with exit status 0, also when the comparison is incomplete.
+It stops with an error and writes nothing when an output exists or is a symbolic link, also one without a target, a file cannot be read or is not UTF-8, two record files have the same name, the configuration list does not have this form, or `performance-plan.json` or `sets/performance.json` differs from its SHA-256 in the plan document. It also stops before writing when `--output` and `--markdown` name the same file, however written: in the same folder, with names equal after NFC normalization and case folding. Each output is created exclusively, so a file or symbolic link that appears there meanwhile is neither overwritten nor followed. Problems of the rows are reported in the summary instead, with exit status 0, also when the comparison is incomplete.
 
 ### Rows
 

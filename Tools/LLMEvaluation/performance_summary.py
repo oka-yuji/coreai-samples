@@ -92,7 +92,7 @@ def load(root=items.ROOT):
 
 def configurations(path):
     data = Path(path).read_bytes()
-    found = json.loads(data, parse_constant=refuse)
+    found = json.loads(data.decode("utf-8"), parse_constant=refuse)
     if not isinstance(found, list) or not found or any(
             not fits(entry, LISTED) or entry["role"] not in ROLES or entry["eligibility"] not in ELIGIBILITY
             or not entry["name"].strip() or not entry["name"].isprintable() or set(entry["name"]) & set("`|")
@@ -504,6 +504,8 @@ def run(records, configurations_path, output, markdown_path=None):
         raise ValueError(f"The JSON and Markdown outputs must be different files: {output}, {markdown_path}")
     outputs = [Path(path) for path in (output, markdown_path) if path is not None]
     for path in outputs:
+        if path.is_symlink():
+            raise ValueError(f"Output must not be a symbolic link, also one without a target: {path}")
         if path.exists():
             raise FileExistsError(f"Output must be a new file: {path}")
     context = load()
@@ -513,6 +515,7 @@ def run(records, configurations_path, output, markdown_path=None):
         "name": Path(configurations_path).name, "sha256": listed_sha256}})
     texts = [json.dumps(found, indent=2, allow_nan=False) + "\n", markdown(found)]
     for path, text in zip(outputs, texts):
-        path.write_text(text, encoding="utf-8", errors="backslashreplace")
+        with path.open("x", encoding="utf-8", errors="backslashreplace") as stream:
+            stream.write(text)
     return {"complete": found["primary"]["complete"], "chosen": found["selection"]["chosen"],
             "records": {name: record["complete"] for name, record in found["records"].items()}}
