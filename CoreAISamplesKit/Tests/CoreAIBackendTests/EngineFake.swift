@@ -13,11 +13,13 @@ final class EngineFake {
 
     func engine(
         contextLimit: Int = 64, capacity: Int = 4, chunk: Int = 4, rule: Engine.CallShapeRule? = nil,
-        prefillFunction: Bool = true, fixedState: Bool = true, layout: (rowPadding: Int, elementStride: Int)? = nil
+        prefillFunction: Bool = true, fixedState: Bool = true, layout: (rowPadding: Int, elementStride: Int)? = nil,
+        keyLayout: (rowPadding: Int, elementStride: Int) = (0, 1)
     ) -> Engine {
+        let keyRow = 3 * keyLayout.elementStride + keyLayout.rowPadding
         var states = [
             StateBuffer(name: "k", scalarType: .float16, sequenceDim: 1, shape: [2, capacity, 3]) { shape in
-                ([shape[1] * 3, 3, 1], shape[1] * 12)
+                ([shape[1] * keyRow, keyRow, keyLayout.elementStride], shape[1] * keyRow * 4)
             },
             StateBuffer(name: "v", scalarType: .float32, sequenceDim: 0, shape: [capacity, 2]) { shape in
                 ([4, 1], shape[0] * 16)

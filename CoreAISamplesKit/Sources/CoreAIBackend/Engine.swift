@@ -18,6 +18,15 @@ public enum EngineError: Error, Equatable, LocalizedError {
     }
 }
 
+enum StateCopyError: Error, Equatable {
+    case missingState(String)
+    case fixedState(String)
+    case noLayers(String)
+    case layerOutOfRange(layer: Int, layers: Int)
+    case noPositions
+    case positionsOutOfRange(Range<Int>, tokens: Int)
+}
+
 public final class Engine {
     public struct LoadStats: Sendable {
         public let cached: Bool
@@ -477,6 +486,55 @@ public final class Engine {
     @_spi(Verification) public func logits(row: Int) throws(LogitRowError) -> [Float16] {
         let offset = try rowLayout.offset(ofRow: row)
         return withLogits(at: offset) { Array($0) }
+    }
+
+    func stateCopy(_ name: String, layer: Int?, positions: Range<Int>) throws -> NDArray {
+        try readState.requireNormal()
+        guard main != nil else { throw EngineError.unloaded }
+        guard let state = context.buffers.first(where: { $0.name == name }) else {
+            throw StateCopyError.missingState(name)
+        }
+        guard let dim = state.sequenceDim, let width = StateBuffer.elementSize(state.scalarType) else {
+            throw StateCopyError.fixedState(name)
+        }
+        guard dim > 0 else { throw StateCopyError.noLayers(name) }
+        let layer = layer ?? state.shape[0] - 1
+        guard (0..<state.shape[0]).contains(layer) else {
+            throw StateCopyError.layerOutOfRange(layer: layer, layers: state.shape[0])
+        }
+        guard !positions.isEmpty else { throw StateCopyError.noPositions }
+        guard positions.lowerBound >= 0, positions.upperBound <= context.tokens.count else {
+            throw StateCopyError.positionsOutOfRange(positions, tokens: context.tokens.count)
+        }
+        var shape = state.shape
+        shape[0] = 1
+        shape[dim] = positions.count
+        var start = [Int](repeating: 0, count: shape.count)
+        start[0] = layer
+        start[dim] = positions.lowerBound
+        var copy = NDArray(shape: shape, scalarType: state.scalarType)
+        let sourceStrides = state.strides
+        let targetStrides = copy.strides
+        let last = shape.count - 1
+        let run = sourceStrides[last] == 1 && targetStrides[last] == 1 ? shape[last] : 1
+        state.withBytes { source in
+            copy.mutableRawView().withUnsafeMutableBytes { target, _, _ in
+                var index = [Int](repeating: 0, count: shape.count)
+                for _ in 0..<shape.reduce(1, *) / run {
+                    let from = index.indices.reduce(0) { $0 + (start[$1] + index[$1]) * sourceStrides[$1] }
+                    let to = index.indices.reduce(0) { $0 + index[$1] * targetStrides[$1] }
+                    (target + to * width).copyMemory(from: source + from * width, byteCount: run * width)
+                    var axis = last
+                    index[axis] += run
+                    while axis > 0, index[axis] == shape[axis] {
+                        index[axis] = 0
+                        axis -= 1
+                        index[axis] += 1
+                    }
+                }
+            }
+        }
+        return copy
     }
 
     public func checkpoint() -> Checkpoint {
