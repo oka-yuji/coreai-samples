@@ -131,6 +131,7 @@ struct Sampler {
         case greedy
         case topK(Int)
         case topP(Double)
+        case topKThenTopP(Int, Double)
         case full
     }
 
@@ -182,7 +183,7 @@ struct Sampler {
             for i in 0..<count where scratch[i] >= floor { pool.append(i) }
             let enough =
                 switch mode {
-                case .topK(let k): pool.count >= k
+                case .topK(let k), .topKThenTopP(let k, _): pool.count >= k
                 case .topP(let p): pool.reduce(0) { $0 + Double(scratch[$1]) } >= p * total
                 default: true
                 }
@@ -194,16 +195,23 @@ struct Sampler {
         case .topK(let k):
             pool.removeSubrange(min(max(k, 1), pool.count)...)
         case .topP(let p):
-            var sum = 0.0
-            let last =
-                pool.firstIndex {
-                    sum += Double(scratch[$0])
-                    return sum >= p * total
-                } ?? pool.count - 1
-            pool.removeSubrange((last + 1)...)
+            keepNucleus(p, of: total)
+        case .topKThenTopP(let k, let p):
+            pool.removeSubrange(min(max(k, 1), pool.count)...)
+            keepNucleus(p, of: pool.reduce(0) { $0 + Double(scratch[$1]) })
         default:
             break
         }
+    }
+
+    private mutating func keepNucleus(_ p: Double, of mass: Double) {
+        var sum = 0.0
+        let last =
+            pool.firstIndex {
+                sum += Double(scratch[$0])
+                return sum >= p * mass
+            } ?? pool.count - 1
+        pool.removeSubrange((last + 1)...)
     }
 }
 
