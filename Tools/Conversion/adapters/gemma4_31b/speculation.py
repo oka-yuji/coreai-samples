@@ -13,8 +13,9 @@ from ...runner import deferred_interrupts
 from ...storage import canonical, digest, write_json
 from .compare import BLOCK_ROWS, CONTRACT
 from .layers import SCHEMA as RUN_SCHEMA, terminated_as_interrupt, tokens
-from .native import (TIMEOUT_S, VERIFIER, correspondence, layer_problems, load_export, mapping, pinned_model,
-                     prefill_chunk, prefix_record, printed, read_record, regular_file, run_verifier, valid)
+from .native import (RECORD_LIMIT, TIMEOUT_S, VERIFIER, correspondence, layer_problems, load_export, mapping,
+                     pinned_model, prefill_chunk, prefix_record, printed, read_record, regular_file, run_verifier,
+                     valid)
 from .prepare import load_contract
 
 SCHEMA = "gemma4-31b-speculation-outputs/1"
@@ -26,7 +27,6 @@ FILE = {"function": "text", "name": "text", "rows": "count", "width": "count", "
 OUTPUTS = ("hidden_states", "tap_hidden_states")
 FLOAT32_BYTES = 4
 HEADER_LIMIT = 1 << 16
-RECORD_LIMIT = 1 << 20
 NPY_HEADERS = {(1, 0): "read_array_header_1_0", (2, 0): "read_array_header_2_0"}
 
 

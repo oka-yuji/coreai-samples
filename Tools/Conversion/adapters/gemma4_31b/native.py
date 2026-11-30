@@ -24,7 +24,7 @@ from .export import (BUNDLE, FUNCTIONS, INCOMPLETE, MARGIN_BYTES, PACKAGES as EX
                      required_bytes)
 from .layers import (CONDITIONS, CONTEXT_SCHEMA, PACKAGES as REFERENCE_PACKAGES, PARTS, QUANTIZED, REFERENCE_CHUNK,
                      WEIGHT_KINDS, check_layers, check_taps, joined, rounded_scale,
-                     kept_rows, tokens)
+                     kept_rows, terminated_as_interrupt, tokens)
 from .prepare import TOKENIZER_FILES, load_contract
 from .reference import LOADED_FILES, SWAP_INCREASE_LIMIT_BYTES
 
@@ -36,6 +36,7 @@ TIMEOUT_S = 1800
 LARGEST = 2**63 - 1
 BLOCK_BYTES = 16 * 2**20
 EXPORT_LIMIT = 16 * 2**20
+RECORD_LIMIT = 1 << 20
 CRITERIA = {"max_abs_logit": MAX_ABS_LOGIT, "near_tie": NEAR_TIE}
 KNOWN_CALL = {"ends": [KNOWN_ENDS[0], KNOWN_ENDS[-1]], "shortest": KNOWN_SHORTEST}
 PREFILL_CHUNKS = (2048, 4096)
@@ -273,7 +274,7 @@ def layer_problems(record, contract, label):
 def load_reference(folder, contract, contract_path):
     import numpy as np
 
-    record, hashed, _ = read_record(folder / "record.json")
+    record, hashed, _ = read_record(folder / "record.json", RECORD_LIMIT)
     problems = [] if (record.get("schema"), record.get("implementation")) == (CONTEXT_SCHEMA, "original") else [
         "the reference is not a context run of the original implementation"]
     problems += layer_problems(record, contract, "reference")
@@ -745,7 +746,8 @@ def main():
     for name in ("export", "reference", "verifier", "output"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     args = parser.parse_args()
-    result = compare(args.export, args.reference, args.verifier, args.output)
+    with terminated_as_interrupt():
+        result = compare(args.export, args.reference, args.verifier, args.output)
     print(json.dumps({"passed": result["passed"], "problems": result["problems"],
                       "conditions": {item["name"]: {"passed": item["passed"], "max_abs_logit": item.get("max_abs_logit")}
                                      for item in result["conditions"]}}, indent=2), flush=True)

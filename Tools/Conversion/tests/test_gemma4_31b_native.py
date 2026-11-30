@@ -1246,6 +1246,60 @@ class CompareTests(unittest.TestCase):
                 self.assertEqual(native.main(), 0 if passed else 1)
             self.assertEqual(compare.call_args.args[:4], (Path("e"), Path("r"), Path("v"), Path("o")))
 
+    def test_the_command_stopped_by_sigterm_while_it_waits_for_the_verifier_stops_the_verifier_and_its_child(self):
+        parent_file, child_file = Path(f"{self.verifier}.pid"), Path(f"{self.verifier}.child")
+        self.verifier.write_text('#!/bin/sh\n[ -e "$0.pid" ] && exit 3\nsleep 600 &\necho $! > "$0.child"\n'
+                                 'echo $$ > "$0.pid"\nwait\n')
+        self.verifier.chmod(0o755)
+        output = self.folder / "interrupted"
+        arguments = ["native", "--export", str(self.export), "--reference", str(self.reference),
+                     "--verifier", str(self.verifier), "--output", str(output)]
+        compare, spare, forced, finished = native.compare, [], [], threading.Event()
+        spare_handler = lambda number, frame: spare.append(number)
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.signal(signal.SIGTERM, spare_handler))
+        gone = []
+        with watched_children() as (started, entered):
+            thread = threading.Thread(target=interrupt_when_waiting, daemon=True, args=(
+                signal.SIGTERM, entered, finished, lambda: recorded(parent_file, child_file),
+                lambda: kill_recorded(parent_file, child_file), forced))
+            thread.start()
+            try:
+                with mock.patch.object(sys, "argv", arguments), mock.patch.object(
+                        native, "compare", side_effect=lambda *items: compare(*items, self.contract)), \
+                        self.assertRaises(KeyboardInterrupt):
+                    native.main()
+                gone = [vanished(found) for found in recorded_numbers(parent_file, child_file)]
+            finally:
+                finished.set()
+                thread.join(10)
+                kill_recorded(parent_file, child_file)
+        self.assertEqual((forced, spare), ([], []))
+        self.assertEqual(gone, [True, True])
+        self.assertFalse((output / "comparison.json").exists())
+
+    def test_a_reference_record_above_the_limit_is_refused_and_not_read_beyond_the_limit_and_one_block(self):
+        contract, size = load_contract(self.contract), (self.reference / "record.json").stat().st_size
+        reads, real, fstat = [], os.read, os.fstat
+
+        def counting(descriptor, count):
+            block = real(descriptor, count)
+            reads.append(len(block))
+            return block
+
+        lying = lambda descriptor: types.SimpleNamespace(st_mode=fstat(descriptor).st_mode, st_size=100)
+        with mock.patch.object(native, "RECORD_LIMIT", size - 1), mock.patch.object(
+                native.os, "read", side_effect=counting), self.assertRaises(ValueError):
+            native.load_reference(self.reference, contract, self.contract)
+        self.assertEqual(reads, [])
+        with mock.patch.object(native, "RECORD_LIMIT", size - 1), mock.patch.object(
+                native.os, "fstat", side_effect=lying), mock.patch.object(
+                    native.os, "read", side_effect=counting), self.assertRaises(ValueError):
+            native.load_reference(self.reference, contract, self.contract)
+        self.assertEqual(sum(reads), size)
+        with mock.patch.object(native, "RECORD_LIMIT", size):
+            self.assertEqual(native.load_reference(self.reference, contract, self.contract)[3], [])
+        self.assertEqual(native.RECORD_LIMIT, 2**20)
+
 
 def awaited(event, finished, seconds=30):
     deadline = time.monotonic() + seconds
@@ -1265,6 +1319,24 @@ def kill_recorded(*paths):
     for path in paths:
         with contextlib.suppress(ProcessLookupError, ValueError, FileNotFoundError):
             os.kill(int(path.read_text()), signal.SIGKILL)
+
+
+def recorded_numbers(*paths):
+    found = []
+    for path in paths:
+        with contextlib.suppress(ValueError, FileNotFoundError):
+            found.append(int(path.read_text()))
+    return found
+
+
+def vanished(number):
+    for _ in range(100):
+        try:
+            os.kill(number, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
 
 
 def interrupt_when_waiting(number, entered, finished, ready, force, forced, seconds=30):
@@ -1389,22 +1461,6 @@ class VerifierProcessTests(unittest.TestCase):
         parent_file, child_file = Path(f"{self.sleeper}.pid"), Path(f"{self.sleeper}.child")
         self.sleeper.write_text('#!/bin/sh\nsleep 600 &\necho $! > "$0.child"\necho $$ > "$0.pid"\nwait\n')
 
-        def numbers():
-            found = []
-            for path in (parent_file, child_file):
-                with contextlib.suppress(ValueError, FileNotFoundError):
-                    found.append(int(path.read_text()))
-            return found
-
-        def vanished(number):
-            for _ in range(100):
-                try:
-                    os.kill(number, 0)
-                except ProcessLookupError:
-                    return True
-                time.sleep(0.05)
-            return False
-
         for name, number in (("SIGINT", signal.SIGINT), ("SIGTERM", signal.SIGTERM)):
             forced, finished = [], threading.Event()
             for leftover in (parent_file, child_file):
@@ -1418,7 +1474,7 @@ class VerifierProcessTests(unittest.TestCase):
                 try:
                     with layers.terminated_as_interrupt(), self.assertRaises(KeyboardInterrupt):
                         native.run_verifier([str(self.sleeper)], 60, self.folder / f"child-{name}.log")
-                    gone = [vanished(found) for found in numbers()]
+                    gone = [vanished(found) for found in recorded_numbers(parent_file, child_file)]
                 finally:
                     finished.set()
                     thread.join(10)

@@ -23,8 +23,9 @@ from Tools.Conversion.adapters.gemma4_31b.prepare import TOKENIZER_FILES, load_c
 from Tools.Conversion.adapters.pinned import sha256
 from Tools.Conversion.storage import digest, read_json, write_json
 from Tools.Conversion.tests.test_gemma4_31b_layers import TEXT, complete_export, write_contract
-from Tools.Conversion.tests.test_gemma4_31b_native import (MAIN_HASH, bounded, edit, model_record, release,
-                                                           watched_children)
+from Tools.Conversion.tests.test_gemma4_31b_native import (MAIN_HASH, bounded, edit, interrupt_when_waiting,
+                                                           kill_recorded, model_record, recorded, recorded_numbers,
+                                                           release, vanished, watched_children)
 
 HIDDEN = TEXT["hidden_size"]
 MAIN_OUTPUTS = ("main.hidden_states", "main.tap_hidden_states")
@@ -61,7 +62,7 @@ def watched_arrays():
     return Watching("ndarray", (), {})
 
 FAKE = """#!{python}
-import hashlib, json, math, sys
+import hashlib, json, math, os, subprocess, sys, time
 from pathlib import Path
 import numpy as np
 
@@ -74,6 +75,11 @@ name = next(key for key, value in plan["conditions"].items() if value == [len(id
 change = plan["changes"].get(name, {{}})
 with Path(plan["calls"]).open("a") as calls:
     calls.write(name + "\\n")
+if change.get("hang"):
+    parent_file, child_file = change["hang"]
+    Path(child_file).write_text(str(subprocess.Popen(["sleep", "600"]).pid))
+    Path(parent_file).write_text(str(os.getpid()))
+    time.sleep(600)
 source = plan["sources"][name]
 hidden = plan["hidden"]
 reference = {{key: np.load(path) for key, path in plan["arrays"][source].items()}}
@@ -376,6 +382,47 @@ class CompareTests(unittest.TestCase):
                 self.assertEqual([entry["name"] for entry in result["conditions"] if not entry["passed"]], [name])
                 self.assertTrue(self.conditions(result)[name]["problems"])
 
+    def test_a_verifier_that_does_not_finish_in_time_fails_only_its_condition_and_is_stopped_with_its_child(self):
+        parent_file, child_file, limit = Path(f"{self.verifier}.pid"), Path(f"{self.verifier}.child"), 0.8
+        self.write_fake({"short-c8": {"hang": [str(parent_file), str(child_file)]}})
+        self.addCleanup(kill_recorded, parent_file, child_file)
+        output = self.folder / "timed-out"
+        arguments = ["speculation", "--export", str(self.export), "--reference", str(self.reference),
+                     "--verifier", str(self.verifier), "--output", str(output)]
+        compare, printed, forced, finished = speculation.compare, io.StringIO(), [], threading.Event()
+
+        def stop_if_kept():
+            if not finished.wait(10):
+                forced.append(True)
+                kill_recorded(parent_file, child_file)
+
+        watchdog = threading.Thread(target=stop_if_kept, daemon=True)
+        watchdog.start()
+        try:
+            with mock.patch.object(speculation, "TIMEOUT_S", limit), mock.patch.object(sys, "argv", arguments), \
+                    mock.patch.object(speculation, "compare",
+                                      side_effect=lambda *items: compare(*items, self.contract)), \
+                    contextlib.redirect_stdout(printed):
+                code = speculation.main()
+        finally:
+            finished.set()
+            watchdog.join(10)
+        saved = read_json(output / "comparison.json")
+        message = f"the verifier did not finish within {limit} s"
+        entries = {entry["name"]: entry for entry in saved["conditions"]}
+        self.assertEqual(list(entries), [name for name, *_ in CONDITIONS])
+        self.assertEqual({name: (entry["passed"], entry["problems"]) for name, entry in entries.items()},
+                         {"short-c1": (True, []), "short-c8": (False, [message]), "long-main": (True, []),
+                          "long-prefill": (True, [])})
+        self.assertEqual((code, saved["passed"], forced), (1, False, []))
+        self.assertFalse((output / "failure.json").exists())
+        self.assertEqual(self.calls.read_text().split(), list(entries))
+        summary = json.loads(printed.getvalue())
+        self.assertEqual((summary["passed"], summary["conditions"]["short-c8"]["problems"]), (False, [message]))
+        found = recorded_numbers(parent_file, child_file)
+        self.assertEqual(len(found), 2)
+        self.assertEqual([vanished(number) for number in found], [True, True])
+
     def test_a_condition_that_cannot_be_compared_is_recorded_and_the_others_are_still_compared(self):
         original, calls = speculation.taps, []
 
@@ -428,6 +475,7 @@ class CompareTests(unittest.TestCase):
             self.assertTrue(self.run_compare()["passed"])
         limits = {name: (size, limit) for name, size, limit in calls}
         self.assertEqual(limits["record.json"], (None, speculation.RECORD_LIMIT))
+        self.assertEqual(speculation.RECORD_LIMIT, 1 << 20)
         values = {"short": 26, "long": 1400}
         for name, rows in values.items():
             for output, width in (("hidden_states", HIDDEN), ("tap_hidden_states", 6 * HIDDEN)):
@@ -814,6 +862,39 @@ class CompareTests(unittest.TestCase):
             self.assertEqual(speculation.main(), 0)
         self.assertEqual(seen, [layers.raise_interruption])
         self.assertIs(signal.getsignal(signal.SIGTERM), signal.SIG_DFL)
+
+    def test_the_command_stopped_by_sigterm_while_it_waits_for_the_verifier_stops_the_verifier_and_its_child(self):
+        parent_file, child_file = Path(f"{self.verifier}.pid"), Path(f"{self.verifier}.child")
+        self.verifier.write_text('#!/bin/sh\n[ -e "$0.pid" ] && exit 3\nsleep 600 &\necho $! > "$0.child"\n'
+                                 'echo $$ > "$0.pid"\nwait\n')
+        self.verifier.chmod(0o755)
+        output = self.folder / "interrupted"
+        arguments = ["speculation", "--export", str(self.export), "--reference", str(self.reference),
+                     "--verifier", str(self.verifier), "--output", str(output)]
+        compare, spare, forced, finished = speculation.compare, [], [], threading.Event()
+        spare_handler = lambda number, frame: spare.append(number)
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.signal(signal.SIGTERM, spare_handler))
+        gone = []
+        with watched_children() as (started, entered):
+            thread = threading.Thread(target=interrupt_when_waiting, daemon=True, args=(
+                signal.SIGTERM, entered, finished, lambda: recorded(parent_file, child_file),
+                lambda: kill_recorded(parent_file, child_file), forced))
+            thread.start()
+            try:
+                with mock.patch.object(sys, "argv", arguments), mock.patch.object(
+                        speculation, "compare", side_effect=lambda *items: compare(*items, self.contract)), \
+                        self.assertRaises(KeyboardInterrupt):
+                    speculation.main()
+                gone = [vanished(found) for found in recorded_numbers(parent_file, child_file)]
+            finally:
+                finished.set()
+                thread.join(10)
+                kill_recorded(parent_file, child_file)
+        self.assertEqual((forced, spare), ([], []))
+        self.assertEqual(gone, [True, True])
+        self.assertEqual(read_json(output / "failure.json"),
+                         {"schema": speculation.SCHEMA, "passed": False, "error": "KeyboardInterrupt"})
+        self.assertFalse((output / "comparison.json").exists())
 
     def test_the_command_prints_a_summary_and_exits_with_one_unless_it_passes(self):
         conditions = [{"name": "long-main", "passed": False, "problems": ["shape"], "checks": {"finite": True, "mixup": False}},

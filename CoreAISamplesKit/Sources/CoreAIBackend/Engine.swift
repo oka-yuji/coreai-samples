@@ -18,6 +18,15 @@ public enum EngineError: Error, Equatable, LocalizedError {
     }
 }
 
+enum StateCopyError: Error, Equatable {
+    case missingState(String)
+    case fixedState(String)
+    case noLayers(String)
+    case layerOutOfRange(layer: Int, layers: Int)
+    case noPositions
+    case positionsOutOfRange(Range<Int>, tokens: Int)
+}
+
 public final class Engine {
     public struct LoadStats: Sendable {
         public let cached: Bool
@@ -26,6 +35,7 @@ public final class Engine {
         public let requestedComputeUnit: String?
         public let expectsFrequentReshapes: Bool?
         public let cacheQueryError: String?
+        public internal(set) var recoveredPreparedCopy = false
     }
 
     public struct Stats: Sendable {
@@ -97,23 +107,28 @@ public final class Engine {
     public var stats = Stats()
     public var measuresPreparation = false
 
-    private var main: InferenceFunction?
-    private var prefillFunction: InferenceFunction?
+    private var main: EngineFunction?
+    private var prefillFunction: EngineFunction?
     private var context: Context
     private let logitsName: String
-    private let logitsDescriptor: NDArrayDescriptor
+    private let makeLogits: (Int) -> NDArray
     private var logitsArray: NDArray
     private var logitsRows = 1
     private var logitsOffset = 0
     private(set) var hasLogits = false
     private var rowLayout = LogitRowLayout()
     private var outputRows = OutputRows()
+    private var readState = EngineReadState.normal
     private var scratch: [Float]
 
     public var tokens: [Int32] { context.tokens }
     public var kvCapacity: Int { context.capacity }
 
-    public init(bundle: ModelBundle, contextLimit: Int? = nil) async throws {
+    public convenience init(bundle: ModelBundle, contextLimit: Int? = nil) async throws {
+        try await self.init(bundle: bundle, contextLimit: contextLimit, markCachedLoadFailure: false)
+    }
+
+    convenience init(bundle: ModelBundle, contextLimit: Int?, markCachedLoadFailure: Bool) async throws {
         let clock = ContinuousClock()
         let start = clock.now
         let options = Self.specializationOptions()
@@ -127,8 +142,13 @@ public final class Engine {
             })
         let model = resolved.model
 
+        func function(_ name: String) throws -> InferenceFunction? {
+            try Self.loadingFunction(markFailure: markCachedLoadFailure && resolved.cached) {
+                try model.loadFunction(named: name)
+            }
+        }
         guard let descriptor = model.functionDescriptor(for: "main"),
-            let main = try model.loadFunction(named: "main")
+            let main = try function("main")
         else { throw EngineError.missingFunction("main") }
         for name in ["input_ids", "position_ids"] where !descriptor.inputNames.contains(name) {
             throw EngineError.missingInput(name)
@@ -140,7 +160,7 @@ public final class Engine {
         if let width = logitsDescriptor.shape.last, width >= 0, width != bundle.vocabSize {
             throw BundleError.notLanguageModel(outputWidth: width, vocabSize: bundle.vocabSize)
         }
-        let prefillFunction = model.functionNames.contains("prefill") ? try model.loadFunction(named: "prefill") : nil
+        let prefillFunction = model.functionNames.contains("prefill") ? try function("prefill") : nil
 
         let limit = min(contextLimit ?? bundle.maxContextLength, bundle.maxContextLength)
         var buffers: [StateBuffer] = []
@@ -151,28 +171,46 @@ public final class Engine {
             buffers.append(try StateBuffer(name: name, descriptor: state, capacity: min(256, limit)))
         }
 
+        let vocabSize = bundle.vocabSize
+        self.init(
+            vocabSize: vocabSize, contextLimit: limit, states: buffers, capacity: min(256, limit),
+            prefillChunkSize: Self.prefillChunkSize(
+                modelID: bundle.sourceModelID, assetHash: bundle.mainHash,
+                isHybrid: buffers.contains { $0.sequenceDim == nil },
+                physicalMemory: ProcessInfo.processInfo.physicalMemory),
+            callShapeRule: Self.callShapeRule(modelID: bundle.sourceModelID),
+            main: .model(main), prefill: prefillFunction.map(EngineFunction.model), logitsName: logitsName,
+            makeLogits: { NDArray(descriptor: logitsDescriptor.resolvingDynamicDimensions([1, $0, vocabSize])) },
+            loadStats: {
+                LoadStats(
+                    cached: resolved.cached,
+                    specializeSeconds: resolved.specializeSeconds,
+                    totalSeconds: (clock.now - start) / .seconds(1),
+                    requestedComputeUnit: Self.computeUnitName(options.preferredComputeUnitKind),
+                    expectsFrequentReshapes: options.expectFrequentReshapes,
+                    cacheQueryError: resolved.cacheQueryError)
+            })
+    }
+
+    init(
+        vocabSize: Int, contextLimit: Int, states: [StateBuffer], capacity: Int, prefillChunkSize: Int,
+        callShapeRule: CallShapeRule?, main: EngineFunction, prefill: EngineFunction?, logitsName: String,
+        makeLogits: @escaping (Int) -> NDArray, loadStats: () -> LoadStats
+    ) {
         self.main = main
-        self.prefillFunction = prefillFunction
+        self.prefillFunction = prefill
         self.logitsName = logitsName
-        self.logitsDescriptor = logitsDescriptor
-        self.logitsArray = NDArray(descriptor: logitsDescriptor.resolvingDynamicDimensions([1, 1, bundle.vocabSize]))
-        self.context = Context(buffers: buffers, capacity: min(256, limit), limit: limit)
-        self.vocabSize = bundle.vocabSize
-        self.contextLimit = limit
-        self.hasPrefillFunction = prefillFunction != nil
-        self.isHybrid = buffers.contains { $0.sequenceDim == nil }
-        self.prefillChunkSize = Self.prefillChunkSize(
-            modelID: bundle.sourceModelID, assetHash: bundle.mainHash, isHybrid: isHybrid,
-            physicalMemory: ProcessInfo.processInfo.physicalMemory)
-        self.callShapeRule = Self.callShapeRule(modelID: bundle.sourceModelID)
-        self.scratch = [Float](repeating: 0, count: bundle.vocabSize)
-        self.loadStats = LoadStats(
-            cached: resolved.cached,
-            specializeSeconds: resolved.specializeSeconds,
-            totalSeconds: (clock.now - start) / .seconds(1),
-            requestedComputeUnit: Self.computeUnitName(options.preferredComputeUnitKind),
-            expectsFrequentReshapes: options.expectFrequentReshapes,
-            cacheQueryError: resolved.cacheQueryError)
+        self.makeLogits = makeLogits
+        self.logitsArray = makeLogits(1)
+        self.context = Context(buffers: states, capacity: capacity, limit: contextLimit)
+        self.vocabSize = vocabSize
+        self.contextLimit = contextLimit
+        self.hasPrefillFunction = prefill != nil
+        self.isHybrid = states.contains { $0.sequenceDim == nil }
+        self.prefillChunkSize = prefillChunkSize
+        self.callShapeRule = callShapeRule
+        self.scratch = [Float](repeating: 0, count: vocabSize)
+        self.loadStats = loadStats()
     }
 
     static func resolveModel<Model>(
@@ -221,7 +259,20 @@ public final class Engine {
     }
 
     public static func deleteSpecializationCache(bundle: ModelBundle) throws {
-        try AIModelCache.default.deleteEntries(for: bundle.modelURL)
+        if let recovery = try PreparedCopyRecovery.forBundle(bundle) {
+            try recovery.clear { try deletePreparedEntry(bundle: bundle) }
+        } else {
+            try deletePreparedEntry(bundle: bundle)
+        }
+    }
+
+    static func deletePreparedEntry(bundle: ModelBundle) throws {
+        let cache = AIModelCache.default
+        let options = specializationOptions()
+        try cache.deleteEntry(for: bundle.modelURL, options: options)
+        guard try cache.model(for: bundle.modelURL, options: options) == nil else {
+            throw PreparedCopyError.inUse
+        }
     }
 
     public func prefill(_ input: [Int32], usePrefillFunction: Bool = true) async throws {
@@ -232,6 +283,7 @@ public final class Engine {
         _ input: [Int32], usePrefillFunction: Bool, onProgress: @Sendable (Int) -> Void
     ) async throws {
         precondition(!input.isEmpty)
+        try readState.requireNormal()
         guard let main else { throw EngineError.unloaded }
         try context.checkRoom(input.count)
         let start = ContinuousClock.now
@@ -240,7 +292,7 @@ public final class Engine {
         if let prefillFunction, usePrefillFunction {
             for length in callLengths(from: context.tokens.count, count: rest.count - 1) {
                 let chunk = rest.prefix(length)
-                try await forward(prefillFunction, chunk, logits: false)
+                try await forward(prefillFunction, chunk, prefill: true, logits: false)
                 stats.prefillTokens += chunk.count
                 rest = rest.dropFirst(chunk.count)
                 onProgress(input.count - rest.count)
@@ -248,7 +300,7 @@ public final class Engine {
         }
         for length in callLengths(from: context.tokens.count, count: rest.count) {
             let chunk = rest.prefix(length)
-            try await forward(main, chunk, logits: true)
+            try await forward(main, chunk, prefill: false, logits: true)
             stats.prefillTokens += chunk.count
             rest = rest.dropFirst(chunk.count)
             onProgress(input.count - rest.count)
@@ -257,10 +309,11 @@ public final class Engine {
     }
 
     public func step(_ token: Int32) async throws {
+        try readState.requireNormal()
         guard let main else { throw EngineError.unloaded }
         try context.checkRoom(1)
         let start = ContinuousClock.now
-        try await forward(main, [token][...], logits: true)
+        try await forward(main, [token][...], prefill: false, logits: true)
         stats.decodeTokens += 1
         stats.decodeSeconds += (ContinuousClock.now - start) / .seconds(1)
     }
@@ -273,14 +326,15 @@ public final class Engine {
         _ chunk: [Int32], usePrefillFunction: Bool = false, outputs names: Set<String> = []
     ) async throws {
         precondition(!chunk.isEmpty)
+        try readState.requireNormal()
         guard let main else { throw EngineError.unloaded }
         try context.checkRoom(chunk.count)
         if usePrefillFunction, let prefillFunction {
-            let outputs = try Self.rowOutputs(names, of: prefillFunction.descriptor, except: nil)
-            try await forward(prefillFunction, chunk[...], logits: false, outputs: outputs)
+            let outputs = try Self.rowOutputs(names, of: prefillFunction, except: nil)
+            try await forward(prefillFunction, chunk[...], prefill: true, logits: false, outputs: outputs)
         } else {
-            let outputs = try Self.rowOutputs(names, of: main.descriptor, except: logitsName)
-            try await forward(main, chunk[...], logits: true, outputs: outputs)
+            let outputs = try Self.rowOutputs(names, of: main, except: logitsName)
+            try await forward(main, chunk[...], prefill: false, logits: true, outputs: outputs)
         }
     }
 
@@ -288,17 +342,118 @@ public final class Engine {
         try outputRows.row(row, of: name)
     }
 
+    func readProvisionally(_ input: [Int32], outputs names: Set<String> = []) async throws {
+        try readState.requireNormal()
+        guard let main else { throw EngineError.unloaded }
+        guard !input.isEmpty else { throw ProvisionalReadError.noTokens }
+        guard !isHybrid else { throw ProvisionalReadError.fixedState }
+        try context.checkRoom(input.count)
+        let outputs = try Self.rowOutputs(names, of: main, except: logitsName)
+        var read = ProvisionalRead(
+            start: context.tokens.count, previousLogits: hasLogits ? logits() : nil, previousOutputs: outputRows,
+            outputs: outputs.mapValues { (make: $0, rows: []) })
+        var rest = input[...]
+        for length in callLengths(from: context.tokens.count, count: input.count) {
+            let chunk = rest.prefix(length)
+            do {
+                try await forward(main, chunk, prefill: false, logits: true, outputs: outputs)
+            } catch {
+                readState = .needsReset
+                hasLogits = false
+                throw error
+            }
+            do {
+                for row in 0..<chunk.count {
+                    read.logits.append(try logits(row: row))
+                    for name in outputs.keys { read.outputs[name]?.rows.append(try outputRows.row(row, of: name)) }
+                }
+            } catch {
+                undo(read)
+                throw error
+            }
+            guard !Task.isCancelled else {
+                undo(read)
+                throw CancellationError()
+            }
+            rest = rest.dropFirst(chunk.count)
+        }
+        readState = .provisional(read)
+        hasLogits = false
+        rowLayout.clear()
+        outputRows = OutputRows()
+    }
+
+    func provisionalLogits(row: Int) throws(ProvisionalReadError) -> [Float16] {
+        let rows = try readState.provisionalRead().logits
+        guard rows.indices.contains(row) else { throw .rowOutOfRange(row: row, rows: rows.count) }
+        return rows[row]
+    }
+
+    func provisionalToken(row: Int) throws(ProvisionalReadError) -> Int32 {
+        let values = try provisionalLogits(row: row)
+        return values.withUnsafeBufferPointer { Self.argmax($0, scratch: &scratch) }
+    }
+
+    func provisionalOutput(_ name: String, row: Int) throws(ProvisionalReadError) -> [Float16] {
+        guard let rows = try readState.provisionalRead().outputs[name]?.rows else { throw .notRead(name) }
+        guard rows.indices.contains(row) else { throw .rowOutOfRange(row: row, rows: rows.count) }
+        return rows[row]
+    }
+
+    func keep(_ count: Int) throws(ProvisionalReadError) {
+        let read = try readState.provisionalRead()
+        guard (1...read.logits.count).contains(count) else {
+            throw .countOutOfRange(count: count, read: read.logits.count)
+        }
+        context.truncate(to: read.start + count)
+        setLogits(read.logits[count - 1])
+        hasLogits = true
+        outputRows = OutputRows(
+            arrays: read.outputs.map { name, output in (name, Self.oneRow(output.make, output.rows[count - 1])) },
+            isRead: true)
+        rowLayout.clear()
+        readState = .normal
+    }
+
+    func discard() throws(ProvisionalReadError) {
+        undo(try readState.provisionalRead())
+    }
+
+    private func undo(_ read: ProvisionalRead) {
+        context.truncate(to: read.start)
+        if let previous = read.previousLogits { setLogits(previous) }
+        hasLogits = read.previousLogits != nil
+        outputRows = read.previousOutputs
+        rowLayout.clear()
+        readState = .normal
+    }
+
+    private func setLogits(_ values: [Float16]) {
+        logitsArray = Self.oneRow(makeLogits, values)
+        logitsRows = 1
+        logitsOffset = 0
+    }
+
+    private static func oneRow(_ make: (Int) -> NDArray, _ values: [Float16]) -> NDArray {
+        var array = make(1)
+        array.mutableView(as: Float16.self).withUnsafeMutablePointer { pointer, _, _ in
+            for (index, value) in values.enumerated() { pointer[index] = value }
+        }
+        return array
+    }
+
     static func rowOutputs(
-        _ names: Set<String>, of function: InferenceFunctionDescriptor, except logits: String?
-    ) throws(OutputRowError) -> [String: NDArrayDescriptor] {
+        _ names: Set<String>, of function: EngineFunction, except logits: String?
+    ) throws(OutputRowError) -> [String: (Int) -> NDArray] {
         guard !names.isEmpty else { return [:] }
-        try OutputRows.check(names, outputNames: function.outputNames, except: logits)
-        var outputs: [String: NDArrayDescriptor] = [:]
+        let table = function.outputs
+        try OutputRows.check(names, outputNames: table.map(\.name), except: logits)
+        var outputs: [String: (Int) -> NDArray] = [:]
         for name in names {
-            guard case .ndArray(let descriptor) = function.outputDescriptor(of: name),
-                OutputRows.readable(descriptor.scalarType, shape: descriptor.shape)
+            guard let output = table.first(where: { $0.name == name })?.array,
+                OutputRows.readable(output.scalarType, shape: output.shape)
             else { throw .unreadableOutput(name) }
-            outputs[name] = descriptor
+            outputs[name] = output.make
         }
         return outputs
     }
@@ -333,19 +488,59 @@ public final class Engine {
         return withLogits(at: offset) { Array($0) }
     }
 
+    func stateCopy(_ name: String, layer: Int?, positions: Range<Int>) throws -> NDArray {
+        try readState.requireNormal()
+        guard main != nil else { throw EngineError.unloaded }
+        guard let state = context.buffers.first(where: { $0.name == name }) else {
+            throw StateCopyError.missingState(name)
+        }
+        guard let dim = state.sequenceDim, let width = StateBuffer.elementSize(state.scalarType) else {
+            throw StateCopyError.fixedState(name)
+        }
+        guard dim > 0 else { throw StateCopyError.noLayers(name) }
+        let layer = layer ?? state.shape[0] - 1
+        guard (0..<state.shape[0]).contains(layer) else {
+            throw StateCopyError.layerOutOfRange(layer: layer, layers: state.shape[0])
+        }
+        guard !positions.isEmpty else { throw StateCopyError.noPositions }
+        guard positions.lowerBound >= 0, positions.upperBound <= context.tokens.count else {
+            throw StateCopyError.positionsOutOfRange(positions, tokens: context.tokens.count)
+        }
+        var shape = state.shape
+        shape[0] = 1
+        shape[dim] = positions.count
+        var start = [Int](repeating: 0, count: shape.count)
+        start[0] = layer
+        start[dim] = positions.lowerBound
+        var copy = NDArray(shape: shape, scalarType: state.scalarType)
+        let ranges = StateBuffer.copyRanges(
+            shape: shape, start: start, strides: state.strides, newStrides: copy.strides, width: width)
+        state.withBytes { source in
+            copy.mutableRawView().withUnsafeMutableBytes { target, _, _ in
+                for range in ranges {
+                    (target + range.target.lowerBound).copyMemory(
+                        from: source + range.source.lowerBound, byteCount: range.source.count)
+                }
+            }
+        }
+        return copy
+    }
+
     public func checkpoint() -> Checkpoint {
+        guard case .normal = readState else { preconditionFailure("no checkpoint during a provisional read") }
         var point = context.checkpoint()
         if hasLogits { point.logits = logits() }
         return point
     }
 
     public func restore(_ checkpoint: Checkpoint) throws {
+        try readState.requireNormal()
         rowLayout.clear()
         outputRows = OutputRows()
         try context.restore(checkpoint)
         hasLogits = checkpoint.logits.count == vocabSize
         guard hasLogits else { return }
-        var array = NDArray(descriptor: logitsDescriptor.resolvingDynamicDimensions([1, 1, vocabSize]))
+        var array = makeLogits(1)
         array.mutableView(as: Float16.self).withUnsafeMutablePointer { pointer, _, _ in
             checkpoint.logits.withUnsafeBufferPointer { pointer.update(from: $0.baseAddress!, count: $0.count) }
         }
@@ -359,6 +554,7 @@ public final class Engine {
         hasLogits = false
         rowLayout.clear()
         outputRows = OutputRows()
+        readState = .normal
     }
 
     public func unload() {
@@ -371,6 +567,7 @@ public final class Engine {
         hasLogits = false
         rowLayout.clear()
         outputRows = OutputRows()
+        readState = .normal
     }
 
     func withLogits<R>(_ body: (UnsafeBufferPointer<Float16>) -> R) -> R {
@@ -386,26 +583,44 @@ public final class Engine {
     }
 
     private func forward(
-        _ function: InferenceFunction, _ chunk: ArraySlice<Int32>, logits: Bool,
-        outputs: [String: NDArrayDescriptor] = [:]
+        _ function: EngineFunction, _ chunk: ArraySlice<Int32>, prefill: Bool, logits: Bool,
+        outputs: [String: (Int) -> NDArray] = [:]
     ) async throws {
         let prepareStart = measuresPreparation ? ContinuousClock.now : nil
         rowLayout.clear()
-        outputRows = OutputRows(
-            arrays: outputs.map { name, descriptor in
-                (
-                    name,
-                    NDArray(descriptor: descriptor.resolvingDynamicDimensions([1, chunk.count, descriptor.shape[2]]))
-                )
-            })
+        outputRows = OutputRows(arrays: outputs.map { name, make in (name, make(chunk.count)) })
         let end = context.tokens.count + chunk.count
         context.reserve(end)
         context.writeInputs(chunk)
+        if logits {
+            if logitsRows != chunk.count {
+                logitsArray = makeLogits(chunk.count)
+                logitsRows = chunk.count
+            }
+            logitsOffset = (chunk.count - 1) * logitsArray.strides[1]
+        }
+        let call = EngineCall(usesPrefillFunction: prefill, tokenCount: chunk.count, end: end, writesLogits: logits)
+        switch function {
+        case .model(let model): try await run(model, call, preparedSince: prepareStart)
+        case .fake(let fake, _): try fake(call, &context, &logitsArray, &outputRows)
+        }
+        context.tokens.append(contentsOf: chunk)
+        hasLogits = logits
+        outputRows.isRead = true
+        if logits {
+            rowLayout.update(
+                rows: chunk.count, strides: logitsArray.strides, interleaved: logitsArray.interleaveLayout != nil)
+        }
+    }
+
+    private func run(
+        _ function: InferenceFunction, _ call: EngineCall, preparedSince prepareStart: ContinuousClock.Instant?
+    ) async throws {
         let inputTokens = context.inputTokens
         let positions = context.positions
         var inputs = InferenceFunction.Inputs()
-        inputs.insert(inputTokens.rawView().slice(at: [0..<1, 0..<chunk.count]), for: "input_ids")
-        inputs.insert(positions.rawView().slice(at: [0..<1, 0..<end]), for: "position_ids")
+        inputs.insert(inputTokens.rawView().slice(at: [0..<1, 0..<call.tokenCount]), for: "input_ids")
+        inputs.insert(positions.rawView().slice(at: [0..<1, 0..<call.end]), for: "position_ids")
         var stateViews = InferenceFunction.MutableViews()
         for index in context.buffers.indices {
             let name = context.buffers[index].name
@@ -413,14 +628,8 @@ public final class Engine {
                 unsafe _overrideLifetime(context.buffers[index].array.mutableRawView(), borrowing: self), for: name)
         }
         var outputViews = InferenceFunction.MutableViews()
-        if logits {
-            if logitsRows != chunk.count {
-                logitsArray = NDArray(
-                    descriptor: logitsDescriptor.resolvingDynamicDimensions([1, chunk.count, vocabSize]))
-                logitsRows = chunk.count
-            }
+        if call.writesLogits {
             outputViews.insert(unsafe _overrideLifetime(logitsArray.mutableRawView(), borrowing: self), for: logitsName)
-            logitsOffset = (chunk.count - 1) * logitsArray.strides[1]
         }
         for index in outputRows.arrays.indices {
             let name = outputRows.arrays[index].name
@@ -429,13 +638,6 @@ public final class Engine {
         }
         if let prepareStart { stats.prepareSeconds += (ContinuousClock.now - prepareStart) / .seconds(1) }
         _ = try await function.run(inputs: inputs, states: stateViews, outputViews: outputViews)
-        context.tokens.append(contentsOf: chunk)
-        hasLogits = logits
-        outputRows.isRead = true
-        if logits {
-            rowLayout.update(
-                rows: chunk.count, strides: logitsArray.strides, interleaved: logitsArray.interleaveLayout != nil)
-        }
     }
 
     static func argmax(_ values: UnsafeBufferPointer<Float16>, scratch: inout [Float]) -> Int32 {
@@ -520,29 +722,55 @@ struct StateBuffer {
         withMutableBytes { _ = memset($0, 0, count) }
     }
 
+    static func growthRanges(
+        shape: [Int], strides: [Int], newStrides: [Int], dim: Int, width: Int
+    ) -> [(source: Range<Int>, target: Range<Int>)] {
+        let length = (dim..<shape.count).reduce(1) { $0 + (shape[$1] - 1) * strides[$1] } * width
+        let starts = (0..<dim).reduce([(0, 0)]) { partial, axis in
+            partial.flatMap { start in
+                (0..<shape[axis]).map { (start.0 + $0 * strides[axis], start.1 + $0 * newStrides[axis]) }
+            }
+        }
+        return starts.map { from, to in
+            (source: from * width..<from * width + length, target: to * width..<to * width + length)
+        }
+    }
+
+    static func copyRanges(
+        shape: [Int], start: [Int], strides: [Int], newStrides: [Int], width: Int
+    ) -> some Sequence<(source: Range<Int>, target: Range<Int>)> {
+        let outer =
+            shape.indices.last { axis in
+                let inner = shape[(axis + 1)...].reduce(1, *)
+                return strides[axis] != inner || newStrides[axis] != inner
+            }.map { $0 + 1 } ?? 0
+        let length = shape[outer...].reduce(width, *)
+        let base = zip(start, strides).reduce(0) { $0 + $1.0 * $1.1 } * width
+        return (0..<shape[..<outer].reduce(1, *)).lazy.map { number in
+            var rest = number
+            var from = base
+            var to = 0
+            for axis in (0..<outer).reversed() {
+                from += rest % shape[axis] * strides[axis] * width
+                to += rest % shape[axis] * newStrides[axis] * width
+                rest /= shape[axis]
+            }
+            return (source: from..<from + length, target: to..<to + length)
+        }
+    }
+
     mutating func grow(to capacity: Int) {
         guard let dim = sequenceDim, let width = Self.elementSize(scalarType) else { return }
         var newShape = shape
         newShape[dim] = capacity
         let (newStrides, newByteCount) = layout(newShape)
         var newArray = NDArray(shape: newShape, scalarType: scalarType, strides: newStrides)
-        let blockBytes = shape[dim] * strides[dim] * width
-        let outer = Array(shape[..<dim])
-        let oldStrides = strides
+        let ranges = Self.growthRanges(shape: shape, strides: strides, newStrides: newStrides, dim: dim, width: width)
         withBytes { source in
             newArray.mutableRawView().withUnsafeMutableBytes { target, _, _ in
-                var index = [Int](repeating: 0, count: dim)
-                for _ in 0..<outer.reduce(1, *) {
-                    let from = zip(index, oldStrides).reduce(0) { $0 + $1.0 * $1.1 } * width
-                    let to = zip(index, newStrides).reduce(0) { $0 + $1.0 * $1.1 } * width
-                    (target + to).copyMemory(from: source + from, byteCount: blockBytes)
-                    var d = dim - 1
-                    while d >= 0 {
-                        index[d] += 1
-                        if index[d] < outer[d] { break }
-                        index[d] = 0
-                        d -= 1
-                    }
+                for range in ranges {
+                    (target + range.target.lowerBound).copyMemory(
+                        from: source + range.source.lowerBound, byteCount: range.source.count)
                 }
             }
         }
@@ -617,6 +845,10 @@ struct Context {
     private func grownRow(_ row: NDArray, needed: Int) -> NDArray {
         let width = Engine.grownCapacity(current: row.shape[1], needed: needed, limit: limit)
         return NDArray(shape: [1, width], scalarType: .int32)
+    }
+
+    mutating func truncate(to count: Int) {
+        tokens.removeLast(tokens.count - count)
     }
 
     mutating func releaseInputs() {
