@@ -135,7 +135,11 @@ Every configuration reads the same token ids. A measuring run checks the `input_
 
 ## 7. Time definitions
 
+Of the five times that the parent separates (§1), prefill, decode and the total completion time are defined in this section, and specialization and loading are recorded in the cold record of §9 and the process record of §11.
+
 - The start is the call that begins reading the input, after `reset`.
+- **Prefill**: from the start to the point where every input token has been read, the logits of the first output position are available and the choice of the first output token begins. It is taken on the path of each configuration (§5). Without speculation, it ends when the calls that read the input have returned: those of the `prefill` function and the `main` call for the last input token. With speculation, where the input is read with the `main` function only, it ends when the loop first calls its token choice for the first output token, after the provisional read of the last input token has returned. The choice and the confirmation of the first output token are not part of prefill; they are part of TTFT, and TTFT minus prefill is their time.
+- **Prefill rate**: the number of input tokens divided by the prefill time, in tokens per second. It is reported with the prefill time.
 - **TTFT**: from the start to the confirmation of the first output token.
 - **Decode**: the time from the confirmation of the first output token to that of the 256th, divided by 255, in seconds per token.
 - **Total**: from the start to the confirmation of the 256th output token.
@@ -155,6 +159,7 @@ Every configuration reads the same token ids. A measuring run checks the `input_
 These are recorded and reported, and are not used for the selection.
 
 - **Greedy at 512 and 16,384 input tokens**: the three rounds of §6, with the median, the raw range and the per-round medians of each configuration.
+- **Prefill** (§7) of the greedy conversations of §6: for each configuration and each length, the median prefill time of its 24 conversations, their raw minimum to maximum and the three per-round medians.
 - **Sampling with the distributed defaults** (temperature 1.0, top_k 64, top_p 0.95): the 8 inputs of 4,096 tokens in one round of its own, with the configurations in their listed order, each in its own process with its own discarded conversation, and 256 output tokens as in §4. Every sampled conversation starts its sampler from the seed 20261130, the same for every input and configuration, so that each input meets the same random stream in every configuration. The sampler and its version are recorded.
 - **Cold**: once per configuration, before its warm rounds. The specialization cache of each asset of the configuration, the main asset and the drafter, is confirmed to miss. The record separates, for the main asset and for the drafter, the specialization and the loading, and then the first conversation: the first input of the 4,096 base order, greedy, 256 tokens. Warm processes record that the cache was hit.
 - **Memory** of each process: the RSS and the footprint after its last conversation, and the process maxima (the maximum RSS of `getrusage` and the kernel's lifetime footprint peak).
@@ -173,7 +178,7 @@ The same conditions make a secondary record of §9 incomplete. An incomplete com
 
 ## 11. Records to keep
 
-- Each conversation gives one JSON line: the plan version and the SHA-256 of this document (the `plan_sha256` of `docs/benchmarking.ja.md`); the input id and `input_sha256`; the configuration (the main asset hash, the drafter asset hash and the draft count); the round, the position in the order, the selection mode and the seed; whether it was discarded; the KV capacity at its start and end; TTFT, decode and total; the first stop token record of §4; the values of §9; and the error when there is one.
+- Each conversation gives one JSON line: the plan version and the SHA-256 of this document (the `plan_sha256` of `docs/benchmarking.ja.md`); the input id and `input_sha256`; the configuration (the main asset hash, the drafter asset hash and the draft count); the round, the position in the order, the selection mode and the seed; whether it was discarded; the KV capacity at its start and end; prefill, TTFT, decode and total; the first stop token record of §4; the values of §9; and the error when there is one.
 - Each process records the commit, the build configuration, the asset hashes, the model revision, the OS build, the machine, the cache state, the specialization and loading times, and the memory of §9.
 - The raw records stay under `.local/` with `inputs.jsonl`; the public summary follows `docs/benchmarking.ja.md`. Slow configurations, failures and incomplete comparisons are kept.
 
