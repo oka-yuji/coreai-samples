@@ -1,6 +1,6 @@
 # Gemma 4 31B quality evaluation
 
-The rules are in the [quality contract](../../docs/specs/gemma4-31b-quality-contract.md) `G31-QC-v1` (issue #666, parent #658). This folder fixes them in machine-readable form before any candidate is measured, scores output records with the rules of §6.7 (issue #668, and issue #670 for code), and compares the scored baseline and candidate of a pair to give the verdict of §7 and its report (issue #671). It also writes the forced input of layer 1 (§4, issue #697), and builds the inputs of the performance comparison plan (issue #754). Running models belongs to other child issues.
+The rules are in the [quality contract](../../docs/specs/gemma4-31b-quality-contract.md) `G31-QC-v1` (issue #666, parent #658). This folder fixes them in machine-readable form before any candidate is measured, scores output records with the rules of §6.7 (issue #668, and issue #670 for code), and compares the scored baseline and candidate of a pair to give the verdict of §7 and its report (issue #671). It also writes the forced input of layer 1 (§4, issue #697), and builds the inputs of the [performance comparison plan](../../docs/specs/gemma4-31b-performance-plan.md) `G31-PP-v1` (issue #754). Running models belongs to other child issues.
 
 | File | Contents |
 |---|---|
@@ -239,7 +239,7 @@ python3 -m Tools.LLMEvaluation performance-inputs --check \
 
 It first runs the checks of `validate` and refuses an existing output folder. It writes `inputs.jsonl` into the new folder: one line per input with `id`, `input_ids`, `input_sha256` and `max_new_tokens`, the input of `coreai-verify evaluate`. The file holds the token ids of public data text, so keep it under `.local/`. With `--check` it requires the rebuilt fixed values to equal `sets/performance.json` apart from the recorded Python, tokenizers and jinja2 versions, as `select --check` does, and writes nothing when they differ. Without `--check` it rewrites `sets/performance.json`, which requires a new plan version. `--template` defaults to `chat_template.jinja` beside the tokenizer.
 
-`tests/test_performance.py` replaces the public data with synthetic paragraphs and the pinned tokenizer with one token per character, so it needs neither.
+`tests/test_performance.py` replaces the public data with synthetic paragraphs and the pinned tokenizer with one token per character, so it needs neither. Its `PlanDocumentTests` compares the header and the input table of the plan with `performance-plan.json` and `sets/performance.json`.
 
 ## Data
 

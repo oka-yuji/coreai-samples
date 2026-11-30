@@ -14,6 +14,7 @@ FRAME = BUNDLE["contract"]["generation"]["template"]
 SPECIAL = {"<bos>": 2, "<|turn>": 105, "<turn|>": 106, "<|channel>": 100, "<channel|>": 101}
 NAMES = {value: key for key, value in SPECIAL.items()}
 SPLIT = re.compile("(" + "|".join(map(re.escape, SPECIAL)) + ")")
+REPOSITORY = items.ROOT.parents[1]
 
 
 class Characters:
@@ -167,6 +168,29 @@ class PerformanceInputTests(unittest.TestCase):
                 index, records = row["task"]["index"], row["task"]["records"]
                 self.assertLessEqual(count(separator + extracted(index, records)), row["length"] // 2)
                 self.assertGreater(count(separator + extracted(index, records + 1)), row["length"] // 2)
+
+
+def describe(item):
+    task = ", ".join(f"{key}: {value}" for key, value in sorted(item["task"].items()))
+    return " | ".join([task, str(len(item["units"])), str(item["cut"]), str(item["task_tokens"]), str(item["reselected"]),
+                       ", ".join(item["overlap"]) or "–"])
+
+
+class PlanDocumentTests(unittest.TestCase):
+    def test_the_plan_document_agrees_with_its_files(self):
+        plan = BUNDLE["plan"]
+        text = (REPOSITORY / plan["document"]).read_text(encoding="utf-8")
+        self.assertIn(f"| Version | `{plan['version']}` |", text)
+        self.assertIn(f"| Frozen | {plan['frozen']} |", text)
+        self.assertIn(f"| Quality contract | `{plan['contract_version']}` |", text)
+        table = dict(re.findall(r"^\| `([^`]+)` \| `([0-9a-f]{64})` \|$", text, re.MULTILINE))
+        self.assertEqual(table, {path: items.sha256(REPOSITORY / path) for path in (
+            "docs/specs/gemma4-31b-quality-contract.md", "Tools/LLMEvaluation/contract.json",
+            f"Tools/LLMEvaluation/{performance.PLAN}", f"Tools/LLMEvaluation/{performance.FIXED}")})
+        fixed = items.read_json(items.ROOT / performance.FIXED)
+        self.assertEqual((fixed["plan_version"], fixed["contract_version"]), (plan["version"], plan["contract_version"]))
+        rows = re.findall(r"^\| `(perf-[^`]+)` \| (.+) \|$", text, re.MULTILINE)
+        self.assertEqual(rows, [(item["id"], describe(item)) for item in fixed["items"]])
 
 
 if __name__ == "__main__":
