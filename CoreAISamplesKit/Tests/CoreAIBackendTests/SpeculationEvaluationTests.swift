@@ -126,6 +126,7 @@ struct SpeculationEvaluationTests {
             var tokens: [Int32] = []
             var logits: [[Float16]] = []
             var itemCalls: [(position: Int, seconds: Double)] = []
+            var firstLogits: Duration?
             engine.reset()
             let before = engine.stats
             let start = ContinuousClock.now
@@ -142,6 +143,7 @@ struct SpeculationEvaluationTests {
                         return drafts
                     },
                     onLogits: {
+                        if firstLogits == nil { firstLogits = ContinuousClock.now - start }
                         tokens.append($0)
                         logits.append($1)
                     })
@@ -155,6 +157,9 @@ struct SpeculationEvaluationTests {
             results[index].tokens = tokens
             results[index].speculative["generation_seconds"] = ModelIntegrationTests.seconds(
                 ContinuousClock.now - start)
+            if let firstLogits {
+                results[index].speculative["first_logits_seconds"] = ModelIntegrationTests.seconds(firstLogits)
+            }
             results[index].speculative["input_read"] = Self.reading(from: before, to: engine.stats)
             results[index].speculative["drafter_calls"] = ModelIntegrationTests.callTimes(itemCalls)
             results[index].speculative["kv_capacity"] = engine.kvCapacity
@@ -182,6 +187,7 @@ struct SpeculationEvaluationTests {
             var comparison = ItemComparison()
             engine.reset()
             let before = engine.stats
+            let start = ContinuousClock.now
             do {
                 if mode == "main" {
                     if input.count > 1 { try await engine.prefill(Array(input.dropLast()), usePrefillFunction: false) }
@@ -192,8 +198,12 @@ struct SpeculationEvaluationTests {
                 let read = engine.stats
                 results[index].sequential["input_read"] = Self.reading(from: before, to: read)
                 for (position, token) in results[index].tokens.enumerated() {
-                    comparison.add(
-                        sequential: engine.logits(), speculative: results[index].logits[position], token: token)
+                    let current = engine.logits()
+                    if position == 0 {
+                        results[index].sequential["first_logits_seconds"] = ModelIntegrationTests.seconds(
+                            ContinuousClock.now - start)
+                    }
+                    comparison.add(sequential: current, speculative: results[index].logits[position], token: token)
                     if position < results[index].tokens.count - 1 { try await engine.step(token) }
                 }
                 results[index].sequential["steps"] = engine.stats.decodeTokens - read.decodeTokens
@@ -203,6 +213,7 @@ struct SpeculationEvaluationTests {
                 results[index].sequentialError = message
                 results[index].sequential["error"] = message
             }
+            results[index].sequential["kv_capacity"] = engine.kvCapacity
             results[index].comparison = comparison
             results[index].logits = []
         }
