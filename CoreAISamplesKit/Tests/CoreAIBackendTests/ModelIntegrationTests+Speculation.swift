@@ -94,11 +94,11 @@ extension ModelIntegrationTests {
         ]
     }
 
-    private static func seconds(_ duration: Duration) -> Double {
+    static func seconds(_ duration: Duration) -> Double {
         duration / .seconds(1)
     }
 
-    private static func record(_ run: SpeculativeGeneration) -> [String: Any] {
+    static func record(_ run: SpeculativeGeneration) -> [String: Any] {
         [
             "rounds": run.rounds, "drafted_tokens": run.draftedTokens, "accepted_tokens": run.acceptedTokens,
             "copy_seconds": seconds(run.copyTime), "drafter_seconds": seconds(run.drafterTime),
@@ -106,7 +106,7 @@ extension ModelIntegrationTests {
         ]
     }
 
-    private static func callTimes(_ calls: [(position: Int, seconds: Double)]) -> [String: Any] {
+    static func callTimes(_ calls: [(position: Int, seconds: Double)]) -> [String: Any] {
         guard let first = calls.first else { return ["calls": 0] }
         let rest = calls.dropFirst().map { $0.seconds * 1_000 }.sorted()
         var times: [String: Any] = [
@@ -120,7 +120,7 @@ extension ModelIntegrationTests {
         return times
     }
 
-    private static func processMemory() -> [String: Any] {
+    static func processMemory() -> [String: Any] {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
         let result = withUnsafeMutablePointer(to: &info) { pointer in
