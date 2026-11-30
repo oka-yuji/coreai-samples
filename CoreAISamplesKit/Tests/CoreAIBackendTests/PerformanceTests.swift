@@ -42,9 +42,9 @@ struct PerformanceTests {
     }
 
     static func converse(
-        _ engine: Engine, drafter: MTPDrafter?, input: [Int32], outputTokens count: Int, sampler: Sampler
+        _ engine: Engine, drafter: MTPDrafter?, input: [Int32], outputTokens count: Int,
+        choose: @escaping (UnsafeBufferPointer<Float16>) -> Int32
     ) async -> ConversationLog {
-        var sampler = sampler
         var log = ConversationLog()
         engine.reset()
         log.capacityStart = engine.kvCapacity
@@ -63,7 +63,7 @@ struct PerformanceTests {
                     },
                     choose: { logits in
                         if log.prefill == nil { log.prefill = ContinuousClock.now - start }
-                        return sampler.next(logits)
+                        return choose(logits)
                     },
                     onToken: { log.confirm($0, at: ContinuousClock.now - start) })
                 log.speculation = run
@@ -72,7 +72,7 @@ struct PerformanceTests {
                 log.prefill = ContinuousClock.now - start
                 while log.tokens.count < count {
                     if let last = log.tokens.last { try await engine.step(last) }
-                    let token = engine.withLogits { sampler.next($0) }
+                    let token = engine.withLogits(choose)
                     log.confirm(token, at: ContinuousClock.now - start)
                 }
                 log.steps = (
@@ -95,12 +95,15 @@ struct PerformanceTests {
             try #require(environment[name].flatMap { $0.isEmpty ? nil : $0 }, "\(name) must be set")
         }
         let cold = environment["COREAI_PERFORMANCE_COLD"] != nil
+        let mode = environment["COREAI_PERFORMANCE_MODE"] ?? "greedy"
+        let sampling = mode == "sampling"
         try #require(
-            (environment["COREAI_PERFORMANCE_MODE"] ?? "greedy") == "greedy", "COREAI_PERFORMANCE_MODE must be greedy")
+            mode == "greedy" || (sampling && !cold),
+            "COREAI_PERFORMANCE_MODE must be greedy or sampling, and greedy with COREAI_PERFORMANCE_COLD")
         let round = try cold ? 0 : #require(Int(required("COREAI_PERFORMANCE_ROUND")))
         try #require(
-            cold ? environment["COREAI_PERFORMANCE_ROUND"] == nil : (1...3).contains(round),
-            "COREAI_PERFORMANCE_ROUND must be 1, 2 or 3, and unset with COREAI_PERFORMANCE_COLD")
+            cold ? environment["COREAI_PERFORMANCE_ROUND"] == nil : (1...(sampling ? 1 : 3)).contains(round),
+            "COREAI_PERFORMANCE_ROUND must be 1, 2 or 3 (1 with sampling), and unset with COREAI_PERFORMANCE_COLD")
         let recordsURL = URL(filePath: try required("COREAI_PERFORMANCE_RECORDS"))
         try #require(
             !FileManager.default.fileExists(atPath: recordsURL.path(percentEncoded: false)),
@@ -134,21 +137,28 @@ struct PerformanceTests {
         let loadsAsPlanned = ([engine.loadStats] + (drafter.map { [$0.stats] } ?? [])).allSatisfy { $0.cached != cold }
         let process = PerformanceProcess(
             plan: plan, mainHash: mainHash, drafterHash: drafterHash, draftCount: drafter?.drafter.draftCount ?? 0,
-            sampling: false, round: round)
+            sampling: sampling, round: round)
+        let setting = SamplingSetting(seed: plan.constants.seed)
         try Data().write(to: recordsURL, options: .withoutOverwriting)
         let file = try FileHandle(forWritingTo: recordsURL)
         var failed: [String] = []
-        for slot in loadsAsPlanned ? plan.schedule(round: round, sampling: false) : [] {
+        for slot in loadsAsPlanned ? plan.schedule(round: round, sampling: sampling) : [] {
             try Task.checkCancellation()
             let input = try #require(inputs[slot.input])
-            let log = await Self.converse(
+            var greedy = Sampler(mode: .greedy)
+            var chooser = ItemChooser(setting, item: 0)
+            var log = await Self.converse(
                 engine, drafter: drafter?.drafter, input: input, outputTokens: plan.constants.maxNewTokens,
-                sampler: Sampler(mode: .greedy))
+                choose: sampling ? { chooser.next($0) } : { greedy.next($0) })
+            if !chooser.finite {
+                log.error = log.error ?? "A logits row had a non-finite value, so the sampler was not called from it on"
+            }
             let row = process.conversation(slot, input: input, log: log)
             try file.write(contentsOf: PerformanceProcess.line(row))
             if row["error"] is String || log.tokens.count != plan.constants.maxNewTokens {
                 failed.append("\(slot.length)/\(slot.position)")
             }
+            if !chooser.finite { break }
         }
         let loads: [String: Any] = [
             "main": PerformanceProcess.load(engine.loadStats),
@@ -156,9 +166,14 @@ struct PerformanceTests {
         ]
         try file.write(
             contentsOf: PerformanceProcess.line(
-                process.process(environment: context, sampler: nil, loads: loads, memory: Self.memory())))
+                process.process(
+                    environment: context,
+                    sampler: sampling
+                        ? "Sampler(mode: \(setting.sampler(item: 0).mode), temperature: \(SamplingSetting.temperature))"
+                        : nil,
+                    loads: loads, memory: Self.memory())))
         print(
-            "performance round=\(round) speculative=\(drafter != nil) loads_as_planned=\(loadsAsPlanned) failed=\(failed)"
+            "performance mode=\(mode) round=\(round) speculative=\(drafter != nil) loads_as_planned=\(loadsAsPlanned) failed=\(failed)"
         )
         #expect(loadsAsPlanned, "The specialization cache state does not match COREAI_PERFORMANCE_COLD")
         #expect(failed.isEmpty, "Conversations without 256 confirmed tokens or with an error: \(failed)")
