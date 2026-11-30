@@ -30,13 +30,10 @@ enum SpeculationError: Error, Equatable {
 }
 
 extension Engine {
-    static func acceptedDrafts(_ drafts: [Int32], tops: [Int32]) -> Int {
-        zip(drafts, tops).prefix { $0 == $1 }.count
-    }
-
     func generateSpeculatively(
         _ input: [Int32], maxTokens: Int, stopTokens: Set<Int32>, hiddenOutput: String, maxDrafts: Int,
         copies: [DraftStateCopy] = [], drafter: (DraftRequest) async throws -> [Int32],
+        choose: ((UnsafeBufferPointer<Float16>) -> Int32)? = nil,
         onToken: (Int32) -> Void = { _ in }, onLogits: ((Int32, [Float16]) -> Void)? = nil
     ) async throws -> SpeculativeGeneration {
         guard tokens.isEmpty else { throw SpeculationError.engineNotEmpty(tokens: tokens.count) }
@@ -48,8 +45,9 @@ extension Engine {
         try await readProvisionally([input[input.count - 1]], outputs: [hiddenOutput])
         try keep(1)
         var result = SpeculativeGeneration()
+        var rejected: Int32?
         while true {
-            let anchor = greedyToken()
+            let anchor = rejected ?? choose.map { withLogits($0) } ?? greedyToken()
             result.tokens.append(anchor)
             if let onLogits { onLogits(anchor, logits()) }
             onToken(anchor)
@@ -77,15 +75,27 @@ extension Engine {
             let start = ContinuousClock.now
             try await readProvisionally([anchor] + drafts, outputs: [hiddenOutput])
             result.verificationTime += ContinuousClock.now - start
-            let tops = try drafts.indices.map { try provisionalToken(row: $0) }
-            let accepted = Self.acceptedDrafts(drafts, tops: tops)
+            let first = result.tokens.count
+            var accepted = 0
+            var end: Int?
+            rejected = nil
+            for (row, draft) in drafts.enumerated() {
+                let token =
+                    try choose.map { try provisionalLogits(row: row).withUnsafeBufferPointer($0) }
+                    ?? provisionalToken(row: row)
+                guard token == draft else {
+                    rejected = token
+                    break
+                }
+                accepted += 1
+                if end == nil, first + row + 1 >= maxTokens || stopTokens.contains(draft) {
+                    end = row
+                    if choose != nil { break }
+                }
+            }
             result.rounds += 1
             result.draftedTokens += drafts.count
             result.acceptedTokens += accepted
-            let first = result.tokens.count
-            let end = drafts.prefix(accepted).indices.first {
-                first + $0 + 1 >= maxTokens || stopTokens.contains(drafts[$0])
-            }
             let returned = end.map { $0 + 1 } ?? accepted
             if Task.isCancelled {
                 try discard()

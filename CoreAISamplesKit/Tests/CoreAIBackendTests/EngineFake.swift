@@ -10,6 +10,7 @@ final class EngineFake {
     var failureError: any Error = EngineFakeError.requested
     var cancelsAt: Int?
     var sentinelBeyondEnd = false
+    var logitDivisor: Float16 = 1
 
     func engine(
         contextLimit: Int = 64, capacity: Int = 4, chunk: Int = 4, rule: Engine.CallShapeRule? = nil,
@@ -124,7 +125,7 @@ final class EngineFake {
             if call.writesLogits {
                 for column in 0..<logits.shape[2] {
                     let value = (sum + trail * 17 + fixed[column % 4] * 19 + column * 23) % 1009
-                    Self.write(&logits, [0, row, column], value)
+                    Self.write(&logits, [0, row, column], value, divisor: logitDivisor)
                 }
             }
             for index in outputs.arrays.indices {
@@ -154,14 +155,14 @@ final class EngineFake {
         return value
     }
 
-    private static func write(_ array: inout NDArray, _ index: [Int], _ value: Int) {
+    private static func write(_ array: inout NDArray, _ index: [Int], _ value: Int, divisor: Float16 = 1) {
         let offset = zip(index, array.strides).reduce(0) { $0 + $1.0 * $1.1 }
         let isFloat32 = array.scalarType == .float32
         array.mutableRawView().withUnsafeMutableBytes { pointer, _, _ in
             if isFloat32 {
-                pointer.storeBytes(of: Float(value), toByteOffset: offset * 4, as: Float.self)
+                pointer.storeBytes(of: Float(value) / Float(divisor), toByteOffset: offset * 4, as: Float.self)
             } else {
-                pointer.storeBytes(of: Float16(value), toByteOffset: offset * 2, as: Float16.self)
+                pointer.storeBytes(of: Float16(value) / divisor, toByteOffset: offset * 2, as: Float16.self)
             }
         }
     }
