@@ -1,6 +1,6 @@
 # Gemma 4 31B quality evaluation
 
-The rules are in the [quality contract](../../docs/specs/gemma4-31b-quality-contract.md) `G31-QC-v1` (issue #666, parent #658). This folder fixes them in machine-readable form before any candidate is measured, scores output records with the rules of §6.7 (issue #668, and issue #670 for code), and compares the scored baseline and candidate of a pair to give the verdict of §7 and its report (issue #671). It also writes the forced input of layer 1 (§4, issue #697). Running models belongs to other child issues.
+The rules are in the [quality contract](../../docs/specs/gemma4-31b-quality-contract.md) `G31-QC-v1` (issue #666, parent #658). This folder fixes them in machine-readable form before any candidate is measured, scores output records with the rules of §6.7 (issue #668, and issue #670 for code), and compares the scored baseline and candidate of a pair to give the verdict of §7 and its report (issue #671). It also writes the forced input of layer 1 (§4, issue #697), and builds the inputs of the performance comparison plan (issue #754). Running models belongs to other child issues.
 
 | File | Contents |
 |---|---|
@@ -12,6 +12,8 @@ The rules are in the [quality contract](../../docs/specs/gemma4-31b-quality-cont
 | `execution.py` | Code scoring: the code read from an output and its program run in an isolated child process |
 | `comparison.py` | The paired comparison and the verdicts of §7, the report and `compare` |
 | `layer1.py` | The layer 1 items, bands and forced input of §4 and `forced` |
+| `performance-plan.json` | The constants and the separator sentences of the performance comparison plan |
+| `performance.py` | The assembly of the performance inputs and `performance-inputs` |
 | `tests/` | Unit tests, the scoring specification examples (`examples.json`), the expected scoring results derived by hand from §6.7 (`scoring_cases.json`) and the expected comparison results derived by hand from §7 (`comparison_cases.json`) |
 
 ## Commands
@@ -222,6 +224,21 @@ The items follow `layer1.items` of `contract.json`: per category of `sets/primar
 `forced.json` holds `contract` (the version and SHA-256 of `contract.json`), `set`, `inputs` (the count and SHA-256 of `inputs.jsonl`), `run` (the `id` of `run.json` and the SHA-256 of `outputs.jsonl`), `forced` (the count and SHA-256 of `forced.jsonl`), `bands` (the items per band of `layer1.bands`, by `input_tokens`) and `categories` (the items per category).
 
 `inconsistencies` in `layer1.py` checks that the fields of a forced record agree with each other (`ForcedRecordTests` in `tests/test_layer1.py`); `forced` applies it to every record it writes. `make` builds the records and both files in memory with every check, and `forced` writes them; the comparison calls `make` on the same input records and run and requires the forced input to be equal to it byte for byte. `forced` first runs the checks of `validate`. It refuses an existing output, also a link, before it reads the input records or the run, and it reads each of their files through `file_bytes`, which opens it without waiting and reads it only when it is a regular file. It writes nothing when the contract, the input records and the run do not belong together, or when a chosen item cannot be forced; `RefusalTests` in `tests/test_layer1.py` fixes these cases, and `ForcedInputTests` the records. The forced records hold the token ids of public data text, so keep them under `.local/`. The comparison of the logits of two implementations on this input is in the [Gemma 4 31B recipe](../Conversion/recipes/gemma4_31b/README.md#layer-1-comparison).
+
+## Performance inputs
+
+`performance-inputs` builds the 24 inputs of the performance comparison plan (§3 of the plan) from the pinned public data, tokenizer and template. Like `select`, it needs `tokenizers` and `jinja2`; it loads no model.
+
+```sh
+python3 -m Tools.LLMEvaluation performance-inputs --check \
+  --datasets .local/conversion/datasets \
+  --tokenizer .local/conversion/models/google--gemma-4-31B-it/tokenizer.json \
+  --output .local/conversion/gemma4_31b/new-performance-inputs
+```
+
+It first runs the checks of `validate` and refuses an existing output folder. It writes `inputs.jsonl` into the new folder: one line per input with `id`, `input_ids`, `input_sha256` and `max_new_tokens`, the input of `coreai-verify evaluate`. The file holds the token ids of public data text, so keep it under `.local/`. With `--check` it requires the rebuilt fixed values to equal `sets/performance.json` apart from the recorded Python, tokenizers and jinja2 versions, as `select --check` does, and writes nothing when they differ. Without `--check` it rewrites `sets/performance.json`, which requires a new plan version. `--template` defaults to `chat_template.jinja` beside the tokenizer.
+
+`tests/test_performance.py` replaces the public data with synthetic paragraphs and the pinned tokenizer with one token per character, so it needs neither.
 
 ## Data
 
