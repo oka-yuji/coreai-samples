@@ -59,6 +59,8 @@ import Testing
         var run = Run()
         var state: UInt64 = 0
         var chosen: [[UInt16]] = []
+        var observed: [Int32] = []
+        var observedLogits: [[UInt16]] = []
         var proposals: [[Int32]] = []
         var record: SpeculativeGeneration?
     }
@@ -343,7 +345,11 @@ import Testing
                     sampled.chosen.append(logits.map(\.bitPattern))
                     return sampler.next(logits)
                 },
-                onToken: { sampled.run.notified.append($0) })
+                onToken: { sampled.run.notified.append($0) },
+                onLogits: {
+                    sampled.observed.append($0)
+                    sampled.observedLogits.append(Self.bits($1))
+                })
             sampled.run.output = result.tokens
             sampled.record = result
         } catch {
@@ -627,7 +633,7 @@ import Testing
     }
 
     @Test(
-        "With a seeded sampler as the chooser, for every drafter and condition, the loop gives the tokens, the notifications, the random state, the final tokens, the logits and the error of the sequential sampling with the same seed and the tokens that the history gives, calls the chooser once for every output token with the logits of its position, records the rounds, the drafts and the accepted drafts that the drafts and the tokens give, and takes every path of the acceptance and tokens other than the top one",
+        "With a seeded sampler as the chooser, for every drafter and condition, the loop gives the tokens, the notifications, the random state, the final tokens, the logits and the error of the sequential sampling with the same seed and the tokens that the history gives, calls the chooser once for every output token with the logits of its position, observes every output token once in order with the same logits, records the rounds, the drafts and the accepted drafts that the drafts and the tokens give, and takes every path of the acceptance and tokens other than the top one",
         arguments: settings)
     func samplingMatchesTheSequentialGeneration(setting: Setting) async throws {
         var paths: [Path: Int] = [:]
@@ -648,6 +654,8 @@ import Testing
                 #expect(speculative.run == sequential.run, label)
                 #expect(speculative.state == sequential.state, label)
                 #expect(speculative.chosen == positions.map(Self.bits), label)
+                #expect(speculative.observed == expected.notified, label)
+                #expect(speculative.observedLogits == positions.map(Self.bits), label)
                 #expect(
                     script.requests.allSatisfy {
                         expected.notified.dropFirst($0.position - condition.input.count).first == $0.anchor
