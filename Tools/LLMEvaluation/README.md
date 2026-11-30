@@ -13,6 +13,7 @@ The rules are in the [quality contract](../../docs/specs/gemma4-31b-quality-cont
 | `comparison.py` | The paired comparison and the verdicts of §7, the report and `compare` |
 | `layer1.py` | The layer 1 items, bands and forced input of §4 and `forced` |
 | `performance-plan.json` | The constants and the separator sentences of the performance comparison plan |
+| `sets/performance.json` | The fixed values of the 24 performance inputs: ids, source keys, unit keys, cut positions, token counts and hashes only |
 | `performance.py` | The assembly of the performance inputs and `performance-inputs` |
 | `tests/` | Unit tests, the scoring specification examples (`examples.json`), the expected scoring results derived by hand from §6.7 (`scoring_cases.json`) and the expected comparison results derived by hand from §7 (`comparison_cases.json`) |
 
