@@ -267,7 +267,7 @@ import Testing
     }
 
     @Test(
-        "In a fixed scenario with accepted, rejected and out-of-vocabulary drafts, every request holds under each input name the copy of the kept positions of its window from its layer, from position 0 while fewer tokens than the window are kept, and the record has the copy time"
+        "In a fixed scenario with accepted, rejected and out-of-vocabulary drafts, every request holds under each input name the copy of the kept positions of its window from its layer, from position 0 while fewer tokens than the window are kept and only the last kept position for a window of 1, the record has the copy time, and a run of several rounds without copies records a copy time of exactly zero"
     )
     func requestsHoldTheKeptWindows() async throws {
         let engine = EngineFake().engine(fixedState: false)
@@ -288,6 +288,7 @@ import Testing
             copies: [
                 DraftStateCopy(input: "window", state: "k", layer: nil, window: 7),
                 DraftStateCopy(input: "all", state: "k", layer: 0, window: nil),
+                DraftStateCopy(input: "last", state: "k", layer: 1, window: 1),
             ],
             drafter: { request in
                 requests.append(request)
@@ -296,23 +297,36 @@ import Testing
         #expect(requests.map(\.position) == [5, 9, 11, 12, 14])
         for request in requests {
             let end = request.position
-            #expect(request.states.keys.sorted() == ["all", "window"])
+            #expect(request.states.keys.sorted() == ["all", "last", "window"])
             let window = try #require(request.states["window"])
             let all = try #require(request.states["all"])
+            let last = try #require(request.states["last"])
             #expect(window.shape == [1, min(end, 7), 3])
             #expect(try Self.values(window) == Self.keys(history, layer: 1, positions: max(0, end - 7)..<end))
             #expect(all.shape == [1, end, 3])
             #expect(try Self.values(all) == Self.keys(history, layer: 0, positions: 0..<end))
+            #expect(last.shape == [1, 1, 3])
+            #expect(try Self.values(last) == Self.keys(history, layer: 1, positions: (end - 1)..<end))
         }
         #expect(result.tokens == Array(reference.prefix(11)))
         #expect(engine.tokens == Array(history.prefix(15)))
         #expect(result.copyTime >= .zero)
+        let plain = try await EngineFake().engine(fixedState: false).generateSpeculatively(
+            input, maxTokens: 24, stopTokens: [], hiddenOutput: "hidden", maxDrafts: 3, drafter: { _ in [] })
+        #expect(plain.rounds == 23)
+        #expect(plain.copyTime == .zero)
     }
 
     @Test(
-        "A copy that names a missing state throws its error in the first round, after the input is read and the first anchor is notified, without calling the drafter, and the engine reads on"
-    )
-    func missingStateThrowsInTheFirstRound() async throws {
+        "An entry that names a missing state or has a window below 1, which is refused before its state is looked up, throws its error in the first round, after the input is read and the first anchor is notified, without calling the drafter, and the engine keeps the logits of the input and reads on",
+        arguments: [
+            (DraftStateCopy(input: "k", state: "x", layer: nil, window: nil), StateCopyError.missingState("x")),
+            (DraftStateCopy(input: "k", state: "k", layer: nil, window: 0), .noPositions),
+            (DraftStateCopy(input: "k", state: "x", layer: nil, window: 0), .noPositions),
+            (DraftStateCopy(input: "k", state: "k", layer: nil, window: -1), .noPositions),
+            (DraftStateCopy(input: "k", state: "k", layer: 0, window: Int.min), .noPositions),
+        ])
+    func refusedEntriesThrowInTheFirstRound(_ copy: DraftStateCopy, _ expected: StateCopyError) async throws {
         let fake = EngineFake()
         let engine = fake.engine(fixedState: false)
         let input: [Int32] = [5, 9, 2, 3, 1]
@@ -322,8 +336,7 @@ import Testing
         var thrown: (any Error)?
         do {
             _ = try await engine.generateSpeculatively(
-                input, maxTokens: 24, stopTokens: [], hiddenOutput: "hidden", maxDrafts: 3,
-                copies: [DraftStateCopy(input: "k", state: "x", layer: nil, window: nil)],
+                input, maxTokens: 24, stopTokens: [], hiddenOutput: "hidden", maxDrafts: 3, copies: [copy],
                 drafter: { _ in
                     requests += 1
                     return []
@@ -332,11 +345,12 @@ import Testing
         } catch {
             thrown = error
         }
-        #expect(thrown as? StateCopyError == .missingState("x"))
+        #expect(thrown as? StateCopyError == expected)
         #expect(requests == 0)
         #expect(notified == reference)
         #expect(engine.tokens == input)
         #expect(fake.calls.count == 2)
+        #expect(try Self.lastLogits(engine) == Self.rows(input)[4])
         try await engine.step(reference[0])
         #expect(try Self.lastLogits(engine) == Self.rows(input + reference)[5])
     }

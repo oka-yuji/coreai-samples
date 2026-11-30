@@ -58,13 +58,14 @@ extension Engine {
             var drafts: [Int32] = []
             if wanted >= 1 {
                 let hidden = try output(hiddenOutput, row: 0)
-                let copying = ContinuousClock.now
+                let copying = copies.isEmpty ? nil : ContinuousClock.now
                 var states: [String: NDArray] = [:]
                 for copy in copies {
+                    if let window = copy.window, window < 1 { throw StateCopyError.noPositions }
                     let from = copy.window.map { max(0, tokens.count - $0) } ?? 0
                     states[copy.input] = try stateCopy(copy.state, layer: copy.layer, positions: from..<tokens.count)
                 }
-                result.copyTime += ContinuousClock.now - copying
+                if let copying { result.copyTime += ContinuousClock.now - copying }
                 let request = DraftRequest(
                     anchor: anchor, position: tokens.count, hiddenStates: hidden, count: wanted, states: states)
                 let start = ContinuousClock.now
