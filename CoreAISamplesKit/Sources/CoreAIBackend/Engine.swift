@@ -733,29 +733,32 @@ struct StateBuffer {
         withMutableBytes { _ = memset($0, 0, count) }
     }
 
+    static func growthRanges(
+        shape: [Int], strides: [Int], newStrides: [Int], dim: Int, width: Int
+    ) -> [(source: Range<Int>, target: Range<Int>)] {
+        let length = (dim..<shape.count).reduce(1) { $0 + (shape[$1] - 1) * strides[$1] } * width
+        let starts = (0..<dim).reduce([(0, 0)]) { partial, axis in
+            partial.flatMap { start in
+                (0..<shape[axis]).map { (start.0 + $0 * strides[axis], start.1 + $0 * newStrides[axis]) }
+            }
+        }
+        return starts.map { from, to in
+            (source: from * width..<from * width + length, target: to * width..<to * width + length)
+        }
+    }
+
     mutating func grow(to capacity: Int) {
         guard let dim = sequenceDim, let width = Self.elementSize(scalarType) else { return }
         var newShape = shape
         newShape[dim] = capacity
         let (newStrides, newByteCount) = layout(newShape)
         var newArray = NDArray(shape: newShape, scalarType: scalarType, strides: newStrides)
-        let blockBytes = shape[dim] * strides[dim] * width
-        let outer = Array(shape[..<dim])
-        let oldStrides = strides
+        let ranges = Self.growthRanges(shape: shape, strides: strides, newStrides: newStrides, dim: dim, width: width)
         withBytes { source in
             newArray.mutableRawView().withUnsafeMutableBytes { target, _, _ in
-                var index = [Int](repeating: 0, count: dim)
-                for _ in 0..<outer.reduce(1, *) {
-                    let from = zip(index, oldStrides).reduce(0) { $0 + $1.0 * $1.1 } * width
-                    let to = zip(index, newStrides).reduce(0) { $0 + $1.0 * $1.1 } * width
-                    (target + to).copyMemory(from: source + from, byteCount: blockBytes)
-                    var d = dim - 1
-                    while d >= 0 {
-                        index[d] += 1
-                        if index[d] < outer[d] { break }
-                        index[d] = 0
-                        d -= 1
-                    }
+                for range in ranges {
+                    (target + range.target.lowerBound).copyMemory(
+                        from: source + range.source.lowerBound, byteCount: range.source.count)
                 }
             }
         }
