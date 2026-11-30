@@ -1,6 +1,6 @@
 # Gemma 4 31B quality evaluation
 
-The rules are in the [quality contract](../../docs/specs/gemma4-31b-quality-contract.md) `G31-QC-v1` (issue #666, parent #658). This folder fixes them in machine-readable form before any candidate is measured, scores output records with the rules of §6.7 (issue #668, and issue #670 for code), and compares the scored baseline and candidate of a pair to give the verdict of §7 and its report (issue #671). It also writes the forced input of layer 1 (§4, issue #697), and builds the inputs of the [performance comparison plan](../../docs/specs/gemma4-31b-performance-plan.md) `G31-PP-v1` (issue #754). Running models belongs to other child issues.
+The rules are in the [quality contract](../../docs/specs/gemma4-31b-quality-contract.md) `G31-QC-v1` (issue #666, parent #658). This folder fixes them in machine-readable form before any candidate is measured, scores output records with the rules of §6.7 (issue #668, and issue #670 for code), and compares the scored baseline and candidate of a pair to give the verdict of §7 and its report (issue #671). It also writes the forced input of layer 1 (§4, issue #697), builds the inputs of the [performance comparison plan](../../docs/specs/gemma4-31b-performance-plan.md) `G31-PP-v1` (issue #754) and summarizes the records measured under that plan (issue #759). Running models belongs to other child issues.
 
 | File | Contents |
 |---|---|
@@ -15,6 +15,7 @@ The rules are in the [quality contract](../../docs/specs/gemma4-31b-quality-cont
 | `performance-plan.json` | The constants and the separator sentences of the performance comparison plan |
 | `sets/performance.json` | The fixed values of the 24 performance inputs: ids, source keys, unit keys, cut positions, token counts and hashes only |
 | `performance.py` | The assembly of the performance inputs and `performance-inputs` |
+| `performance_summary.py` | The checks, primary metric, selection and secondary records of the performance plan, and `performance-summary` |
 | `tests/` | Unit tests, the scoring specification examples (`examples.json`), the expected scoring results derived by hand from §6.7 (`scoring_cases.json`) and the expected comparison results derived by hand from §7 (`comparison_cases.json`) |
 
 ## Commands
@@ -240,6 +241,99 @@ python3 -m Tools.LLMEvaluation performance-inputs --check \
 It first runs the checks of `validate` and refuses an existing output folder. It writes `inputs.jsonl` into the new folder: one line per input with `id`, `input_ids`, `input_sha256` and `max_new_tokens`, the input of `coreai-verify evaluate`. The file holds the token ids of public data text, so keep it under `.local/`. With `--check` it requires the rebuilt fixed values to equal `sets/performance.json` apart from the recorded Python, tokenizers and jinja2 versions, as `select --check` does, and writes nothing when they differ. Without `--check` it rewrites `sets/performance.json`, which requires a new plan version. `--template` defaults to `chat_template.jinja` beside the tokenizer.
 
 `tests/test_performance.py` replaces the public data with synthetic paragraphs and the pinned tokenizer with one token per character, so it needs neither. Its `PlanDocumentTests` compares the header and the input table of the plan with `performance-plan.json` and `sets/performance.json`.
+
+## Performance summary
+
+`performance-summary` reads the records of a measurement under the performance comparison plan, applies the conditions of §10, the primary metric and selection of §8 and the secondary records of §9, and writes the summary as JSON. It uses only the standard library and loads no model.
+
+```sh
+python3 -m Tools.LLMEvaluation performance-summary \
+  --records path/to/records/*.jsonl \
+  --configurations path/to/configurations.json \
+  --output path/to/new-summary.json
+```
+
+| Option | Value |
+|---|---|
+| `--records` | Required. Record files with one JSON object per line. Rows are told apart by their content, so they may be split over the files in any way; the files in the given order and their lines give the order of the rows. File names must differ, because the summary names a row `<file name>:<line>` |
+| `--configurations` | Required. The configuration list |
+| `--output` | Required. A new JSON file |
+
+The configuration list is a JSON array with one object per configuration of the comparison, in the listed order of §6: `name` (printable, without `` ` `` or `|`), `main_hash` and `drafter_hash` (the asset hashes in the rows; `drafter_hash` is `null` without speculation), `draft_count` (0 exactly when `drafter_hash` is `null`), `role` (`fp16`, `w8` or `w4`, contract §2) and `eligibility` (`eligible` or `preliminary`). Names and the `main_hash`, `drafter_hash` and `draft_count` of the configurations are unique.
+
+It stops with an error and writes nothing when an output exists, a file cannot be read or is not UTF-8, two record files have the same name, the configuration list does not have this form, or `performance-plan.json` or `sets/performance.json` differs from its SHA-256 in the plan document. Problems of the rows are reported in the summary instead, with exit status 0, also when the comparison is incomplete.
+
+### Rows
+
+A line is a conversation row (`"record": "conversation"`) or a process row (`"record": "process"`). Keys that are not listed are ignored and not copied. Integers and times are at least 0 and below 2^63.
+
+| Key | Conversation row |
+|---|---|
+| `plan_version`, `plan_sha256` | The plan version and the SHA-256 of the plan document |
+| `configuration` | `{main_hash, drafter_hash, draft_count}` |
+| `mode`, `seed` | `greedy` or `sampling`; an integer or `null` |
+| `round`, `position`, `discarded` | The round: 1 to 3 greedy, 1 sampling, 0 for the cold conversation. The position in the round's order of its length: 0 for the discarded conversation, 1 to 8 for the measured ones, 1 for the cold one. Whether it was discarded |
+| `input_id`, `input_sha256`, `input_tokens` | The input of `sets/performance.json`, the SHA-256 of its token ids and their count |
+| `output_tokens`, `output_sha256` | The confirmed output tokens and the SHA-256 of their ids |
+| `kv_capacity_start`, `kv_capacity_end` | The KV capacity at the start and the end |
+| `prefill_seconds`, `ttft_seconds`, `decode_seconds_per_token`, `total_seconds` | The times of §7, above 0, or `null` when not reached |
+| `first_stop` | `null` or `{position, seconds, tokens_after, rounds_after, drafted_after, accepted_after}`; the last three are integers with speculation and `null` without |
+| `speculation`, `steps` | `{rounds, drafted_tokens, accepted_tokens, drafter_seconds, verification_seconds, copy_seconds}` and `{count, seconds}`, or `null` |
+| `error` | A string or `null` |
+
+When a conversation confirmed 256 tokens without an error, its four times are numbers, and with speculation `speculation` is set with `rounds` at least 1 and `steps` is `null`; without speculation the reverse, with `count` at least 1.
+
+A process row has `plan_version`, `plan_sha256`, `configuration`, `mode`, `seed` and `round` like its conversations, `cold` (true exactly in round 0), `commit`, `build`, `os_build`, `machine` and `model_revision` (strings), `sampler` (a string or `null`), `loads` (`{main, drafter}`, each `{cached, specialize_seconds, total_seconds}`, with `drafter` `null` exactly without speculation) and `memory` (`{resident_size, phys_footprint, max_resident_size, lifetime_peak_footprint}`, each a number of bytes, or `null` when it could not be read).
+
+The rows of one process are those with the same configuration, mode and round. For each configuration the plan gives these records:
+
+| Record | Processes | Conversations of each process |
+|---|---|---|
+| `greedy-512`, `greedy-4096`, `greedy-16384` | Greedy, rounds 1 to 3, shared by the three records | For each length in ascending order: the discarded conversation of the first input of the round's order at position 0, then the 8 inputs at positions 1 to 8. Round r starts at position 3 × (r − 1) of the base order, the order of `sets/performance.json`, and wraps around |
+| `sampling` | Sampling, round 1 | The same at 4,096 tokens in the order of round 1 |
+| `cold` | Greedy, round 0 | The first input of the 4,096 base order at position 1, not discarded |
+
+`greedy-4096` is the comparison of §8; the others are secondary records of §9.
+
+### Checks
+
+A record is incomplete when any of these holds. Each reason gives the configuration (`null` for the comparison as a whole), the check and the rows as `<file name>:<line>`, or the missing conversation or process.
+
+| Check | Holds when |
+|---|---|
+| `malformed` | A line is not a JSON object (a line with `NaN` or `Infinity` is not one), or a row lacks a key or has a value of another type. When a row cannot be placed in a record, because its `record`, `mode`, `round` or `input_id` is missing or unknown, every record is incomplete |
+| `unknown_configuration` | A well-formed row has a `configuration` that is not in the list |
+| `plan_differs` | `plan_version` is not the plan version, or `plan_sha256` not the SHA-256 of the plan document |
+| `input_differs` | `input_sha256` or `input_tokens` differs from the input in `sets/performance.json` |
+| `output_tokens`, `error` | A conversation, also a discarded one, did not confirm exactly 256 tokens, or has an error |
+| `missing`, `duplicate` | A conversation of the records table has no row, or more than one |
+| `order` | A conversation is not at its position in the round's order, `discarded` is not true exactly at position 0, or the rows of a process do not ascend by length and then by position |
+| `process` | A process of the records table has no process row or more than one, a process row is not one of the table, `cold` is not true exactly in round 0, or `cached` is false in a warm process or true in the cold one |
+| `kv_capacity` | The measured conversations of the record do not all start with the same `kv_capacity_start`, in every configuration and round |
+
+As §10 says, an incomplete comparison selects nothing, also when its reason concerns a preliminary configuration. A reason of a secondary record makes only that record incomplete. The values of a configuration in a record are computed only when the record has no reason for that configuration, from exactly its measured conversations.
+
+The rows carry no times of day, so neither the order of the configurations within a round nor that the cold process came before the warm ones is checked. The sampling seed and sampler and the process environment are copied per process and not compared.
+
+### Selection
+
+The primary metric is the median `total_seconds` of the 24 measured conversations of `greedy-4096` (the mean of the middle two), and its range is their raw minimum to maximum. Only a complete comparison selects, and its targets are the `eligible` configurations. The leader is the target with the smallest primary metric. The leading candidates are the leader and every other target whose range overlaps the leader's range as closed intervals: each minimum is at most the other maximum, so ranges that only touch overlap. Among them the higher precision is chosen (`fp16`, `w8`, then `w4`), then no speculation (`draft_count` 0), then the smaller primary metric; equal values fall to the order of the list. A single target is chosen; without targets nothing is. The contract and the plan do not define the leading candidates further for three or more targets: this tool takes the direct overlaps with the leader only, not overlaps among the other targets, and the summary states this reading with the overlapping targets. `if_all_eligible` applies the same rule with every configuration as a target; it is a reference, not a selection.
+
+### Summary
+
+| Key | Value |
+|---|---|
+| `plan` | The version, the document and its SHA-256 |
+| `files` | The name, SHA-256 and row count of each record file, and the name and SHA-256 of the configuration list |
+| `configurations` | The configuration list |
+| `records` | Per record `complete`, `reasons` and per configuration `null` or its values: `conversations`; for each of the four times the `median`, `min`, `max`, the per-round medians `rounds`, `rounds_min` and `rounds_max`; `prefill_rate_median`, of input tokens ÷ prefill seconds; `first_stop`, the number of conversations with a stop token, the medians of its `seconds` and `tokens_after` and, with speculation, the acceptance (accepted ÷ drafted) before and after it; with speculation `speculation`, the medians of confirmed tokens ÷ rounds and of the drafter, verification and copy seconds ÷ rounds; without it `steps`, the median seconds per step. `sampling` adds `ratio_to_greedy`, its median of each time ÷ that of `greedy-4096`; `cold` adds the `loads` of its process |
+| `primary` | `complete`, `length` and per configuration its role, eligibility, `median`, `min` and `max` |
+| `selection` | `complete`, `targets`, `leader`, `overlapping`, `chosen`, `rule` (`smallest_primary_metric`, `higher_precision` or `no_speculation`: the step that decided) and `reading` |
+| `if_all_eligible` | The same with every configuration as a target, and `note` |
+| `differences` | For each configuration with speculation: `baseline`, the configuration without speculation on the same main asset; per 4,096 input the `total_seconds` with speculation minus without in rounds 1 to 3 and their `median`; and `positive`, the number of inputs whose median is above 0 |
+| `processes` | Per process row its configuration, mode, round, `cold`, `seed`, environment, `loads` and `memory` |
+
+The summary holds no token ids and no path but file names. `tests/test_performance_summary.py` builds synthetic records and checks the values derived by hand, one test per condition of §10.
 
 ## Data
 

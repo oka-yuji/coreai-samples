@@ -127,6 +127,14 @@ def performance_inputs(arguments):
     return 0
 
 
+def summarize_performance(arguments):
+    from Tools.LLMEvaluation import performance_summary
+
+    print(json.dumps(performance_summary.run(arguments.records, arguments.configurations, arguments.output),
+                     indent=2))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(prog="python3 -m Tools.LLMEvaluation")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -158,9 +166,14 @@ def main():
         performed.add_argument(name, type=Path, required=True)
     performed.add_argument("--template", type=Path)
     performed.add_argument("--check", action="store_true")
+    summarized = commands.add_parser("performance-summary")
+    summarized.add_argument("--records", type=Path, nargs="+", required=True)
+    for name in ("--configurations", "--output"):
+        summarized.add_argument(name, type=Path, required=True)
     arguments = parser.parse_args()
     return {"validate": validate, "select": select, "build": build, "score": score, "compare": compare,
-            "forced": forced, "performance-inputs": performance_inputs}[arguments.command](arguments)
+            "forced": forced, "performance-inputs": performance_inputs,
+            "performance-summary": summarize_performance}[arguments.command](arguments)
 
 
 if __name__ == "__main__":
