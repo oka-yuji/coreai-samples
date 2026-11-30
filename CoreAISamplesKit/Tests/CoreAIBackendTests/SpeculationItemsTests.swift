@@ -337,4 +337,70 @@ import Testing
         #expect(samplers.replay.random.state == chooser.random.state)
         #expect(samplers.sequentialChoice.random.state == chooser.random.state)
     }
+
+    static let nonFiniteRows: [[Float16]] = [
+        [.nan, .nan, .nan], [-.infinity, -.infinity, -.infinity], [.nan, 1, .infinity],
+    ]
+
+    @Test(
+        "The item chooser samples as a new sampler of the item does until a row has a non-finite value and from that row on returns the top finite token without sampling"
+    )
+    func chooserStopsSamplingAtANonFiniteRow() {
+        let setting = SamplingSetting(seed: 20_261_130)
+        let finite = Array(repeating: [Self.even, Self.nearTie.speculative, Self.mismatch.speculative], count: 4)
+            .flatMap { $0 }
+        var plain = setting.sampler(item: 3)
+        var chooser = ItemChooser(setting, item: 3)
+        let expected = finite.map { row in row.withUnsafeBufferPointer { plain.next($0) } }
+        #expect(finite.map { row in row.withUnsafeBufferPointer { chooser.next($0) } } == expected)
+        #expect(chooser.finite && chooser.sampler.random.state == plain.random.state)
+
+        var two = setting.sampler(item: 3)
+        for row in finite.prefix(2) { _ = row.withUnsafeBufferPointer { two.next($0) } }
+        let after: [[Float16]] = [[2, -.infinity, 2], Self.even, [-1, 3, 3]]
+        for (row, top) in zip(Self.nonFiniteRows, [0, 0, 1] as [Int32]) {
+            var chooser = ItemChooser(setting, item: 3)
+            let rows = Array(finite.prefix(2)) + [row] + after
+            let tokens = rows.map { row in row.withUnsafeBufferPointer { chooser.next($0) } }
+            #expect(tokens == Array(expected.prefix(2)) + [top, 0, 0, 1])
+            #expect(!chooser.finite && chooser.sampler.random.state == two.random.state)
+        }
+    }
+
+    @Test(
+        "The item samplers stop drawing at the first position where either row has a non-finite value, and that position and every later one are replay mismatches of an item that fails"
+    )
+    func samplersStopAtANonFinitePosition() {
+        let setting = SamplingSetting(seed: 20_261_130)
+        let before = [(Self.even, Self.even), (Self.nearTie.sequential, Self.nearTie.speculative)]
+        let after = [(Self.even, Self.even), (Self.mismatch.sequential, Self.mismatch.speculative)]
+        for row in Self.nonFiniteRows {
+            for bad in [(row, Self.even), (Self.even, row)] {
+                let rows = before + [bad] + after
+                var chooser = ItemChooser(setting, item: 2)
+                let tokens = rows.map { row in row.1.withUnsafeBufferPointer { chooser.next($0) } }
+                var samplers = ItemSamplers(setting, item: 2)
+                var comparison = ItemComparison()
+                for (row, token) in zip(rows, tokens) {
+                    let drawn = samplers.draw(sequential: row.0, speculative: row.1)
+                    comparison.add(sequential: row.0, speculative: row.1, token: token, drawn: drawn)
+                }
+                var reference = ItemSamplers(setting, item: 2)
+                var head = ItemComparison()
+                for (row, token) in zip(before, tokens) {
+                    let drawn = reference.draw(sequential: row.0, speculative: row.1)
+                    head.add(sequential: row.0, speculative: row.1, token: token, drawn: drawn)
+                }
+                #expect(!samplers.finite && samplers.replay.random.state == reference.replay.random.state)
+                #expect(samplers.sequentialChoice.random.state == reference.sequentialChoice.random.state)
+                #expect(comparison.positions == 5 && comparison.nonFinite == row.count { !$0.isFinite })
+                #expect(head.replayMismatches == 0 && comparison.replayMismatches == 3)
+                #expect(comparison.firstReplayMismatch == 2)
+                #expect(comparison.sequentialChoiceDiffers == head.sequentialChoiceDiffers)
+                #expect(comparison.firstSequentialChoiceDiffers == head.firstSequentialChoiceDiffers)
+                let outcome = ItemOutcome(band: "1-512", outputTokens: 5, error: nil, comparison: comparison)
+                #expect(!outcome.passed && BandVerdict.judge([outcome])["1-512"]?.nonFinite == comparison.nonFinite)
+            }
+        }
+    }
 }

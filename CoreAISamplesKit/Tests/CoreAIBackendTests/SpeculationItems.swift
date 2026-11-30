@@ -80,14 +80,14 @@ struct ItemComparison: Equatable {
     var firstSequentialChoiceDiffers: Int?
 
     mutating func add(
-        sequential: [Float16], speculative: [Float16], token: Int32, drawn: (replay: Int32, sequentialChoice: Int32)
+        sequential: [Float16], speculative: [Float16], token: Int32, drawn: (replay: Int32?, sequentialChoice: Int32?)
     ) {
         sampled = true
         if drawn.replay != token {
             replayMismatches += 1
             firstReplayMismatch = firstReplayMismatch ?? positions
         }
-        if drawn.sequentialChoice != token {
+        if let choice = drawn.sequentialChoice, choice != token {
             sequentialChoiceDiffers += 1
             firstSequentialChoiceDiffers = firstSequentialChoiceDiffers ?? positions
         }
@@ -202,17 +202,37 @@ struct SamplingSetting {
     }
 }
 
+struct ItemChooser {
+    var sampler: Sampler
+    var finite = true
+
+    init(_ setting: SamplingSetting, item: Int) {
+        sampler = setting.sampler(item: item)
+    }
+
+    mutating func next(_ logits: UnsafeBufferPointer<Float16>) -> Int32 {
+        finite = finite && logits.allSatisfy(\.isFinite)
+        guard finite else {
+            return Int32(logits.indices.filter { logits[$0].isFinite }.max { logits[$0] < logits[$1] } ?? 0)
+        }
+        return sampler.next(logits)
+    }
+}
+
 struct ItemSamplers {
     var replay: Sampler
     var sequentialChoice: Sampler
+    var finite = true
 
     init(_ setting: SamplingSetting, item: Int) {
         replay = setting.sampler(item: item)
         sequentialChoice = setting.sampler(item: item)
     }
 
-    mutating func draw(sequential: [Float16], speculative: [Float16]) -> (replay: Int32, sequentialChoice: Int32) {
-        (
+    mutating func draw(sequential: [Float16], speculative: [Float16]) -> (replay: Int32?, sequentialChoice: Int32?) {
+        finite = finite && sequential.allSatisfy(\.isFinite) && speculative.allSatisfy(\.isFinite)
+        guard finite else { return (nil, nil) }
+        return (
             speculative.withUnsafeBufferPointer { replay.next($0) },
             sequential.withUnsafeBufferPointer { sequentialChoice.next($0) }
         )

@@ -148,8 +148,8 @@ struct SpeculationEvaluationTests {
             var itemCalls: [(position: Int, seconds: Double)] = []
             var firstLogits: Duration?
             let choose = sampling.map { setting in
-                var sampler = setting.sampler(item: index)
-                return { (logits: UnsafeBufferPointer<Float16>) in sampler.next(logits) }
+                var chooser = ItemChooser(setting, item: index)
+                return { (logits: UnsafeBufferPointer<Float16>) in chooser.next(logits) }
             }
             engine.reset()
             let before = engine.stats
