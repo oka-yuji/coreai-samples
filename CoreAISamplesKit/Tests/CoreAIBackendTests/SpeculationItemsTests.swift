@@ -1,6 +1,8 @@
 import Foundation
 import Testing
 
+@testable import CoreAIBackend
+
 @Suite struct SpeculationItemsTests {
     static let digests = [
         "5,6": "e96f71a6079688ae6f7063cb93d59d5d80d15287032b2b777d77c0f6e15452e2",
@@ -229,5 +231,176 @@ import Testing
         let failed = BandVerdict.judge(Scenario.failedItem.outcomes)["1-512"]
         #expect(failed?.items == 2 && failed?.failedItems == 1 && failed?.errors == 1 && failed?.positions == 2)
         #expect(BandVerdict.judge([]).isEmpty && !BandVerdict.passed([:]))
+    }
+
+    typealias Sampled = (sequential: [Float16], speculative: [Float16], token: Int32, replay: Int32, choice: Int32)
+
+    static let sampledSame: Sampled = ([2, 0, -2], [2, 0, -2], 1, 1, 1)
+    static let sampledNearTie: Sampled = (nearTie.sequential, nearTie.speculative, 0, 0, 1)
+    static let sampledMismatch: Sampled = (mismatch.sequential, mismatch.speculative, 0, 0, 1)
+    static let replayMismatch: Sampled = ([2, 0, -2], [2, 0, -2], 0, 1, 0)
+    static let choiceDiffers: Sampled = ([2, 0, -2], [2, 0, -2], 0, 0, 1)
+    static let even: [Float16] = [0, 0, -30]
+
+    static func sample(_ positions: [Sampled]) -> ItemComparison {
+        var comparison = ItemComparison()
+        for position in positions {
+            comparison.add(
+                sequential: position.sequential, speculative: position.speculative, token: position.token,
+                drawn: (position.replay, position.choice))
+        }
+        return comparison
+    }
+
+    @Test(
+        "Each sampled position compares the top-1 tokens of both rows and counts the drawn tokens that differ from the decided one"
+    )
+    func sampledPositionsAreClassified() {
+        let sampled = Self.sample([
+            Self.sampledSame, Self.sampledNearTie, Self.sampledMismatch, Self.replayMismatch, Self.choiceDiffers,
+            Self.replayMismatch, Self.sampledSame,
+        ])
+        #expect(sampled.sampled && sampled.positions == 7 && sampled.nonFinite == 0)
+        #expect(sampled.nearTieSwaps == 1 && sampled.mismatches == 1 && sampled.firstMismatch == 2)
+        #expect(sampled.chosenNotTop == 4 && sampled.firstChosenNotTop == 0)
+        #expect(sampled.replayMismatches == 2 && sampled.firstReplayMismatch == 3)
+        #expect(sampled.sequentialChoiceDiffers == 3 && sampled.firstSequentialChoiceDiffers == 1)
+        #expect(Self.close(sampled.maxError, 0.0009765019934421804))
+        #expect(Self.close(sampled.errorSum, 0.0009765019934421804 + 0.0009763985768770911))
+
+        let greedy = Self.compare([
+            ([2, 0, -2], [2, 0, -2], 1), (Self.nearTie.sequential, Self.nearTie.speculative, 0),
+            (Self.mismatch.sequential, Self.mismatch.speculative, 0),
+        ])
+        #expect(!greedy.sampled && greedy.nearTieSwaps == 1 && greedy.mismatches == 0 && greedy.chosenNotTop == 3)
+        #expect(greedy.replayMismatches == 0 && greedy.firstReplayMismatch == nil)
+        #expect(greedy.sequentialChoiceDiffers == 0 && greedy.firstSequentialChoiceDiffers == nil)
+    }
+
+    @Test(
+        "A sampled item passes with decided tokens that are not the top-1 tokens and fails on a top-1 mismatch or a replay mismatch"
+    )
+    func sampledItemsAreJudged() {
+        func item(_ positions: [Sampled], band: String = "1-512") -> ItemOutcome {
+            ItemOutcome(band: band, outputTokens: positions.count, error: nil, comparison: Self.sample(positions))
+        }
+        let agreeing = item([Self.sampledSame, Self.sampledNearTie, Self.choiceDiffers])
+        let greedy = ItemOutcome(
+            band: "1-512", outputTokens: 1, error: nil, comparison: Self.compare([([2, 0, -2], [2, 0, -2], 1)]))
+        #expect(agreeing.passed && !greedy.passed)
+        #expect(!item([Self.sampledSame, Self.sampledMismatch]).passed)
+        #expect(!item([Self.sampledSame, Self.replayMismatch]).passed)
+        #expect(!ItemOutcome(band: "1-512", outputTokens: 4, error: nil, comparison: agreeing.comparison).passed)
+
+        let replay = item([Self.replayMismatch, Self.choiceDiffers], band: "2049-4096")
+        let bands = BandVerdict.judge([replay, agreeing])
+        #expect(bands.mapValues(\.passed) == ["1-512": true, "2049-4096": false] && !BandVerdict.passed(bands))
+        var total = BandVerdict()
+        for outcome in [replay, agreeing] { total.add(outcome) }
+        #expect(total.items == 2 && total.failedItems == 1 && total.positions == 5 && total.mismatches == 0)
+        #expect(total.replayMismatches == 1 && total.sequentialChoiceDiffers == 3)
+        #expect(total.chosenNotTop == 2 && total.nearTieSwaps == 1)
+    }
+
+    @Test(
+        "The item samplers use the distribution defaults with the item seed and replay the tokens that a sampler with that seed chose"
+    )
+    func itemSamplersReplayTheChosenTokens() {
+        let setting = SamplingSetting(seed: 20_261_130)
+        #expect(setting.itemSeed(0) == 20_261_130 && setting.itemSeed(87) == 20_261_217)
+        #expect(SamplingSetting(seed: .max).itemSeed(2) == 1)
+        var chooser = setting.sampler(item: 5)
+        var samplers = ItemSamplers(setting, item: 5)
+        for sampler in [chooser, samplers.replay, samplers.sequentialChoice] {
+            #expect(sampler.mode == .topKThenTopP(64, 0.95) && sampler.temperature == 1)
+            #expect(sampler.random.state == 20_261_135)
+        }
+        let rows = Array(
+            repeating: [
+                (Self.even, Self.even), (Self.nearTie.sequential, Self.nearTie.speculative), (Self.even, Self.even),
+                (Self.mismatch.sequential, Self.mismatch.speculative),
+            ], count: 3
+        ).flatMap { $0 }
+        let tokens = rows.map { row in row.1.withUnsafeBufferPointer { chooser.next($0) } }
+        var comparison = ItemComparison()
+        var changed = ItemComparison()
+        for (position, (row, token)) in zip(rows, tokens).enumerated() {
+            let drawn = samplers.draw(sequential: row.0, speculative: row.1)
+            comparison.add(sequential: row.0, speculative: row.1, token: token, drawn: drawn)
+            changed.add(sequential: row.0, speculative: row.1, token: position == 4 ? 1 - token : token, drawn: drawn)
+        }
+        #expect(comparison.sampled && comparison.positions == 12)
+        #expect(comparison.replayMismatches == 0 && comparison.firstReplayMismatch == nil)
+        #expect(comparison.sequentialChoiceDiffers == 6 && comparison.firstSequentialChoiceDiffers == 1)
+        #expect(comparison.nearTieSwaps == 3 && comparison.mismatches == 3 && comparison.firstMismatch == 3)
+        #expect(changed.replayMismatches == 1 && changed.firstReplayMismatch == 4)
+        #expect(samplers.replay.random.state == chooser.random.state)
+        #expect(samplers.sequentialChoice.random.state == chooser.random.state)
+    }
+
+    static let nonFiniteRows: [[Float16]] = [
+        [.nan, .nan, .nan], [-.infinity, -.infinity, -.infinity], [.nan, 1, .infinity],
+    ]
+
+    @Test(
+        "The item chooser samples as a new sampler of the item does until a row has a non-finite value and from that row on returns the top finite token without sampling"
+    )
+    func chooserStopsSamplingAtANonFiniteRow() {
+        let setting = SamplingSetting(seed: 20_261_130)
+        let finite = Array(repeating: [Self.even, Self.nearTie.speculative, Self.mismatch.speculative], count: 4)
+            .flatMap { $0 }
+        var plain = setting.sampler(item: 3)
+        var chooser = ItemChooser(setting, item: 3)
+        let expected = finite.map { row in row.withUnsafeBufferPointer { plain.next($0) } }
+        #expect(finite.map { row in row.withUnsafeBufferPointer { chooser.next($0) } } == expected)
+        #expect(chooser.finite && chooser.sampler.random.state == plain.random.state)
+
+        var two = setting.sampler(item: 3)
+        for row in finite.prefix(2) { _ = row.withUnsafeBufferPointer { two.next($0) } }
+        let after: [[Float16]] = [[2, -.infinity, 2], Self.even, [-1, 3, 3]]
+        for (row, top) in zip(Self.nonFiniteRows, [0, 0, 1] as [Int32]) {
+            var chooser = ItemChooser(setting, item: 3)
+            let rows = Array(finite.prefix(2)) + [row] + after
+            let tokens = rows.map { row in row.withUnsafeBufferPointer { chooser.next($0) } }
+            #expect(tokens == Array(expected.prefix(2)) + [top, 0, 0, 1])
+            #expect(!chooser.finite && chooser.sampler.random.state == two.random.state)
+        }
+    }
+
+    @Test(
+        "The item samplers stop drawing at the first position where either row has a non-finite value, and that position and every later one are replay mismatches of an item that fails"
+    )
+    func samplersStopAtANonFinitePosition() {
+        let setting = SamplingSetting(seed: 20_261_130)
+        let before = [(Self.even, Self.even), (Self.nearTie.sequential, Self.nearTie.speculative)]
+        let after = [(Self.even, Self.even), (Self.mismatch.sequential, Self.mismatch.speculative)]
+        for row in Self.nonFiniteRows {
+            for bad in [(row, Self.even), (Self.even, row)] {
+                let rows = before + [bad] + after
+                var chooser = ItemChooser(setting, item: 2)
+                let tokens = rows.map { row in row.1.withUnsafeBufferPointer { chooser.next($0) } }
+                var samplers = ItemSamplers(setting, item: 2)
+                var comparison = ItemComparison()
+                for (row, token) in zip(rows, tokens) {
+                    let drawn = samplers.draw(sequential: row.0, speculative: row.1)
+                    comparison.add(sequential: row.0, speculative: row.1, token: token, drawn: drawn)
+                }
+                var reference = ItemSamplers(setting, item: 2)
+                var head = ItemComparison()
+                for (row, token) in zip(before, tokens) {
+                    let drawn = reference.draw(sequential: row.0, speculative: row.1)
+                    head.add(sequential: row.0, speculative: row.1, token: token, drawn: drawn)
+                }
+                #expect(!samplers.finite && samplers.replay.random.state == reference.replay.random.state)
+                #expect(samplers.sequentialChoice.random.state == reference.sequentialChoice.random.state)
+                #expect(comparison.positions == 5 && comparison.nonFinite == row.count { !$0.isFinite })
+                #expect(head.replayMismatches == 0 && comparison.replayMismatches == 3)
+                #expect(comparison.firstReplayMismatch == 2)
+                #expect(comparison.sequentialChoiceDiffers == head.sequentialChoiceDiffers)
+                #expect(comparison.firstSequentialChoiceDiffers == head.firstSequentialChoiceDiffers)
+                let outcome = ItemOutcome(band: "1-512", outputTokens: 5, error: nil, comparison: comparison)
+                #expect(!outcome.passed && BandVerdict.judge([outcome])["1-512"]?.nonFinite == comparison.nonFinite)
+            }
+        }
     }
 }

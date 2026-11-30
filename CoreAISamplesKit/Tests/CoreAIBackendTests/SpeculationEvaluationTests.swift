@@ -56,7 +56,15 @@ struct SpeculationEvaluationTests {
         ]
     }
 
-    static func comparison(_ value: ItemComparison) -> [String: Any] {
+    static func sampling(_ setting: SamplingSetting) -> [String: Any] {
+        [
+            "mode": "top_k_then_top_p", "top_k": SamplingSetting.topK, "top_p": SamplingSetting.topP,
+            "temperature": Double(SamplingSetting.temperature), "seed": setting.seed,
+            "item_seed": "seed &+ the index of the item in item_results, from 0",
+        ]
+    }
+
+    static func comparison(_ value: ItemComparison, sampled: Bool) -> [String: Any] {
         var entry: [String: Any] = [
             "positions": value.positions, "max_probability_error": number(value.maxError),
             "mean_probability_error": value.positions > 0
@@ -66,6 +74,13 @@ struct SpeculationEvaluationTests {
             "non_finite": value.nonFinite, "chosen_not_top": value.chosenNotTop,
             "first_chosen_not_top_position": value.firstChosenNotTop.map { $0 as Any } ?? NSNull(),
         ]
+        if sampled {
+            entry["replay_mismatches"] = value.replayMismatches
+            entry["first_replay_mismatch_position"] = value.firstReplayMismatch.map { $0 as Any } ?? NSNull()
+            entry["sequential_choice_differs"] = value.sequentialChoiceDiffers
+            entry["first_sequential_choice_differs_position"] =
+                value.firstSequentialChoiceDiffers.map { $0 as Any } ?? NSNull()
+        }
         if let largest = value.largest {
             entry["max_abs_logit_diff"] = [
                 "value": number(Double(largest.value)), "position": largest.position,
@@ -76,17 +91,22 @@ struct SpeculationEvaluationTests {
         return entry
     }
 
-    static func band(_ verdict: BandVerdict, _ results: [ItemResult]) -> [String: Any] {
-        [
+    static func band(_ verdict: BandVerdict, _ results: [ItemResult], sampled: Bool) -> [String: Any] {
+        var entry: [String: Any] = [
             "items": verdict.items, "failed_items": verdict.failedItems, "errors": verdict.errors,
             "positions": verdict.positions, "max_probability_error": number(verdict.maxError),
             "mean_probability_error": verdict.meanError.map(number) ?? NSNull(), "non_finite": verdict.nonFinite,
             "near_tie_swaps": verdict.nearTieSwaps, "mismatches": verdict.mismatches,
             "chosen_not_top": verdict.chosenNotTop, "passed": verdict.passed, "acceptance": acceptance(results),
         ]
+        if sampled {
+            entry["replay_mismatches"] = verdict.replayMismatches
+            entry["sequential_choice_differs"] = verdict.sequentialChoiceDiffers
+        }
+        return entry
     }
 
-    static func itemReport(_ result: ItemResult, compared: Bool) -> [String: Any] {
+    static func itemReport(_ result: ItemResult, compared: Bool, sampled: Bool) -> [String: Any] {
         let stop =
             result.error == nil ? result.tokens.last.map { stopTokens.contains($0) ? "stop_token" : "limit" } : nil
         var entry: [String: Any] = [
@@ -97,7 +117,7 @@ struct SpeculationEvaluationTests {
         if let error = result.error { entry["error"] = error }
         if compared {
             entry["sequential"] = result.sequential
-            entry["comparison"] = comparison(result.comparison)
+            entry["comparison"] = comparison(result.comparison, sampled: sampled)
             entry["passed"] = result.outcome.passed
         }
         return entry
@@ -109,8 +129,8 @@ struct SpeculationEvaluationTests {
     }
 
     func speculate(
-        _ bundle: ModelBundle, drafterURL: URL, results: inout [ItemResult], report: inout [String: Any],
-        stageURL: URL
+        _ bundle: ModelBundle, drafterURL: URL, sampling: SamplingSetting?, results: inout [ItemResult],
+        report: inout [String: Any], stageURL: URL
     ) async throws {
         let loaded = try await MTPDrafter.load(contentsOf: drafterURL, function: "draft_7")
         let drafter = loaded.drafter
@@ -127,6 +147,10 @@ struct SpeculationEvaluationTests {
             var logits: [[Float16]] = []
             var itemCalls: [(position: Int, seconds: Double)] = []
             var firstLogits: Duration?
+            let choose = sampling.map { setting in
+                var chooser = ItemChooser(setting, item: index)
+                return { (logits: UnsafeBufferPointer<Float16>) in chooser.next(logits) }
+            }
             engine.reset()
             let before = engine.stats
             let start = ContinuousClock.now
@@ -142,6 +166,7 @@ struct SpeculationEvaluationTests {
                         itemCalls.append((request.position, ModelIntegrationTests.seconds(ContinuousClock.now - start)))
                         return drafts
                     },
+                    choose: choose,
                     onLogits: {
                         if firstLogits == nil { firstLogits = ContinuousClock.now - start }
                         tokens.append($0)
@@ -170,13 +195,14 @@ struct SpeculationEvaluationTests {
         report["drafter_calls"] = ModelIntegrationTests.callTimes(calls)
         var stage = report
         stage["stage"] = "speculative"
-        stage["item_results"] = results.map { Self.itemReport($0, compared: false) }
+        stage["item_results"] = results.map { Self.itemReport($0, compared: false, sampled: sampling != nil) }
         stage["acceptance"] = Self.acceptance(results)
         try Self.write(stage, to: stageURL)
     }
 
     func readSequentially(
-        _ bundle: ModelBundle, mode: String, results: inout [ItemResult], report: inout [String: Any]
+        _ bundle: ModelBundle, mode: String, sampling: SamplingSetting?, results: inout [ItemResult],
+        report: inout [String: Any]
     ) async throws {
         let engine = try await Engine(bundle: bundle)
         defer { engine.unload() }
@@ -185,6 +211,7 @@ struct SpeculationEvaluationTests {
             try Task.checkCancellation()
             let input = results[index].item.inputIds
             var comparison = ItemComparison()
+            var samplers = sampling.map { ItemSamplers($0, item: index) }
             engine.reset()
             let before = engine.stats
             let start = ContinuousClock.now
@@ -203,7 +230,12 @@ struct SpeculationEvaluationTests {
                         results[index].sequential["first_logits_seconds"] = ModelIntegrationTests.seconds(
                             ContinuousClock.now - start)
                     }
-                    comparison.add(sequential: current, speculative: results[index].logits[position], token: token)
+                    let speculative = results[index].logits[position]
+                    if let drawn = samplers?.draw(sequential: current, speculative: speculative) {
+                        comparison.add(sequential: current, speculative: speculative, token: token, drawn: drawn)
+                    } else {
+                        comparison.add(sequential: current, speculative: speculative, token: token)
+                    }
                     if position < results[index].tokens.count - 1 { try await engine.step(token) }
                 }
                 results[index].sequential["steps"] = engine.stats.decodeTokens - read.decodeTokens
@@ -238,6 +270,10 @@ struct SpeculationEvaluationTests {
         }
         let mode = environment["COREAI_SPECULATION_SEQUENTIAL"] ?? "function"
         try #require(["function", "main"].contains(mode), "COREAI_SPECULATION_SEQUENTIAL must be function or main")
+        let sampling = try environment["COREAI_SPECULATION_SEED"].map { text in
+            SamplingSetting(seed: try #require(UInt64(text), "COREAI_SPECULATION_SEED must be a decimal UInt64"))
+        }
+        let sampled = sampling != nil
         try #require(!speculationBundlePath.isEmpty, "COREAI_SPECULATION_BUNDLE must name the bundle")
         let bundle = try ModelBundle(url: URL(filePath: speculationBundlePath))
         try #require(bundle.sourceModelID == "google/gemma-4-31B-it")
@@ -255,10 +291,12 @@ struct SpeculationEvaluationTests {
             ],
             "stop_tokens": Self.stopTokens.sorted(),
         ]
+        if let sampling { report["sampling"] = Self.sampling(sampling) }
         do {
             try await speculate(
-                bundle, drafterURL: URL(filePath: drafterPath), results: &results, report: &report, stageURL: stageURL)
-            try await readSequentially(bundle, mode: mode, results: &results, report: &report)
+                bundle, drafterURL: URL(filePath: drafterPath), sampling: sampling, results: &results,
+                report: &report, stageURL: stageURL)
+            try await readSequentially(bundle, mode: mode, sampling: sampling, results: &results, report: &report)
         } catch {
             report["error"] = String(describing: error)
         }
@@ -267,16 +305,16 @@ struct SpeculationEvaluationTests {
         var total = BandVerdict()
         for result in results { total.add(result.outcome) }
         let passed = report["error"] == nil && BandVerdict.passed(verdicts)
-        var overall = Self.band(total, results)
+        var overall = Self.band(total, results, sampled: sampled)
         overall["passed"] = passed
         report["overall"] = overall
         var bands: [String: Any] = [:]
         for label in labels {
             let members = results.filter { $0.band == label }
-            bands[label] = verdicts[label].map { Self.band($0, members) as Any } ?? "not_evaluated"
+            bands[label] = verdicts[label].map { Self.band($0, members, sampled: sampled) as Any } ?? "not_evaluated"
         }
         report["bands"] = bands
-        report["item_results"] = results.map { Self.itemReport($0, compared: true) }
+        report["item_results"] = results.map { Self.itemReport($0, compared: true, sampled: sampled) }
         report["passed"] = passed
         try Self.write(report, to: reportURL)
         let failed = results.filter { !$0.outcome.passed }.map(\.item.id)
