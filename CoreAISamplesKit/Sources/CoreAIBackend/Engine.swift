@@ -513,24 +513,13 @@ public final class Engine {
         start[0] = layer
         start[dim] = positions.lowerBound
         var copy = NDArray(shape: shape, scalarType: state.scalarType)
-        let sourceStrides = state.strides
-        let targetStrides = copy.strides
-        let last = shape.count - 1
-        let run = sourceStrides[last] == 1 && targetStrides[last] == 1 ? shape[last] : 1
+        let ranges = StateBuffer.copyRanges(
+            shape: shape, start: start, strides: state.strides, newStrides: copy.strides, width: width)
         state.withBytes { source in
             copy.mutableRawView().withUnsafeMutableBytes { target, _, _ in
-                var index = [Int](repeating: 0, count: shape.count)
-                for _ in 0..<shape.reduce(1, *) / run {
-                    let from = index.indices.reduce(0) { $0 + (start[$1] + index[$1]) * sourceStrides[$1] }
-                    let to = index.indices.reduce(0) { $0 + index[$1] * targetStrides[$1] }
-                    (target + to * width).copyMemory(from: source + from * width, byteCount: run * width)
-                    var axis = last
-                    index[axis] += run
-                    while axis > 0, index[axis] == shape[axis] {
-                        index[axis] = 0
-                        axis -= 1
-                        index[axis] += 1
-                    }
+                for range in ranges {
+                    (target + range.target.lowerBound).copyMemory(
+                        from: source + range.source.lowerBound, byteCount: range.source.count)
                 }
             }
         }
@@ -744,6 +733,29 @@ struct StateBuffer {
         }
         return starts.map { from, to in
             (source: from * width..<from * width + length, target: to * width..<to * width + length)
+        }
+    }
+
+    static func copyRanges(
+        shape: [Int], start: [Int], strides: [Int], newStrides: [Int], width: Int
+    ) -> some Sequence<(source: Range<Int>, target: Range<Int>)> {
+        let outer =
+            shape.indices.last { axis in
+                let inner = shape[(axis + 1)...].reduce(1, *)
+                return strides[axis] != inner || newStrides[axis] != inner
+            }.map { $0 + 1 } ?? 0
+        let length = shape[outer...].reduce(width, *)
+        let base = zip(start, strides).reduce(0) { $0 + $1.0 * $1.1 } * width
+        return (0..<shape[..<outer].reduce(1, *)).lazy.map { number in
+            var rest = number
+            var from = base
+            var to = 0
+            for axis in (0..<outer).reversed() {
+                from += rest % shape[axis] * strides[axis] * width
+                to += rest % shape[axis] * newStrides[axis] * width
+                rest /= shape[axis]
+            }
+            return (source: from..<from + length, target: to..<to + length)
         }
     }
 

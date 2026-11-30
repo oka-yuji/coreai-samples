@@ -27,9 +27,52 @@ import Testing
         var error: String?
     }
 
+    struct RangePlacement: Sendable, CustomTestStringConvertible {
+        let state: [Int]
+        let strides: [Int]
+        let start: [Int]
+        let shape: [Int]
+        var newStrides: [Int]?
+        var width = 2
+        let ranges: Int
+        let length: Int
+
+        var testDescription: String {
+            "state \(state), strides \(strides), \(8 * width)-bit, from \(start) over \(shape)"
+                + (newStrides.map { " into strides \($0)" } ?? "")
+        }
+    }
+
     static let copies = [
         DraftStateCopy(input: "window", state: "k", layer: nil, window: 3),
         DraftStateCopy(input: "all", state: "k", layer: 0, window: nil),
+    ]
+
+    static let rangePlacements = [
+        RangePlacement(
+            state: [2, 8, 3], strides: [24, 3, 1], start: [1, 2, 0], shape: [1, 5, 3], ranges: 1, length: 15),
+        RangePlacement(
+            state: [2, 8, 3], strides: [24, 3, 1], start: [0, 3, 0], shape: [1, 5, 3], width: 4, ranges: 1, length: 15),
+        RangePlacement(
+            state: [1, 1, 4, 16, 512], strides: [32768, 32768, 8192, 512, 1], start: [0, 0, 0, 5, 0],
+            shape: [1, 1, 4, 8, 512], ranges: 4, length: 4096),
+        RangePlacement(
+            state: [5, 1, 16, 16, 256], strides: [65536, 65536, 4096, 256, 1], start: [4, 0, 0, 9, 0],
+            shape: [1, 1, 16, 7, 256], ranges: 16, length: 1792),
+        RangePlacement(
+            state: [1, 1, 4, 8, 512], strides: [16384, 16384, 4096, 512, 1], start: [0, 0, 0, 0, 0],
+            shape: [1, 1, 4, 8, 512], ranges: 1, length: 16384),
+        RangePlacement(
+            state: [2, 8, 3], strides: [40, 5, 1], start: [1, 2, 0], shape: [1, 5, 3], ranges: 5, length: 3),
+        RangePlacement(
+            state: [2, 8, 3], strides: [48, 6, 2], start: [1, 2, 0], shape: [1, 5, 3], ranges: 15, length: 1),
+        RangePlacement(
+            state: [2, 8, 3], strides: [56, 7, 2], start: [1, 2, 0], shape: [1, 6, 3], ranges: 18, length: 1),
+        RangePlacement(
+            state: [2, 8, 2, 3], strides: [64, 8, 3, 1], start: [1, 3, 0, 0], shape: [1, 5, 2, 3], ranges: 5, length: 6),
+        RangePlacement(
+            state: [2, 8, 3], strides: [24, 3, 1], start: [1, 2, 0], shape: [1, 5, 3],
+            newStrides: [25, 5, 1], ranges: 5, length: 3),
     ]
 
     private static func rows(_ history: [Int32]) -> [[Float16]] {
@@ -64,16 +107,14 @@ import Testing
         return keys + tokens.flatMap { token in (0..<2).map { 7 * token + $0 } }
     }
 
-    private static func offsets(_ array: NDArray) -> [Int] {
-        let shape = array.shape
-        let strides = array.strides
-        return shape.indices.reduce([0]) { partial, axis in
+    private static func offsets(_ shape: [Int], _ strides: [Int]) -> [Int] {
+        shape.indices.reduce([0]) { partial, axis in
             partial.flatMap { base in (0..<shape[axis]).map { base + $0 * strides[axis] } }
         }
     }
 
     private static func values(_ array: NDArray) throws -> [Int] {
-        let offsets = Self.offsets(array)
+        let offsets = Self.offsets(array.shape, array.strides)
         let raw = array.rawView().withUnsafeBytes { pointer, _, _ in
             offsets.map { pointer.load(fromByteOffset: $0 * 2, as: Float16.self) }
         }
@@ -81,7 +122,7 @@ import Testing
     }
 
     private static func overwrite(_ array: inout NDArray, with value: Float16) {
-        let offsets = Self.offsets(array)
+        let offsets = Self.offsets(array.shape, array.strides)
         array.mutableRawView().withUnsafeMutableBytes { pointer, _, _ in
             for offset in offsets { pointer.storeBytes(of: value, toByteOffset: offset * 2, as: Float16.self) }
         }
@@ -178,6 +219,63 @@ import Testing
         try Self.expectCopies(engine, history, [0..<11, 10..<11])
         #expect(throws: StateCopyError.positionsOutOfRange(11..<13, tokens: 11)) {
             try engine.stateCopy("k", layer: 0, positions: 11..<13)
+        }
+    }
+
+    @Test(
+        "The ranges of a copy lie inside the storage of the state and of the new array and put every copied element once at its place: one range for each index of the dimensions outside the positions for contiguous layouts, those of the asset included, and one for the whole copy when it takes all positions, one per row with padding after the rows, one per element with a stride between the elements, one per position with padding after the positions only and one per row with padding after the rows of the new array",
+        arguments: rangePlacements)
+    func copyRangesPutEveryElementOnce(_ placement: RangePlacement) {
+        let type: NDArray.ScalarType = placement.width == 2 ? .float16 : .float32
+        let width = placement.width
+        let state = NDArray(shape: placement.state, scalarType: type, strides: placement.strides)
+        let copy =
+            placement.newStrides.map { NDArray(shape: placement.shape, scalarType: type, strides: $0) }
+            ?? NDArray(shape: placement.shape, scalarType: type)
+        let ranges = Array(
+            StateBuffer.copyRanges(
+                shape: placement.shape, start: placement.start, strides: placement.strides, newStrides: copy.strides,
+                width: width))
+        let storage = state.rawView().bytes.byteCount
+        let newStorage = copy.rawView().bytes.byteCount
+        #expect(ranges.count == placement.ranges)
+        for range in ranges {
+            #expect(range.source.count == placement.length * width && range.target.count == placement.length * width)
+            #expect(range.source.lowerBound >= 0 && range.source.upperBound <= storage)
+            #expect(range.target.lowerBound >= 0 && range.target.upperBound <= newStorage)
+        }
+        #expect(ranges.reduce(0) { $0 + $1.target.count } == placement.shape.reduce(width, *))
+        let base = zip(placement.start, placement.strides).reduce(0) { $0 + $1.0 * $1.1 }
+        let sources = Self.offsets(placement.shape, placement.strides).map { ($0 + base) * width }
+        let targets = Self.offsets(placement.shape, copy.strides).map { $0 * width }
+        for (element, (source, target)) in zip(sources, targets).enumerated() {
+            let shifts = ranges.filter { $0.target.lowerBound <= target && target + width <= $0.target.upperBound }
+                .map { $0.source.lowerBound - $0.target.lowerBound }
+            #expect(shifts == [source - target], Comment(rawValue: "element \(element)"))
+        }
+    }
+
+    @Test(
+        "Copies of layer 0 and 1 of contiguous rows of the state over positions from the start, from the middle and of the last one, after a capacity growth, are one range of all their positions each and hold the values that the tokens give"
+    )
+    func contiguousCopiesAreOneRange() async throws {
+        let engine = EngineFake().engine(capacity: 4, fixedState: false)
+        let history: [Int32] = [5, 9, 2, 3, 1, 8, 0, 6, 2]
+        try await engine.prefill(Array(history[..<3]))
+        try await engine.prefill(Array(history[3...]))
+        #expect(engine.kvCapacity == 16)
+        for layer in 0..<2 {
+            for positions in [0..<9, 3..<7, 8..<9] {
+                let copy = try engine.stateCopy("k", layer: layer, positions: positions)
+                let ranges = StateBuffer.copyRanges(
+                    shape: copy.shape, start: [layer, positions.lowerBound, 0], strides: [48, 3, 1],
+                    newStrides: copy.strides, width: 2)
+                let from = 2 * (48 * layer + 3 * positions.lowerBound)
+                let expected = [[from..<from + 6 * positions.count, 0..<6 * positions.count]]
+                let label = Comment(rawValue: "layer \(layer), positions \(positions)")
+                #expect(ranges.map { [$0.source, $0.target] } == expected, label)
+                #expect(try Self.values(copy) == Self.keys(history, layer: layer, positions: positions), label)
+            }
         }
     }
 
