@@ -930,7 +930,7 @@ layers](#8-bit-export-of-the-first-six-layers)); [the section of
 #695](#outputs-for-speculation-in-the-first-six-layers-695) compared the two outputs only as the model class in FP32,
 and the own engine read the logits only. `hidden_states` [1, n, 5376] and `tap_hidden_states` [1, n, 26880] (the outputs
 after layers 1 to 5 joined in ascending order) are read from `main`, and `tap_hidden_states` from `prefill`.
-[`speculation-outputs-first-layers-20261124.json`](speculation-outputs-first-layers-20261124.json) holds the states,
+[`speculation-outputs-first-layers-20261130.json`](speculation-outputs-first-layers-20261130.json) holds the states,
 numbers, hashes and versions of the references, the comparisons, the checks of the logits files, the costs and the test.
 It has no local paths, commands or environment variables; the records, bundles and arrays stay in the local work
 directory.
@@ -940,14 +940,14 @@ directory.
 - The Mac of the runs above (Apple M4 Max, 128 GiB, macOS 27.0 (26A428), Xcode 27.0 (27A266a), on AC power, battery 100
   %). Every model job held the shared machine lock and started only when no process of the model tools (`coreai-chat`,
   `coreai-verify`, `CoreAISamples` and the Python conversion tools) was running. The two references,
-  the two comparisons, the checks of the command and the costs ran in one hold from 16:12:26 to 16:17:14 JST on
-  2026-11-24, taken as a timing measurement with no wait for the lock; the other processes of the machine were not
-  stopped. The test of the engine ran in a second hold (16:19:29 to 16:19:57), which is not a timing measurement.
-- Commit 4c88220b with no local changes (the jobs ran from a `git archive` of the commit). The reference environment is
-  that of the sections above (numpy 2.4.6, safetensors 0.8.0, torch 2.15.0, transformers 5.16.1). `coreai-verify` was
-  built in release from d89fd838, from ac954297 and from 4c88220b (`swift build --package-path Tools/Verify -c release`),
-  each time with the SHA-256 `e1754211fb67f045fcbc8beb4ac497776cc48270b3362785ccf9644c7b37337f`; their Swift sources
-  are the same.
+  the two comparisons, the checks of the command and the costs ran in one hold from 23:46:32 to 23:51:37 JST on
+  2026-11-30, taken as a timing measurement with no wait for the lock; the other processes of the machine were not
+  stopped. The test of the engine ran in a second hold (23:53:50 to 23:54:15), which is not a timing measurement.
+- Commit 2ad78767 of `main` with no local changes (the jobs ran from a `git archive` of the commit, and the Swift
+  tools were built from a checkout with the same sources). The reference environment is that of the sections above
+  (numpy 2.4.6, safetensors 0.8.0, torch 2.15.0, transformers 5.16.1). `coreai-verify` was built in release right
+  before the runs (`swift build --package-path Tools/Verify -c release`), with the SHA-256
+  `1226ab78422f17bffd5324d3c347c5283e35bbbe7e1f58d9aa959d2234c95824`.
 - Assets: the FP16 export `20261122T202000-cacdae94` (`main.hash` `8a242c80a12e…`) and the 8-bit export
   `20261123T043147-264994c4` (`main.hash` `4284357701f6…`), each with the tap layers 1 to 5.
 - References: `layers.py run` of the original implementation with `--layers 6 --taps 1,2,3,4,5,6`, which holds the
@@ -960,13 +960,13 @@ directory.
 
 | | FP16 weights | 8-bit weights |
 |---|---:|---:|
-| Run | 32.2 s | 36.6 s |
-| Hashing the files to load | 24.2 s | 22.7 s |
-| Loading | 2.1 s | 7.8 s |
-| `short` (26 rows) | 0.22 s | 0.23 s |
-| `long` (1,400 rows) | 4.33 s | 4.29 s |
-| Peak resident memory | 26,721,943,552 B | 29,637,787,648 B |
-| Kernel lifetime footprint peak | 24,625,989,704 B | 28,403,782,488 B |
+| Run | 33.0 s | 38.0 s |
+| Hashing the files to load | 24.5 s | 23.6 s |
+| Loading | 2.7 s | 8.0 s |
+| `short` (26 rows) | 0.24 s | 0.23 s |
+| `long` (1,400 rows) | 4.27 s | 4.74 s |
+| Peak resident memory | 26,332,708,864 B | 29,641,457,664 B |
+| Kernel lifetime footprint peak | 24,620,206,176 B | 28,402,078,552 B |
 
 `Run` is the whole run, from the check of the files to load to the last array, and `Hashing the files to load` is that
 check against the contract, which comes first. `Loading` is what lies between that check and the first input: for the
@@ -1007,12 +1007,12 @@ in 26 and in 4 calls.
 
 | Condition | Seconds (FP16 / 8-bit) | Scoring seconds (FP16 / 8-bit) |
 |---|---:|---:|
-| `short-c1` | 20.0 / 5.7 | 0.75 / 0.56 |
-| `short-c8` | 3.7 / 1.7 | 0.23 / 0.18 |
-| `long-main` | 5.0 / 3.0 | 1.45 / 1.49 |
-| `long-prefill` | 11.3 / 7.5 | 7.26 / 5.39 |
+| `short-c1` | 21.9 / 9.4 | 1.00 / 0.87 |
+| `short-c8` | 6.2 / 1.9 | 0.30 / 0.26 |
+| `long-main` | 7.6 / 4.4 | 1.74 / 2.57 |
+| `long-prefill` | 14.0 / 7.4 | 8.28 / 5.60 |
 
-The first condition of each asset specialized the asset (15.1 s and 3.6 s); the others used the specialization cache.
+The first condition of each asset specialized the asset (15.8 s and 6.3 s); the others used the specialization cache.
 The caches took 21,660,884 KiB and 8,739,724 KiB after the comparisons, and were removed after the comparisons and
 again after the checks.
 
@@ -1040,17 +1040,17 @@ place; two runs of each kind, alternating, in this order of plain, with outputs,
 
 | | Seconds of the call | Peak resident set | Peak memory footprint |
 |---|---|---:|---:|
-| FP16, without outputs | 0.946, 0.986 | 35,682,795,520 B | 2,287,502,040 B |
-| FP16, with both outputs | 1.500, 0.963 | 35,682,779,136 B | 2,288,124,656 B |
-| 8-bit, without outputs | 1.265, 1.544 | 12,255,838,208 B | 2,153,848,296 B |
-| 8-bit, with both outputs | 1.486, 1.927 | 12,255,821,824 B | 2,153,979,320 B |
+| FP16, without outputs | 0.948, 1.252 | 35,682,942,976 B | 2,288,468,696 B |
+| FP16, with both outputs | 0.954, 1.100 | 35,682,844,672 B | 2,287,829,720 B |
+| 8-bit, without outputs | 1.066, 1.101 | 12,255,674,368 B | 2,153,520,592 B |
+| 8-bit, with both outputs | 1.087, 1.101 | 12,255,772,672 B | 2,153,684,480 B |
 
 The logits of the four runs of each asset are identical (SHA-256). Peak values are the largest of the two runs.
 
 ### Test of the engine
 
 `ModelIntegrationTests.outputRowsFollowTheLastCall` ran on the FP16 export (opt-in with `COREAI_OUTPUT_ROWS_BUNDLE`,
-under the shared lock) and passed in 13.993 s. It reads both outputs in one call and by row, and checks that a row out
+under the shared lock) and passed in 14.18 s. It reads both outputs in one call and by row, and checks that a row out
 of range, an output that the last read did not ask for, `logits` or a name that the function does not have as an output
 (the engine's tokens stay as they were), and `hidden_states` from `prefill` are refused, and that the outputs are
 unavailable after the next read, a reset, a restore or an unload. The test requires the asset to have the `prefill`
@@ -1071,13 +1071,13 @@ function. The cache of the testing helper (21,660,884 KiB) was removed after the
 
 | File | SHA-256 |
 |---|---|
-| `record.json` of the FP32 reference with the FP16 weights | `ad043097d1796a773ecee410b5690844c2e472682da4b322b4ebb0491714d540` |
-| `record.json` of the FP32 reference with the 8-bit weights | `3b1edbc607604b1170e0ce253b4a34645dc04796f7781860339345520427ea0b` |
+| `record.json` of the FP32 reference with the FP16 weights | `2b7bbab283db7a2aebef3356b361fa9d6b7cbfd5185daa3b4799483c587669d5` |
+| `record.json` of the FP32 reference with the 8-bit weights | `1875cc18e3a24842dac4b235876793836eff4dd948bd609c8f034a80dddbdcc2` |
 | `export.json` of the FP16 export | `e67ff01f72625b6118972c81c9889b60f3e4ee59d471cc558aa36078fb680353` |
 | `export.json` of the 8-bit export | `ce5a3eb725214faac782150e2606476b666da7a1c7ec43cbcea889d6aec7b025` |
-| `comparison.json` of the FP16 export | `aab3ba5ba8cc68a74ef357fe74b3e9e6a1db367dbd2764d9241a37d6dbd60dc4` |
-| `comparison.json` of the 8-bit export | `553a52529e21f54756374eeb1cd4fd0b30985b86b9d4e7a769b14f3dcf566d7c` |
-| `coreai-verify` (release) | `e1754211fb67f045fcbc8beb4ac497776cc48270b3362785ccf9644c7b37337f` |
+| `comparison.json` of the FP16 export | `7da1e71708d0e2ccde78456f150c88a194be1c8da693ead50b411d2756b71df1` |
+| `comparison.json` of the 8-bit export | `11aff47b425c00769dd688ddcbe411b346601dda6f5b8e9bf01d502d144c7248` |
+| `coreai-verify` (release) | `1226ab78422f17bffd5324d3c347c5283e35bbbe7e1f58d9aa959d2234c95824` |
 
 ~~~sh
 : "${EXPORT_FOLDER:?set it to the export folder of the artifacts of the export step}" &&
