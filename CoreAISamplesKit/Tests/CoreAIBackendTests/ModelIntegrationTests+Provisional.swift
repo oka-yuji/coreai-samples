@@ -94,7 +94,7 @@ extension ModelIntegrationTests {
         return (logits, hidden)
     }
 
-    private static func probabilityError(_ a: [Float16], _ b: [Float16]) -> Double {
+    static func probabilityError(_ a: [Float16], _ b: [Float16]) -> Double {
         func softmax(_ x: [Float16]) -> [Double] {
             let values = x.map(Double.init)
             let top = values.max() ?? 0
@@ -105,7 +105,7 @@ extension ModelIntegrationTests {
         return zip(softmax(a), softmax(b)).reduce(0) { max($0, abs($1.0 - $1.1)) }
     }
 
-    private static func number(_ value: Double) -> Any {
+    static func number(_ value: Double) -> Any {
         value.isFinite ? value : String(describing: value)
     }
 
