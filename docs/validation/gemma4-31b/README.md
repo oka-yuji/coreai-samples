@@ -920,6 +920,177 @@ python3 -m Tools.Conversion.adapters.gemma4_31b.fp16_summary --reference <restor
   > docs/validation/gemma4-31b/8bit-first-layers-20261123.json
 ~~~
 
+## Outputs for speculation read by the own engine in the first six layers (#702)
+
+This section copies the numbers of reading the two outputs for speculation from the FP16 and the 8-bit export of the
+first six layers with the own engine and `coreai-verify` (#702), and of their comparison with the original
+implementation in FP32. Both exports have `main` and `prefill` ([FP16 export of the first six
+layers](#fp16-export-of-the-first-six-layers) and [8-bit export of the first six
+layers](#8-bit-export-of-the-first-six-layers)); [the section of
+#695](#outputs-for-speculation-in-the-first-six-layers-695) compared the two outputs only as the model class in FP32,
+and the own engine read the logits only. `hidden_states` [1, n, 5376] and `tap_hidden_states` [1, n, 26880] (the outputs
+after layers 1 to 5 joined in ascending order) are read from `main`, and `tap_hidden_states` from `prefill`.
+[`speculation-outputs-first-layers-20261130.json`](speculation-outputs-first-layers-20261130.json) holds the states,
+numbers, hashes and versions of the references, the comparisons, the checks of the logits files, the costs and the test.
+It has no local paths, commands or environment variables; the records, bundles and arrays stay in the local work
+directory.
+
+### Conditions
+
+- The Mac of the runs above (Apple M4 Max, 128 GiB, macOS 27.0 (26A428), Xcode 27.0 (27A266a), on AC power, battery 100
+  %). Every model job held the shared machine lock and started only when no process of the model tools (`coreai-chat`,
+  `coreai-verify`, `CoreAISamples` and the Python conversion tools) was running. The two references,
+  the two comparisons, the checks of the command and the costs ran in one hold from 23:46:32 to 23:51:37 JST on
+  2026-11-30, taken as a timing measurement with no wait for the lock; the other processes of the machine were not
+  stopped. The test of the engine ran in a second hold (23:53:50 to 23:54:15), which is not a timing measurement.
+- Commit 2ad78767 of `main` with no local changes (the jobs ran from a `git archive` of the commit, and the Swift
+  tools were built from a checkout with the same sources). The reference environment is that of the sections above
+  (numpy 2.4.6, safetensors 0.8.0, torch 2.15.0, transformers 5.16.1). `coreai-verify` was built in release right
+  before the runs (`swift build --package-path Tools/Verify -c release`), with the SHA-256
+  `1226ab78422f17bffd5324d3c347c5283e35bbbe7e1f58d9aa959d2234c95824`.
+- Assets: the FP16 export `20261122T202000-cacdae94` (`main.hash` `8a242c80a12e…`) and the 8-bit export
+  `20261123T043147-264994c4` (`main.hash` `4284357701f6…`), each with the tap layers 1 to 5.
+- References: `layers.py run` of the original implementation with `--layers 6 --taps 1,2,3,4,5,6`, which holds the
+  output of every layer. The FP16 export is compared with the weights rounded to float16 (`--weights float16`), the
+  8-bit export with the quantized Linear weights restored from the tensors that the export passed to the converter,
+  every other tensor rounded to float16 (`--weights 8bit --export`); both in float32 on the CPU. Inputs: the fixed-seed
+  token IDs of the recipe, not text: `short` (26 tokens) and `long` (1,400 tokens).
+
+### FP32 references
+
+| | FP16 weights | 8-bit weights |
+|---|---:|---:|
+| Run | 33.0 s | 38.0 s |
+| Hashing the files to load | 24.5 s | 23.6 s |
+| Loading | 2.7 s | 8.0 s |
+| `short` (26 rows) | 0.24 s | 0.23 s |
+| `long` (1,400 rows) | 4.27 s | 4.74 s |
+| Peak resident memory | 26,332,708,864 B | 29,641,457,664 B |
+| Kernel lifetime footprint peak | 24,620,206,176 B | 28,402,078,552 B |
+
+`Run` is the whole run, from the check of the files to load to the last array, and `Hashing the files to load` is that
+check against the contract, which comes first. `Loading` is what lies between that check and the first input: for the
+8-bit reference it includes the check of its export and the reading of its quantized tensors (which is why it is longer
+than that of the FP16 reference), then, for both, the loading of the model and the application of the weights.
+
+The 8-bit reference restored 123 tensors from the quantized file of the export (3,294,771,912 B,
+`5dadc554a8d37b718fe93d1449618af83c41509af58c3fe771d3c718fcfb8833`), whose export record has the SHA-256
+`ce5a3eb725214faac782150e2606476b666da7a1c7ec43cbcea889d6aec7b025`. All arrays are finite.
+
+### Comparison
+
+`speculation` ran `coreai-verify logits` once per condition and compared the files that it wrote. Both assets passed all
+four conditions; the checks and values are those of
+[`speculation`](../../../Tools/Conversion/recipes/gemma4_31b/README.md#outputs-for-speculation-read-by-the-own-engine):
+for every output and every tap layer the sum of the squared differences from the reference of the same layer is at most
+1/2 of the sum from every other layer (the smallest of them above 0), the cosine of every row is at least 0.99 and the
+median at least 0.999, and every value is finite. For `hidden_states` the other layer is the last layer, and for each
+tap layer the table gives the largest ratio to the nearest other layer (the criterion: at most 0.5) and the smallest
+cosine and median cosine over the tap layers.
+
+| Condition | Output | FP16: largest ratio | Smallest cosine | Smallest median | 8-bit: largest ratio | Smallest cosine | Smallest median |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `short-c1` | `main.hidden_states` | 3.97e-07 | 1.000000 | 0.9999998 | 5.70e-07 | 0.999999 | 0.9999998 |
+| `short-c1` | `main.tap_hidden_states` | 3.87e-05 | 1.000000 | 0.9999999 | 5.93e-05 | 1.000000 | 0.9999999 |
+| `short-c8` | `main.hidden_states` | 3.85e-07 | 1.000000 | 0.9999999 | 6.41e-07 | 0.999999 | 0.9999997 |
+| `short-c8` | `main.tap_hidden_states` | 4.17e-05 | 1.000000 | 0.9999999 | 5.71e-05 | 1.000000 | 0.9999999 |
+| `long-main` | `main.hidden_states` | 3.75e-07 | 0.999999 | 0.9999998 | 4.91e-07 | 0.999999 | 0.9999998 |
+| `long-main` | `main.tap_hidden_states` | 4.55e-05 | 1.000000 | 0.9999999 | 5.86e-05 | 0.999999 | 0.9999999 |
+| `long-prefill` | `main.hidden_states` | 3.77e-07 | 1.000000 | 0.9999998 | 4.73e-07 | 1.000000 | 0.9999998 |
+| `long-prefill` | `main.tap_hidden_states` | 4.66e-05 | 1.000000 | 0.9999999 | 5.90e-05 | 1.000000 | 0.9999999 |
+| `long-prefill` | `prefill.tap_hidden_states` | 4.52e-05 | 1.000000 | 0.9999999 | 5.88e-05 | 0.999999 | 0.9999999 |
+
+In every case the nearest other layer of the largest ratio is the last layer (`hidden_states`) or layer 4 of tap layer
+5. `long-prefill` reads positions 0 to 1,099 with the `prefill` function (one call) and the rest with `main`, one token
+at a time (300 calls); `long-main` reads the 1,400 tokens in one `main` call; `short-c1` and `short-c8` read 26 tokens
+in 26 and in 4 calls.
+
+| Condition | Seconds (FP16 / 8-bit) | Scoring seconds (FP16 / 8-bit) |
+|---|---:|---:|
+| `short-c1` | 21.9 / 9.4 | 1.00 / 0.87 |
+| `short-c8` | 6.2 / 1.9 | 0.30 / 0.26 |
+| `long-main` | 7.6 / 4.4 | 1.74 / 2.57 |
+| `long-prefill` | 14.0 / 7.4 | 8.28 / 5.60 |
+
+The first condition of each asset specialized the asset (15.8 s and 6.3 s); the others used the specialization cache.
+The caches took 21,660,884 KiB and 8,739,724 KiB after the comparisons, and were removed after the comparisons and
+again after the checks.
+
+### Logits and the cost of reading the outputs
+
+In these runs, asking for the outputs did not change the logits. Five runs of `coreai-verify logits` per asset were
+made; four of them without outputs and the fifth (`short-c1`) with both outputs of `main`, and every logits file is
+byte-identical (SHA-256 and size) to the file of the same condition of the comparison of the section of #695 (FP16,
+`36d35e55…`) and of the comparison of the 8-bit section (`05b43a87…`).
+
+| Run | Condition | Bytes | Same as the earlier comparison (FP16 / 8-bit) |
+|---|---|---:|---|
+| Without outputs | `short-c1` | 13,631,488 | yes / yes |
+| Without outputs | `short-c26` | 13,631,488 | yes / yes |
+| Without outputs | `window-c8` | 681,574,400 | yes / yes |
+| Without outputs | `prefix-c1` | 157,286,400 | yes / yes |
+| With both outputs of `main` | `short-c1` | 13,631,488 | yes / yes |
+
+A request for the `logits` output, for a name that the function does not have, and for `hidden_states` from `prefill`
+each ended with exit code 1 (`unreadableOutput`). A run of `long` from position 1,100 with both outputs of `main`
+and `tap_hidden_states` of `prefill` ended with exit code 0 on both assets.
+
+The cost of reading both outputs of `main` for the whole `long` input (one call of 1,400 tokens, specialization cache in
+place; two runs of each kind, alternating, in this order of plain, with outputs, plain, with outputs):
+
+| | Seconds of the call | Peak resident set | Peak memory footprint |
+|---|---|---:|---:|
+| FP16, without outputs | 0.948, 1.252 | 35,682,942,976 B | 2,288,468,696 B |
+| FP16, with both outputs | 0.954, 1.100 | 35,682,844,672 B | 2,287,829,720 B |
+| 8-bit, without outputs | 1.066, 1.101 | 12,255,674,368 B | 2,153,520,592 B |
+| 8-bit, with both outputs | 1.087, 1.101 | 12,255,772,672 B | 2,153,684,480 B |
+
+The logits of the four runs of each asset are identical (SHA-256). Peak values are the largest of the two runs.
+
+### Test of the engine
+
+`ModelIntegrationTests.outputRowsFollowTheLastCall` ran on the FP16 export (opt-in with `COREAI_OUTPUT_ROWS_BUNDLE`,
+under the shared lock) and passed in 14.18 s. It reads both outputs in one call and by row, and checks that a row out
+of range, an output that the last read did not ask for, `logits` or a name that the function does not have as an output
+(the engine's tokens stay as they were), and `hidden_states` from `prefill` are refused, and that the outputs are
+unavailable after the next read, a reset, a restore or an unload. The test requires the asset to have the `prefill`
+function. The cache of the testing helper (21,660,884 KiB) was removed after the run.
+
+### Limits
+
+- Six of the 60 layers with the tap layers 1 to 5, one machine, one OS build and one software environment. The export of
+  all 60 layers with the tap layers 1, 17, 29, 47 and 59 is a later step.
+- The references are PyTorch in float32 on the CPU, not the FP16 or 8-bit assets; the comparison checks which layer an
+  output is of and how close it is, not the quality of the model. The criteria are those of the recipe, not tolerances
+  that a drafter needs.
+- The timings are those of one hold on one machine whose other processes were not stopped; the specialization cache was
+  in place for every condition after the first.
+- The check of the command and the cost used no more than two runs per kind.
+
+### Sources
+
+| File | SHA-256 |
+|---|---|
+| `record.json` of the FP32 reference with the FP16 weights | `2b7bbab283db7a2aebef3356b361fa9d6b7cbfd5185daa3b4799483c587669d5` |
+| `record.json` of the FP32 reference with the 8-bit weights | `1875cc18e3a24842dac4b235876793836eff4dd948bd609c8f034a80dddbdcc2` |
+| `export.json` of the FP16 export | `e67ff01f72625b6118972c81c9889b60f3e4ee59d471cc558aa36078fb680353` |
+| `export.json` of the 8-bit export | `ce5a3eb725214faac782150e2606476b666da7a1c7ec43cbcea889d6aec7b025` |
+| `comparison.json` of the FP16 export | `7da1e71708d0e2ccde78456f150c88a194be1c8da693ead50b411d2756b71df1` |
+| `comparison.json` of the 8-bit export | `11aff47b425c00769dd688ddcbe411b346601dda6f5b8e9bf01d502d144c7248` |
+| `coreai-verify` (release) | `1226ab78422f17bffd5324d3c347c5283e35bbbe7e1f58d9aa959d2234c95824` |
+
+~~~sh
+: "${EXPORT_FOLDER:?set it to the export folder of the artifacts of the export step}" &&
+.local/conversion/gemma4_31b/.venv/bin/python -m Tools.Conversion.adapters.gemma4_31b.layers run \
+  --implementation original --layers 6 --taps 1,2,3,4,5,6 --weights float16 \
+  --model Tools/Conversion/recipes/gemma4_31b/model.json --snapshot .local/conversion/models/google--gemma-4-31B-it \
+  --output .local/conversion/gemma4_31b/speculation/reference-float16 &&
+.local/conversion/gemma4_31b/.venv/bin/python -m Tools.Conversion.adapters.gemma4_31b.speculation \
+  --export "$EXPORT_FOLDER" --reference .local/conversion/gemma4_31b/speculation/reference-float16 \
+  --verifier Tools/Verify/.build/release/coreai-verify \
+  --output .local/conversion/gemma4_31b/speculation/comparison-float16
+~~~
+
 ## MTP drafter class (#704)
 
 This section copies the numbers of the drafter class of the recipe for the MTP drafter
