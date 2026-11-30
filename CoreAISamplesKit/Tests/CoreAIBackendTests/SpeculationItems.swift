@@ -73,6 +73,26 @@ struct ItemComparison: Equatable {
     var chosenNotTop = 0
     var firstChosenNotTop: Int?
     var largest: Largest?
+    var sampled = false
+    var replayMismatches = 0
+    var firstReplayMismatch: Int?
+    var sequentialChoiceDiffers = 0
+    var firstSequentialChoiceDiffers: Int?
+
+    mutating func add(
+        sequential: [Float16], speculative: [Float16], token: Int32, drawn: (replay: Int32, sequentialChoice: Int32)
+    ) {
+        sampled = true
+        if drawn.replay != token {
+            replayMismatches += 1
+            firstReplayMismatch = firstReplayMismatch ?? positions
+        }
+        if drawn.sequentialChoice != token {
+            sequentialChoiceDiffers += 1
+            firstSequentialChoiceDiffers = firstSequentialChoiceDiffers ?? positions
+        }
+        add(sequential: sequential, speculative: speculative, token: token)
+    }
 
     mutating func add(sequential: [Float16], speculative: [Float16], token: Int32) {
         let check = StateCheck(current: sequential, reread: speculative)
@@ -80,7 +100,7 @@ struct ItemComparison: Equatable {
         maxError = max(maxError, error)
         errorSum += error
         nonFinite += sequential.count { !$0.isFinite } + speculative.count { !$0.isFinite }
-        if check.currentTop != Int(token) {
+        if check.currentTop != (sampled ? check.rereadTop : Int(token)) {
             if check.passed {
                 nearTieSwaps += 1
             } else {
@@ -117,7 +137,7 @@ struct ItemOutcome {
     var passed: Bool {
         error == nil && comparison.positions > 0 && comparison.positions == outputTokens && comparison.nonFinite == 0
             && comparison.maxError <= BandVerdict.errorLimit && comparison.mismatches == 0
-            && comparison.chosenNotTop == 0
+            && (comparison.sampled ? comparison.replayMismatches == 0 : comparison.chosenNotTop == 0)
     }
 }
 
@@ -135,6 +155,8 @@ struct BandVerdict: Equatable {
     var nearTieSwaps = 0
     var mismatches = 0
     var chosenNotTop = 0
+    var replayMismatches = 0
+    var sequentialChoiceDiffers = 0
 
     var meanError: Double? { positions > 0 ? errorSum / Double(positions) : nil }
     var passed: Bool { failedItems == 0 && meanError.map { $0 <= Self.meanLimit } == true }
@@ -151,6 +173,8 @@ struct BandVerdict: Equatable {
         nearTieSwaps += comparison.nearTieSwaps
         mismatches += comparison.mismatches
         chosenNotTop += comparison.chosenNotTop
+        replayMismatches += comparison.replayMismatches
+        sequentialChoiceDiffers += comparison.sequentialChoiceDiffers
     }
 
     static func judge(_ outcomes: [ItemOutcome]) -> [String: Self] {
@@ -161,5 +185,36 @@ struct BandVerdict: Equatable {
 
     static func passed(_ bands: [String: Self]) -> Bool {
         !bands.isEmpty && bands.values.allSatisfy(\.passed)
+    }
+}
+
+struct SamplingSetting {
+    static let topK = 64
+    static let topP = 0.95
+    static let temperature: Float = 1
+
+    let seed: UInt64
+
+    func itemSeed(_ index: Int) -> UInt64 { seed &+ UInt64(index) }
+
+    func sampler(item index: Int) -> Sampler {
+        Sampler(mode: .topKThenTopP(Self.topK, Self.topP), temperature: Self.temperature, seed: itemSeed(index))
+    }
+}
+
+struct ItemSamplers {
+    var replay: Sampler
+    var sequentialChoice: Sampler
+
+    init(_ setting: SamplingSetting, item: Int) {
+        replay = setting.sampler(item: item)
+        sequentialChoice = setting.sampler(item: item)
+    }
+
+    mutating func draw(sequential: [Float16], speculative: [Float16]) -> (replay: Int32, sequentialChoice: Int32) {
+        (
+            speculative.withUnsafeBufferPointer { replay.next($0) },
+            sequential.withUnsafeBufferPointer { sequentialChoice.next($0) }
+        )
     }
 }
