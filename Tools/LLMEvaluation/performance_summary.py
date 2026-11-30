@@ -1,8 +1,10 @@
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import statistics
+import unicodedata
 
 from Tools.LLMEvaluation import items, performance
 
@@ -171,6 +173,19 @@ def unshaped(row, entry, tokens):
     return found
 
 
+def unreached(rows, inputs):
+    found = []
+    for length in sorted({inputs[row["input_id"]]["token_count"] for _, row in rows}):
+        here = [(location, row) for location, row in rows if inputs[row["input_id"]]["token_count"] == length]
+        ends = [(location, row["kv_capacity_end"]) for location, row in here
+                if row["discarded"] and not row["position"]]
+        later = [location for location, row in here if len(ends) == 1 and row["position"] and not row["discarded"]
+                 and row["kv_capacity_start"] != ends[0][1]]
+        if later:
+            found.append((length, ", ".join([ends[0][0], *later])))
+    return found
+
+
 def spread(rows, key, numbers):
     values = [row[key] for row in rows]
     middles = [statistics.median([row[key] for row in rows if row["round"] == number]) for number in numbers]
@@ -332,6 +347,9 @@ def summarize(context, configurations, lines, files):
         broken = [location for (location, _), before, after in zip(rows[1:], steps, steps[1:]) if after <= before]
         if broken:
             flag(covered(mode, number, layout), name, "order", ", ".join(broken))
+        if mode == "sampling" or number:
+            for length, where in unreached(rows, inputs):
+                flag(["sampling" if mode == "sampling" else f"greedy-{length}"], name, "kv_capacity_reached", where)
 
     values, rows_of = {record: {} for record in layout}, {}
     for record, places in layout.items():
@@ -471,7 +489,19 @@ def markdown(summary):
     return "\n".join(text) + "\n"
 
 
+def same_file(first, second):
+    first, second = Path(first).absolute(), Path(second).absolute()
+    if unicodedata.normalize("NFC", first.name).casefold() != unicodedata.normalize("NFC", second.name).casefold():
+        return False
+    try:
+        return os.path.samefile(first.parent, second.parent)
+    except OSError:
+        return first.parent.resolve() == second.parent.resolve()
+
+
 def run(records, configurations_path, output, markdown_path=None):
+    if markdown_path is not None and same_file(output, markdown_path):
+        raise ValueError(f"The JSON and Markdown outputs must be different files: {output}, {markdown_path}")
     outputs = [Path(path) for path in (output, markdown_path) if path is not None]
     for path in outputs:
         if path.exists():

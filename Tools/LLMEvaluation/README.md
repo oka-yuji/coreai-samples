@@ -263,7 +263,7 @@ python3 -m Tools.LLMEvaluation performance-summary \
 
 The configuration list is a JSON array with one object per configuration of the comparison, in the listed order of §6: `name` (printable, without `` ` `` or `|`), `main_hash` and `drafter_hash` (the asset hashes in the rows; `drafter_hash` is `null` without speculation), `draft_count` (0 exactly when `drafter_hash` is `null`), `role` (`fp16`, `w8` or `w4`, contract §2) and `eligibility` (`eligible` or `preliminary`). Names and the `main_hash`, `drafter_hash` and `draft_count` of the configurations are unique.
 
-It stops with an error and writes nothing when an output exists, a file cannot be read or is not UTF-8, two record files have the same name, the configuration list does not have this form, or `performance-plan.json` or `sets/performance.json` differs from its SHA-256 in the plan document. Problems of the rows are reported in the summary instead, with exit status 0, also when the comparison is incomplete.
+It stops with an error and writes nothing when an output exists, a file cannot be read or is not UTF-8, two record files have the same name, the configuration list does not have this form, or `performance-plan.json` or `sets/performance.json` differs from its SHA-256 in the plan document. It also stops before writing when `--output` and `--markdown` name the same file, however written: in the same folder, with names equal after NFC normalization and case folding. Problems of the rows are reported in the summary instead, with exit status 0, also when the comparison is incomplete.
 
 ### Rows
 
@@ -312,6 +312,7 @@ A record is incomplete when any of these holds. Each reason gives the configurat
 | `order` | A conversation is not at its position in the round's order, `discarded` is not true exactly at position 0, or the rows of a process do not ascend by length and then by position |
 | `process` | A process of the records table has no process row or more than one, a process row is not one of the table, `cold` is not true exactly in round 0, or `cached` is false in a warm process or true in the cold one |
 | `kv_capacity` | The measured conversations of the record do not all start with the same `kv_capacity_start`, in every configuration and round |
+| `kv_capacity_reached` | In a process, a measured conversation does not start with the `kv_capacity_end` of the discarded conversation of its length (§5); the cold record has no discarded conversation and is not checked |
 
 As §10 says, an incomplete comparison selects nothing, also when its reason concerns a preliminary configuration. A reason of a secondary record makes only that record incomplete. The values of a configuration in a record are computed only when the record has no reason for that configuration, from exactly its measured conversations.
 

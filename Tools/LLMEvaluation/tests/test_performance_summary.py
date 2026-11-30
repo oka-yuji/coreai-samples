@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -258,6 +259,20 @@ class IncompleteTests(unittest.TestCase):
             rows[at(rows, M, 2, position)]["kv_capacity_start"] += 1
         self.assertIncomplete(rows, None, "kv_capacity", "w8: 8192; w8-mtp: 8192, 8193")
 
+    def test_measured_conversations_that_do_not_start_with_the_capacity_the_discarded_one_reached(self):
+        rows = records([N, M], example)
+        rows[at(rows, M, 2, 0)]["kv_capacity_end"] += 1
+        found = self.assertIncomplete(rows, "w8-mtp", "kv_capacity_reached",
+                                      ", ".join(f"r.jsonl:{at(rows, M, 2, position) + 1}" for position in range(9)))
+        self.assertEqual([name for name, value in found["records"].items() if not value["complete"]], ["greedy-4096"])
+        rows = records([N, M], example)
+        rows[at(rows, M, 1, 0, "sampling")]["kv_capacity_end"] -= 1
+        found = summarized([N, M], rows)
+        where = ", ".join(f"r.jsonl:{at(rows, M, 1, position, 'sampling') + 1}" for position in range(9))
+        self.assertEqual(found["records"]["sampling"]["reasons"],
+                         [{"configuration": "w8-mtp", "check": "kv_capacity_reached", "where": where}])
+        self.assertEqual((found["primary"]["complete"], found["selection"]["chosen"]), (True, "w8"))
+
     def test_positions_and_discarded_conversations_out_of_the_plan_order(self):
         rows = records([N, M], example)
         first, second = at(rows, M, 3, 3), at(rows, M, 3, 4)
@@ -503,6 +518,15 @@ class CommandTests(unittest.TestCase):
         for written in (text, (self.folder / "summary.json").read_text(encoding="utf-8")):
             self.assertNotIn(str(self.folder), written)
             self.assertNotIn("input_ids", written)
+
+    def test_the_same_file_for_both_outputs_is_refused(self):
+        path = self.folder / "summary.json"
+        for other in (path, self.folder / "n" / ".." / "SUMMARY.json", Path(os.path.relpath(path))):
+            with self.subTest(str(other)):
+                with self.assertRaisesRegex(ValueError, "different files"):
+                    self.command("--markdown", str(other))
+                self.assertEqual(sorted(entry.name for entry in self.folder.iterdir()),
+                                 ["configurations.json", "m", "n"])
 
     def test_unreadable_rows_are_reported_with_exit_status_0(self):
         count = len(self.paths[1].read_text(encoding="utf-8").splitlines())
