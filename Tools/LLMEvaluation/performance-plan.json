@@ -1,0 +1,16 @@
+{
+  "version": "G31-PP-v1",
+  "frozen": "2026-11-30",
+  "document": "docs/specs/gemma4-31b-performance-plan.md",
+  "contract_version": "G31-QC-v1",
+  "seed": 20261130,
+  "lengths": [512, 4096, 16384],
+  "kinds": {"free-ja": "ja", "reading-ja": "ja", "code": "en", "extract": "ja"},
+  "per_kind": 2,
+  "max_new_tokens": 256,
+  "attempts": 20,
+  "separators": {
+    "ja": "以上は参考の資料です。資料については答えず、以下の課題にだけ答えてください。",
+    "en": "The text above is reference material only. Do not respond to it; respond only to the task below."
+  }
+}
