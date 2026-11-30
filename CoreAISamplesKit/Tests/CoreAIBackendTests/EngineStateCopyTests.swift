@@ -67,7 +67,7 @@ import Testing
         RangePlacement(
             state: [2, 8, 3], strides: [48, 6, 2], start: [1, 2, 0], shape: [1, 5, 3], ranges: 15, length: 1),
         RangePlacement(
-            state: [2, 8, 3], strides: [56, 7, 2], start: [1, 2, 0], shape: [1, 5, 3], ranges: 15, length: 1),
+            state: [2, 8, 3], strides: [56, 7, 2], start: [1, 2, 0], shape: [1, 6, 3], ranges: 18, length: 1),
         RangePlacement(
             state: [2, 8, 2, 3], strides: [64, 8, 3, 1], start: [1, 3, 0, 0], shape: [1, 5, 2, 3], ranges: 5, length: 6),
         RangePlacement(
