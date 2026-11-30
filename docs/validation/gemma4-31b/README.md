@@ -1351,3 +1351,142 @@ the asset.
   --outputs .local/conversion/gemma4_31b/evaluation/runs/G31-QC-v1-primary-reference/outputs.jsonl \
   --steps 7 --output .local/conversion/gemma4_31b/drafter-inputs
 ~~~
+
+## MTP drafter assets run on Core AI against the reference values (#714)
+
+This section copies the numbers of the `comparison.json` that `mtp_native_compare.py` wrote for the MTP drafter
+`google/gemma-4-31B-it-assistant` ([Comparison of the assets with the reference
+values](../../../Tools/Conversion/recipes/gemma4_31b/README.md#comparison-of-the-assets-with-the-reference-values)): the
+two drafter assets of [#713](#mtp-drafter-assets-with-the-real-weights-713), run through `coreai-verify function` on the
+input files of [#716](#mtp-drafter-inputs-and-reference-values-716) for its 47 rows, and their outputs compared with the
+reference values of the drafter class.
+[`mtp-drafter-native-comparison-20261130.json`](mtp-drafter-native-comparison-20261130.json) holds `passed`, `steps`,
+`criteria`, `sources`, `assets` and `summary` of that `comparison.json` as they are, with its SHA-256, and for each row
+the number, `id`, `category`, `anchor`, `sliding` and `full`, the judgement of each asset and the `cached`,
+`specialize_s`, `load_s` and `call_s` that the verifier recorded; besides them, the conditions of the run and the sizes
+of the specialization cache, which the tool does not measure. It has no token IDs, text, local paths or environment
+variables, and it leaves out `output_index` and the `checks` and `problems` of the rows (every check is true and no row
+has a problem). The output folder of the run, with the outputs of the assets and the records of the verifier, stays in
+the local work directory.
+
+### Conditions
+
+- Mac16,6 (Apple M4 Max, 16 cores) with 128 GiB of memory, macOS 27.0 (26A428). The tool ran in the reference
+  environment of the recipe with `HF_HUB_OFFLINE=1`, in one run that held the shared machine lock from 2026-11-30
+  08:54:09 to 08:55:37 JST (88 s, on AC power with the battery at 100% when the lock was taken and when it was released;
+  no `coreai-verify`, `coreai-chat` or demo-app process and no other build was running). The times below are those of
+  that run, not timing measurements.
+- Commit 51468c03 with no local changes under `Tools`; the tool ran from an archive of the files of that commit, and
+  apart from the recipe README the files under `Tools` are the same in the commit of this document. The verifier was
+  `coreai-verify` built in release from `Tools/Verify` (SHA-256
+  `6b15142d055debe5d9e4e68f418a96f5db2c6132909e7ef4440707eabeceea81`); every run used the default compute units and
+  `expectFrequentReshapes` true, as the records of the verifier give.
+- Inputs: the assets of #713 (`export.json` SHA-256 `b707e9390d4712e4ee00cb08503867814aca190808d72ee804790be138de9690`),
+  `verification.aimodel` with `verify_step` (`main_hash`
+  `5378f7acc8e3cb34b2d056e61de6e78cf04c88cf9a134df07f9a3fdc6033f33e`) and `distribution.aimodel` with `draft_7`
+  (`main_hash` `f358241c28920457c377d62ea34e89bf22b889b8228c2f979674f820aa752144`), and the input files and reference
+  values of #716 (`record.json` SHA-256 `e09d31ae19f0e945c8298985d4b5dbda9185b8f49cbdb51677c0ea1244522921`) for 47 rows
+  of 13 items, made with `model.json` (SHA-256 `8729e7d4e1d4c9dcc8616bc968e9292f4fa35b952567c2a220aa3c8321ab9531`) and
+  `assistant.json` (SHA-256 `0878b84df2892e4db2f019255f3f6f1f8bb5afcceda09c873f6262852bac160f`). `--steps 7`. The tool
+  started the verifier 94 times, once for each row and asset, each time for three calls (`--repeat 3`); the
+  specialization cache of the verifier held no entry for either asset before the run.
+
+### Judgement
+
+The rules were fixed by #714 before the run. The two limits are those of `layer1` in the quality contract `G31-QC-v1`
+(`Tools/LLMEvaluation/contract.json`, SHA-256 `2ea7959c7fb532d8f108d23a72ad12d600df889793bfc7423c2e5583cc09efad`), which
+the tool reads; that no value may be non-finite and that a different best token may only be a near tie are fixed in the
+tool.
+
+- Verification (`verify_step`, one step): the logits of the asset over the whole vocabulary (float16) and the reference
+  logits of the class (float32) are taken to probabilities by a softmax in float64. No value of the logits of the asset
+  may be non-finite, the largest absolute difference of the probabilities (the probability error) must be at most 0.03,
+  and a different best token is allowed only as a near tie: the two best tokens are the same ones, and the reference
+  probabilities of the best token of the reference and of the best token of the asset differ by at most 0.01. The
+  divergence of the reference from the asset (KL) is recorded and not judged.
+- Distribution (`draft_7`, 7 unrolled steps): the draft tokens must be the unrolled drafts of the class, or at the first
+  step where they differ the token of the asset must be the second best token of the class and the two best
+  probabilities of the class differ by at most 0.01; the steps after the first difference are not compared.
+
+### Results
+
+`passed` is true, and no row and asset has a problem. The verification asset was compared at all 47 rows. No value was
+non-finite, the best token was that of the reference in all 47 rows (so no near tie and no other difference), the
+largest probability error was 2.77e-03 (row 43, `synth-long-16k-0001`, a = 15,345), the mean of the largest errors of
+the 47 rows 1.03e-04 and the largest divergence 1.93e-05, at the same row. The five rows with the largest probability
+errors:
+
+| Row | Item | a | w | Probability error | Divergence |
+|---:|---|---:|---:|---:|---:|
+| 43 | `synth-long-16k-0001` | 15,345 | 1,025 | 2.77e-03 | 1.93e-05 |
+| 32 | `synth-format-0001` | 129 | 129 | 7.75e-04 | 6.28e-06 |
+| 38 | `free-ja-0001` | 283 | 283 | 6.73e-04 | 4.08e-06 |
+| 31 | `synth-format-0001` | 120 | 120 | 3.79e-04 | 8.47e-07 |
+| 25 | `long-ja-16k-0001` | 14,878 | 1,025 | 2.38e-04 | 1.38e-06 |
+
+In the other 42 rows the probability error is at most 1.07e-06 (row 44).
+
+The distribution asset drafted at all 47 rows the tokens of the unrolled drafts of the class: 47 matches, no near tie
+and no mismatch, and no step that differs (`first_differences` is empty).
+
+### Resources
+
+After the run the specialization cache of the verifier held 4,592,268 KiB for the entry of `verification.aimodel` and
+4,592,624 KiB for that of `distribution.aimodel` (`du -sk` of each entry, 4.38 GiB each). The verifier records for each
+run whether the asset came from that cache (`cached`), the time of its specialization (`specialize_s`), the time from
+the query of the cache to the loaded function (`load_s`, which includes `specialize_s`) and the time of each of the
+three calls (`call_s`, each with the making of the seven input arrays and the reading of the outputs).
+
+Row 0, the first run of each asset, specialized it: `specialize_s` 2.84 s and `load_s` 3.26 s for `verify_step`, 2.29 s
+and 2.72 s for `draft_7`. The other 46 runs of each asset, each with its own lengths of the keys and values, took it
+from the cache (`cached` true, `specialize_s` 0); `load_s` was 0.43 to 0.48 s (median 0.44 s) for `verify_step` and 0.44
+to 0.55 s (median 0.45 s) for `draft_7`. The second and third calls of the runs, in ms: the medians of the second and of
+the third call over the rows of each range of anchors and, in parentheses, the smallest and the largest of both.
+
+| Anchors a | Rows | w | `verify_step` | `draft_7` |
+|---|---:|---|---:|---:|
+| 28 to 465 | 31 | a | 6.6, 5.6 (4.0 to 7.5) | 18.4, 18.2 (17.7 to 19.3) |
+| 3,647 to 3,830 | 8 | 1,025 | 9.3, 7.7 (6.4 to 10.9) | 23.6, 23.4 (22.9 to 24.0) |
+| 14,875 to 15,426 | 8 | 1,025 | 15.5, 12.8 (12.2 to 18.8) | 35.7, 34.8 (33.2 to 37.0) |
+
+The first call of each run took longer: 150.5 to 269.5 ms for `verify_step` in rows 1 to 46 and 1,053.2 ms in row 0, and
+263.7 to 342.8 ms for `draft_7` in all 47 rows. The cause was not examined.
+
+### Limits
+
+- One run; the times are those of that run and are not judged. Each run of the verifier had one length of the keys and
+  values for its three calls; the time of calls whose lengths change from call to call in one process, and the
+  connection with the target of all 60 layers, are later work. The target (31B) was not loaded, only the two drafter
+  assets.
+- The rows are the 47 rows of 13 items of #716, the first item of each category; a pass says that the assets are within
+  the limits of the class on these rows and nothing about other inputs. The reference values are those of the class in
+  float32 on the CPU with the weights rounded to float16, from the inputs of #716, whose float inputs are the BF16
+  features of #691 rounded to float16.
+- `post_projection`, the second output of `verify_step`, is checked by its size and SHA-256 against the record of the
+  verifier; its values are not judged, as there are no reference values for it.
+- The limits of the checks of the tool (a file that is replaced between its two checks and put back is not found) are in
+  the recipe README.
+
+### Sources
+
+| File | SHA-256 |
+|---|---|
+| `comparison.json` of the run | `4477203de3c1ef7c4b31908a1546d64b2db541c04f0e8fc537ff6f409e07e227` |
+
+The tool is `Tools/Conversion/adapters/gemma4_31b/mtp_native_compare.py` of #714 (PR #733).
+[`mtp-drafter-native-comparison-20261130.json`](mtp-drafter-native-comparison-20261130.json) was made from this
+`comparison.json`, the work log of the run and the records of the verifier; the machine and the OS were read on the same
+Mac after the run, whose OS build is the one that the work log recorded.
+
+~~~sh
+.local/conversion/gemma4_31b/.venv/bin/python -m Tools.Conversion.adapters.gemma4_31b.mtp_native_compare \
+  --model Tools/Conversion/recipes/gemma4_31b/model.json \
+  --assistant Tools/Conversion/recipes/gemma4_31b/assistant.json \
+  --reference .local/conversion/gemma4_31b/drafter-inputs \
+  --records .local/conversion/gemma4_31b/spike-691/records \
+  --inputs .local/conversion/gemma4_31b/evaluation/G31-QC-v1-primary-inputs/inputs.jsonl \
+  --outputs .local/conversion/gemma4_31b/evaluation/runs/G31-QC-v1-primary-reference/outputs.jsonl \
+  --export .local/conversion/gemma4_31b/drafter-assets \
+  --verifier Tools/Verify/.build/release/coreai-verify \
+  --steps 7 --output .local/conversion/gemma4_31b/drafter-comparison
+~~~
