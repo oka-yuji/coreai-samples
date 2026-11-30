@@ -134,7 +134,8 @@ struct PerformanceTests {
         let engine = try await Engine(bundle: bundle)
         defer { engine.unload() }
         try #require(drafter != nil || engine.hasPrefillFunction, "Without speculation the bundle needs prefill")
-        let loadsAsPlanned = ([engine.loadStats] + (drafter.map { [$0.stats] } ?? [])).allSatisfy { $0.cached != cold }
+        let unplanned = PerformanceProcess.unplannedLoads(
+            [("main", engine.loadStats)] + (drafter.map { [("drafter", $0.stats)] } ?? []), cold: cold)
         let process = PerformanceProcess(
             plan: plan, mainHash: mainHash, drafterHash: drafterHash, draftCount: drafter?.drafter.draftCount ?? 0,
             sampling: sampling, round: round)
@@ -142,8 +143,8 @@ struct PerformanceTests {
         try Data().write(to: recordsURL, options: .withoutOverwriting)
         let file = try FileHandle(forWritingTo: recordsURL)
         var failed: [String] = []
-        for slot in loadsAsPlanned ? plan.schedule(round: round, sampling: sampling) : [] {
-            try Task.checkCancellation()
+        for slot in unplanned.isEmpty ? plan.schedule(round: round, sampling: sampling) : [] {
+            if Task.isCancelled { break }
             let input = try #require(inputs[slot.input])
             var greedy = Sampler(mode: .greedy)
             var chooser = ItemChooser(setting, item: 0)
@@ -173,9 +174,10 @@ struct PerformanceTests {
                         : nil,
                     loads: loads, memory: Self.memory())))
         print(
-            "performance mode=\(mode) round=\(round) speculative=\(drafter != nil) loads_as_planned=\(loadsAsPlanned) failed=\(failed)"
+            "performance mode=\(mode) round=\(round) speculative=\(drafter != nil) unplanned_loads=\(unplanned) failed=\(failed)"
         )
-        #expect(loadsAsPlanned, "The specialization cache state does not match COREAI_PERFORMANCE_COLD")
+        try Task.checkCancellation()
+        #expect(unplanned.isEmpty, "The specialization cache of these assets is not as planned: \(unplanned)")
         #expect(failed.isEmpty, "Conversations without 256 confirmed tokens or with an error: \(failed)")
     }
 }

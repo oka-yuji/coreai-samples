@@ -125,6 +125,83 @@ import Testing
         #expect(throws: refusal.failure) { try plan.check(refusal.items) }
     }
 
+    @Test("The plan files must have the SHA-256 that the table of the plan document pins, and the table must list them")
+    func pinnedFiles() {
+        let digests = [
+            "a": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+            "b": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+        ]
+        let table = "| File | SHA-256 |\n|---|---|\n| `x/a.json` | `\(digests["a"] ?? "")` |\n"
+        let document = Data((table + "| `x/b.json` | `\(digests["b"] ?? "")` |\n\nText.\n").utf8)
+        let files = [(path: "x/a.json", data: Data("a".utf8)), (path: "x/b.json", data: Data("b".utf8))]
+        #expect(throws: Never.self) { try PerformancePlan.checkPins(document: document, files: files) }
+        #expect(throws: PerformancePlan.Failure.pin("x/a.json")) {
+            try PerformancePlan.checkPins(document: document, files: [("x/a.json", Data("c".utf8)), files[1]])
+        }
+        #expect(throws: PerformancePlan.Failure.pin("x/b.json")) {
+            try PerformancePlan.checkPins(document: document, files: [files[0], ("x/b.json", Data("a".utf8))])
+        }
+        #expect(throws: PerformancePlan.Failure.unpinned("x/b.json")) {
+            try PerformancePlan.checkPins(document: Data(table.utf8), files: files)
+        }
+    }
+
+    @Test(
+        "A checkout whose constants differ from the SHA-256 pinned by the plan document is refused before reading inputs"
+    )
+    func changedConstantsAreRefused() throws {
+        let repository = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let checkout = FileManager.default.temporaryDirectory.appending(path: "performance-plan-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: checkout) }
+        let paths = [
+            "Tools/LLMEvaluation/performance-plan.json", "Tools/LLMEvaluation/sets/performance.json",
+            "docs/specs/gemma4-31b-performance-plan.md",
+        ]
+        for path in paths {
+            try FileManager.default.createDirectory(
+                at: checkout.appending(path: path).deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: repository.appending(path: path), to: checkout.appending(path: path))
+        }
+        #expect(throws: Never.self) { try PerformancePlan.load(repository: checkout) }
+        let constants = checkout.appending(path: paths[0])
+        let text = try String(contentsOf: constants, encoding: .utf8)
+        try Data(text.replacingOccurrences(of: "\"seed\": 20261130", with: "\"seed\": 20261131").utf8).write(
+            to: constants)
+        #expect(throws: PerformancePlan.Failure.pin(paths[0])) { try PerformancePlan.load(repository: checkout) }
+    }
+
+    @Test(
+        "A cold process needs a miss without a query error for every asset and a warm one a hit",
+        arguments: [
+            (false, true, nil, []), (false, false, nil, ["main: miss"]), (false, false, "x", ["main: query error"]),
+            (true, true, nil, ["main: hit"]), (true, false, nil, []), (true, false, "x", ["main: query error"]),
+        ] as [(Bool, Bool, String?, [String])])
+    func plannedLoads(cold: Bool, cached: Bool, queryError: String?, unplanned: [String]) {
+        #expect(PerformanceProcess.unplannedLoads([("main", Self.stats(cached, queryError))], cold: cold) == unplanned)
+    }
+
+    @Test("Every asset of the configuration is judged and an unplanned one is named")
+    func plannedLoadsOfTwoAssets() {
+        let loads = [("main", Self.stats(false)), ("drafter", Self.stats(true))]
+        #expect(PerformanceProcess.unplannedLoads(loads, cold: true) == ["drafter: hit"])
+        #expect(PerformanceProcess.unplannedLoads(loads, cold: false) == ["main: miss"])
+        #expect(
+            PerformanceProcess.unplannedLoads(
+                [("main", Self.stats(true)), ("drafter", Self.stats(false, "x"))], cold: false)
+                == ["drafter: query error"])
+        #expect(
+            PerformanceProcess.unplannedLoads(
+                [("main", Self.stats(false)), ("drafter", Self.stats(false))], cold: true
+            ).isEmpty)
+    }
+
+    static func stats(_ cached: Bool, _ queryError: String? = nil) -> Engine.LoadStats {
+        Engine.LoadStats(
+            cached: cached, specializeSeconds: 0, totalSeconds: 1, requestedComputeUnit: nil,
+            expectsFrequentReshapes: nil, cacheQueryError: queryError)
+    }
+
     @Test("A plan whose constants and fixed values carry different versions is refused")
     func versionsMustAgree() {
         #expect(throws: PerformancePlan.Failure.version(plan: "v1", inputs: "v2")) { try Self.plan(version: "v2") }

@@ -10,6 +10,8 @@ struct PerformancePlan {
         case unexpected([String])
         case digest(String)
         case length(String)
+        case unpinned(String)
+        case pin(String)
     }
 
     struct Constants: Decodable {
@@ -57,14 +59,24 @@ struct PerformancePlan {
     static func load(repository: URL) throws -> Self {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let folder = repository.appending(path: "Tools/LLMEvaluation")
-        let constants = try decoder.decode(
-            Constants.self, from: Data(contentsOf: folder.appending(path: "performance-plan.json")))
-        let fixed = try decoder.decode(
-            Fixed.self, from: Data(contentsOf: folder.appending(path: "sets/performance.json")))
+        let files = try ["performance-plan.json", "sets/performance.json"].map { name in
+            let path = "Tools/LLMEvaluation/\(name)"
+            return (path: path, data: try Data(contentsOf: repository.appending(path: path)))
+        }
+        let constants = try decoder.decode(Constants.self, from: files[0].data)
+        let document = try Data(contentsOf: repository.appending(path: constants.document))
+        try checkPins(document: document, files: files)
         return try Self(
-            constants: constants, fixed: fixed,
-            document: Data(contentsOf: repository.appending(path: constants.document)))
+            constants: constants, fixed: decoder.decode(Fixed.self, from: files[1].data), document: document)
+    }
+
+    static func checkPins(document: Data, files: [(path: String, data: Data)]) throws(Failure) {
+        let lines = String(decoding: document, as: UTF8.self).split(separator: "\n")
+        for file in files {
+            let row = "| `\(file.path)` | `"
+            guard let line = lines.first(where: { $0.hasPrefix(row) }) else { throw .unpinned(file.path) }
+            guard line == "\(row)\(EvaluationItem.digest(file.data))` |" else { throw .pin(file.path) }
+        }
     }
 
     static func digest(_ ids: [Int32]) -> String {
@@ -200,6 +212,13 @@ struct PerformanceProcess {
 
     static func load(_ stats: Engine.LoadStats) -> [String: Any] {
         ["cached": stats.cached, "specialize_seconds": stats.specializeSeconds, "total_seconds": stats.totalSeconds]
+    }
+
+    static func unplannedLoads(_ loads: [(asset: String, stats: Engine.LoadStats)], cold: Bool) -> [String] {
+        loads.compactMap { load in
+            let state = load.stats.cached ? "hit" : load.stats.cacheQueryError == nil ? "miss" : "query error"
+            return state == (cold ? "miss" : "hit") ? nil : "\(load.asset): \(state)"
+        }
     }
 
     var common: [String: Any] {
