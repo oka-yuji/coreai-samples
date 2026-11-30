@@ -481,8 +481,8 @@ class CommandTests(unittest.TestCase):
         with mock.patch.object(sys, "argv", arguments), mock.patch("builtins.print"):
             return cli.main()
 
-    def test_the_command_writes_the_summary(self):
-        self.assertEqual(self.command(), 0)
+    def test_the_command_writes_the_summary_and_the_markdown(self):
+        self.assertEqual(self.command("--markdown", str(self.folder / "summary.md")), 0)
         found = items.read_json(self.folder / "summary.json")
         self.assertEqual(list(found), ["plan", "files", "configurations", "records", "primary", "selection",
                                        "if_all_eligible", "differences", "processes"])
@@ -492,9 +492,17 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(found["files"]["configurations"], {"name": "configurations.json",
                                                             "sha256": items.sha256(self.list)})
         self.assertEqual((found["selection"]["chosen"], found["if_all_eligible"]["chosen"]), ("w8", "w8"))
-        written = (self.folder / "summary.json").read_text(encoding="utf-8")
-        self.assertNotIn(str(self.folder), written)
-        self.assertNotIn("input_ids", written)
+        text = (self.folder / "summary.md").read_text(encoding="utf-8")
+        for line in ("| `w8` | eligible | 50.000 | 50.000 | 50.000 |",
+                     "| `w8-mtp` | preliminary | 40.000 | 40.000 | 60.000 |",
+                     "`w8` is selected by the rule `smallest_primary_metric`.",
+                     "| `w8` | 4096 | 32.000 [32.000–32.000] | 32.500 [32.500–32.500] | 62.50 [62.50–62.50] | "
+                     "50.000 [50.000–50.000] | 50.000, 50.000, 50.000 | 128.0 |",
+                     f"| `{BASES[4096][0]}` | 10.000 | 10.000 | 10.000 | 10.000 |"):
+            self.assertIn(line, text)
+        for written in (text, (self.folder / "summary.json").read_text(encoding="utf-8")):
+            self.assertNotIn(str(self.folder), written)
+            self.assertNotIn("input_ids", written)
 
     def test_unreadable_rows_are_reported_with_exit_status_0(self):
         count = len(self.paths[1].read_text(encoding="utf-8").splitlines())

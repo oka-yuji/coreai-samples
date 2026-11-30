@@ -244,13 +244,14 @@ It first runs the checks of `validate` and refuses an existing output folder. It
 
 ## Performance summary
 
-`performance-summary` reads the records of a measurement under the performance comparison plan, applies the conditions of §10, the primary metric and selection of §8 and the secondary records of §9, and writes the summary as JSON. It uses only the standard library and loads no model.
+`performance-summary` reads the records of a measurement under the performance comparison plan, applies the conditions of §10, the primary metric and selection of §8 and the secondary records of §9, and writes the summary as JSON and, optionally, as Markdown. It uses only the standard library and loads no model.
 
 ```sh
 python3 -m Tools.LLMEvaluation performance-summary \
   --records path/to/records/*.jsonl \
   --configurations path/to/configurations.json \
-  --output path/to/new-summary.json
+  --output path/to/new-summary.json \
+  --markdown path/to/new-summary.md
 ```
 
 | Option | Value |
@@ -258,6 +259,7 @@ python3 -m Tools.LLMEvaluation performance-summary \
 | `--records` | Required. Record files with one JSON object per line. Rows are told apart by their content, so they may be split over the files in any way; the files in the given order and their lines give the order of the rows. File names must differ, because the summary names a row `<file name>:<line>` |
 | `--configurations` | Required. The configuration list |
 | `--output` | Required. A new JSON file |
+| `--markdown` | Optional. A new Markdown file |
 
 The configuration list is a JSON array with one object per configuration of the comparison, in the listed order of §6: `name` (printable, without `` ` `` or `|`), `main_hash` and `drafter_hash` (the asset hashes in the rows; `drafter_hash` is `null` without speculation), `draft_count` (0 exactly when `drafter_hash` is `null`), `role` (`fp16`, `w8` or `w4`, contract §2) and `eligibility` (`eligible` or `preliminary`). Names and the `main_hash`, `drafter_hash` and `draft_count` of the configurations are unique.
 
@@ -333,7 +335,7 @@ The primary metric is the median `total_seconds` of the 24 measured conversation
 | `differences` | For each configuration with speculation: `baseline`, the configuration without speculation on the same main asset; per 4,096 input the `total_seconds` with speculation minus without in rounds 1 to 3 and their `median`; and `positive`, the number of inputs whose median is above 0 |
 | `processes` | Per process row its configuration, mode, round, `cold`, `seed`, environment, `loads` and `memory` |
 
-The summary holds no token ids and no path but file names. `tests/test_performance_summary.py` builds synthetic records and checks the values derived by hand, one test per condition of §10.
+The Markdown file shows these values rounded: seconds to 3 decimals, decode in milliseconds per token to 2, rates to 1, ratios to 3 and memory in GiB to 2. Neither file holds token ids or any path but file names. `tests/test_performance_summary.py` builds synthetic records and checks the values derived by hand, one test per condition of §10.
 
 ## Data
 

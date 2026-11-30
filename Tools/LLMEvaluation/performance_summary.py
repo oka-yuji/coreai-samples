@@ -372,15 +372,117 @@ def summarize(context, configurations, lines, files):
                               order[pair[0][0]], pair[0][1], pair[0][2])) for _, row in rows]}
 
 
-def run(records, configurations_path, output):
-    output = Path(output)
-    if output.exists():
-        raise FileExistsError(f"Output must be a new file: {output}")
+def number(value, digits=3, scale=1):
+    return "–" if value is None else f"{value * scale:.{digits}f}"
+
+
+def cell(stats, digits=3, scale=1):
+    if stats is None:
+        return "–"
+    return (f"{number(stats['median'], digits, scale)} "
+            f"[{number(stats['min'], digits, scale)}–{number(stats['max'], digits, scale)}]")
+
+
+def decided(found):
+    if not found["complete"]:
+        return "nothing is selected, because the comparison is incomplete (see Checks)."
+    if found["chosen"] is None:
+        return "nothing is selected, because no configuration is eligible."
+    overlapping = ", ".join(f"`{name}`" for name in found["overlapping"]) or "none"
+    return (f"`{found['chosen']}` is selected by the rule `{found['rule']}`. The smallest primary metric is that of "
+            f"`{found['leader']}`; the targets whose range overlaps its range: {overlapping}.")
+
+
+def table(head, rows):
+    return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head), *("| " + " | ".join(row) + " |" for row in rows)]
+
+
+def timing(value):
+    return (cell(value["prefill_seconds"]), cell(value["ttft_seconds"]),
+            cell(value["decode_seconds_per_token"], 2, 1000), cell(value["total_seconds"]))
+
+
+def markdown(summary):
+    plan, files, records = summary["plan"], summary["files"], summary["records"]
+    greedy = [name for name in records if name.startswith("greedy-")]
+    text = ["# Gemma 4 31B performance summary", "",
+            f"- Plan `{plan['version']}`: `{plan['document']}`, SHA-256 `{plan['sha256']}`",
+            *[f"- Records `{entry['name']}`: {entry['rows']} rows, SHA-256 `{entry['sha256']}`"
+              for entry in files["records"]],
+            f"- Configurations `{files['configurations']['name']}`: SHA-256 `{files['configurations']['sha256']}`",
+            "", "## Configurations", "",
+            *table(("Configuration", "Role", "Main asset", "Drafter asset", "Drafts", "Eligibility"), [
+                (f"`{entry['name']}`", f"`{entry['role']}`", f"`{entry['main_hash']}`",
+                 f"`{entry['drafter_hash']}`" if entry["drafter_hash"] else "–", str(entry["draft_count"]),
+                 entry["eligibility"]) for entry in summary["configurations"]]),
+            "", "## Checks", ""]
+    for name, record in records.items():
+        text.append(f"- `{name}`: {'complete' if record['complete'] else 'incomplete'}")
+        text += [f"  - `{reason['configuration'] or '(all)'}` `{reason['check']}`: {reason['where']}"
+                 for reason in record["reasons"]]
+    text += ["", f"## Primary metric: total seconds, greedy, {PRIMARY} input tokens", "",
+             "The median, raw minimum and raw maximum of the 24 conversations. The values of preliminary "
+             "configurations are preliminary values and are not used for the selection.", "",
+             *table(("Configuration", "Eligibility", "Median", "Minimum", "Maximum"), [
+                 (f"`{name}`", value["eligibility"], *(number(value[key]) for key in ("median", "min", "max")))
+                 for name, value in summary["primary"]["configurations"].items()]),
+             "", "## Selection", "", "Eligible configurations: " + decided(summary["selection"]) + " " + READING, "",
+             "Reference, not a selection, with every configuration treated as eligible: "
+             + decided(summary["if_all_eligible"]), "",
+             "## Times by length, greedy", "",
+             "Median [raw minimum–maximum], the per-round medians of the total, and the median prefill rate.", "",
+             *table(("Configuration", "Input tokens", "Prefill (s)", "TTFT (s)", "Decode (ms/token)", "Total (s)",
+                     "Total per-round medians (s)", "Prefill rate (tokens/s)"), [
+                 (f"`{name}`", record.split("-")[1], *(("–",) * 6 if value is None else (
+                     *timing(value), ", ".join(map(number, value["total_seconds"]["rounds"])),
+                     number(value["prefill_rate_median"], 1))))
+                 for record in greedy for name, value in records[record]["configurations"].items()])]
+    for name, found in summary["differences"].items():
+        text += ["", f"## `{name}` minus `{found['baseline'] or 'none'}`, total seconds, {PRIMARY} input tokens", ""]
+        if found["inputs"] is None:
+            text.append("Not available: no configuration without speculation on the same main asset, or a record "
+                        "is incomplete.")
+            continue
+        text += [*table(("Input", "Round 1", "Round 2", "Round 3", "Median"), [
+                     (f"`{input_id}`", *map(number, value["rounds"]), number(value["median"]))
+                     for input_id, value in found["inputs"].items()]),
+                 "", f"Inputs whose median difference is positive (slower with speculation): {found['positive']} of "
+                     f"{len(found['inputs'])}."]
+    text += ["", f"## Sampling, {PRIMARY} input tokens, one round", "",
+             *table(("Configuration", "Prefill (s)", "TTFT (s)", "Decode (ms/token)", "Total (s)", "Decode ÷ greedy",
+                     "Total ÷ greedy"), [
+                 (f"`{name}`", *(("–",) * 6 if value is None else (
+                     *timing(value), *(number(value["ratio_to_greedy"] and value["ratio_to_greedy"][key])
+                                       for key in ("decode_seconds_per_token", "total_seconds")))))
+                 for name, value in records["sampling"]["configurations"].items()]),
+             "", "## Cold", "",
+             *table(("Configuration", "Main specialization (s)", "Main load (s)", "Drafter specialization (s)",
+                     "Drafter load (s)", "Prefill (s)", "TTFT (s)", "Total (s)"), [
+                 (f"`{name}`", *(("–",) * 7 if value is None else (
+                     *(number(load and load[key]) for load in (value["loads"]["main"], value["loads"]["drafter"])
+                       for key in ("specialize_seconds", "total_seconds")),
+                     *(number(value[key]["median"]) for key in ("prefill_seconds", "ttft_seconds", "total_seconds")))))
+                 for name, value in records["cold"]["configurations"].items()]),
+             "", "## Memory per process, GiB", "",
+             *table(("Configuration", "Mode", "Round", "Cold", "RSS", "Footprint", "Maximum RSS",
+                     "Lifetime peak footprint"), [
+                 (f"`{entry['configuration']}`", entry["mode"], str(entry["round"]), str(entry["cold"]).lower(),
+                  *(number(entry["memory"][key], 2, 2 ** -30) for key in MEMORY)) for entry in summary["processes"]])]
+    return "\n".join(text) + "\n"
+
+
+def run(records, configurations_path, output, markdown_path=None):
+    outputs = [Path(path) for path in (output, markdown_path) if path is not None]
+    for path in outputs:
+        if path.exists():
+            raise FileExistsError(f"Output must be a new file: {path}")
     context = load()
     listed, listed_sha256 = configurations(configurations_path)
     files, lines = read(records)
     found = summarize(context, listed, lines, {"records": files, "configurations": {
         "name": Path(configurations_path).name, "sha256": listed_sha256}})
-    output.write_text(json.dumps(found, indent=2, allow_nan=False) + "\n", encoding="utf-8", errors="backslashreplace")
+    texts = [json.dumps(found, indent=2, allow_nan=False) + "\n", markdown(found)]
+    for path, text in zip(outputs, texts):
+        path.write_text(text, encoding="utf-8", errors="backslashreplace")
     return {"complete": found["primary"]["complete"], "chosen": found["selection"]["chosen"],
             "records": {name: record["complete"] for name, record in found["records"].items()}}

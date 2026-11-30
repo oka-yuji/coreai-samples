@@ -130,8 +130,8 @@ def performance_inputs(arguments):
 def summarize_performance(arguments):
     from Tools.LLMEvaluation import performance_summary
 
-    print(json.dumps(performance_summary.run(arguments.records, arguments.configurations, arguments.output),
-                     indent=2))
+    print(json.dumps(performance_summary.run(arguments.records, arguments.configurations, arguments.output,
+                                             arguments.markdown), indent=2))
     return 0
 
 
@@ -170,6 +170,7 @@ def main():
     summarized.add_argument("--records", type=Path, nargs="+", required=True)
     for name in ("--configurations", "--output"):
         summarized.add_argument(name, type=Path, required=True)
+    summarized.add_argument("--markdown", type=Path)
     arguments = parser.parse_args()
     return {"validate": validate, "select": select, "build": build, "score": score, "compare": compare,
             "forced": forced, "performance-inputs": performance_inputs,
