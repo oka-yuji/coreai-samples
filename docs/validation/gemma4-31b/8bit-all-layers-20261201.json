@@ -710,7 +710,73 @@
     "peak_memory_footprint_bytes": 4239249056
    }
   },
-  "wait_before_candidate_s": 300
+  "wait_before_candidate_s": 300,
+  "stop_rules": {
+   "interval_s": 5,
+   "run_start": {
+    "power": "AC",
+    "battery_percent_at_least": 80
+   },
+   "side_start": {
+    "battery_percent_at_least": 40,
+    "free_disk_bytes_at_least": 107374182400
+   },
+   "anchor": {
+    "run_script_stops": {
+     "non_finite_logits": true,
+     "free_disk_below_bytes": 107374182400,
+     "side_seconds_above": 8400
+    },
+    "run_script_pauses": {
+     "battery_below_percent": 25,
+     "resumes_at_percent": 60
+    },
+    "tool_monitor_stops": {
+     "swap_growth_above_bytes": 2000000000,
+     "interval_s": 5,
+     "free_percent": 8,
+     "streak": 3,
+     "swap_used_bytes": 16000000000.0
+    }
+   },
+   "candidate": {
+    "run_script_stops": {
+     "non_finite_logits": true,
+     "swap_growth_above_bytes": 2000000000,
+     "free_disk_below_bytes": 107374182400,
+     "battery_below_percent": 25,
+     "item_seconds_above": {
+      "min": 204.9,
+      "max": 589.8,
+      "rule": "expected = (60-layer dry-run item seconds - its load_s) + the largest dry-run load_s 66.5 s, plus 110.0 s of specialization for the first item; stop when an item runs longer than max(60.0 s, 3.0 x expected)"
+     }
+    }
+   },
+   "comparison": {
+    "run_script_stops": {
+     "seconds_above": 900
+    }
+   }
+  },
+  "stops": {
+   "anchor": {
+    "run_script": null,
+    "pauses": 0,
+    "side_limit_reached": false,
+    "tool_monitor": {
+     "aborts": 0,
+     "abort": null,
+     "failure": null
+    }
+   },
+   "candidate": {
+    "run_script": null,
+    "non_finite_watch": "finite watch ended; checked 88 files; non-finite in none; stopped: None"
+   },
+   "comparison": {
+    "limit_reached": false
+   }
+  }
  },
  "dry_run": {
   "date": "2026-11-24",

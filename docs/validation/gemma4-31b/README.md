@@ -2226,8 +2226,15 @@ directory.
   Before each side the run script found no other model, build or test process and took the lock without waiting. AC
   power at all 22 readings of the run script, through a 68 W adapter; the battery was at 100% at the start, 91% after
   the baseline and 91% at the end, never below 91%.
-- The run script would have stopped a side on a non-finite value, a swap growth above 2,000,000,000 bytes, a free disk
-  below 100 GiB, a battery below 25% or an item over its time limit. None of these happened.
+- Stop rules, checked every 5 s. Baseline: the run script would stop it on a non-finite value in a finished logits
+  file, a free disk below 100 GiB or a run of the whole side longer than 8,400 s, and would pause it below 25% battery
+  until the battery was at 60% again; its own monitor would stop it on a swap growth above 2,000,000,000 bytes, swap
+  above 16,000,000,000 bytes that rose on 3 samples in a row, memory free below 8% on 3 samples in a row or an
+  unreadable sample. Candidate: the run script would stop it on a non-finite value in a finished logits file, a swap
+  growth above 2,000,000,000 bytes, a free disk below 100 GiB, a battery below 25% or an item longer than its own limit
+  (204.9 s to 589.8 s, three times an expectation from the dry run). Comparison: the run script would stop it after
+  900 s. A side started only at 40% battery or more and 100 GiB free or more, and the run only on AC power at 80% or
+  more. No rule stopped or paused anything and no limit was reached (`runs.stop_rules` and `runs.stops` in the JSON).
 
 ### Export and loads, as recorded on 2026-11-23
 
@@ -2271,6 +2278,10 @@ After the first launch, the specialization cache held 6 files of 38,592,068,741 
 | `2049-4096` | 12 | 470 | 0.08227 | 0.0004815 | 1 | 1 | 0 | 0.01712 | 1.646 |
 | `4097-16896` | 4 | 192 | 0.04928 | 0.0008433 | 2 | 1 | 0 | 0.006542 | 0.5704 |
 | All | 88 | 6,050 | 0.08227 | 0.000279 | 6 | 0.9997 | 2 | 0.01712 | 2.992 |
+
+In `layer1.json` the `state` of a band is the result of the check of its mean only: `passed` when every item of the
+band was compared and the mean is at or below 0.01. The check of the maximum error is one check over the positions of
+all items, so every band is `passed` although each holds a position above 0.03.
 
 The positions above the limit, largest first. The row counts the scored rows of the item from 0; the position is the
 scored position in the forced input, from 0: the start of the item, its last input position, plus the row.
