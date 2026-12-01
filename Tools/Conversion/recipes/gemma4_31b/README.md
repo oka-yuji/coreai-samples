@@ -304,11 +304,14 @@ Both commands guarantee three things. (1) The success record is written last, af
 with `passed` true means that the files of the run are complete, and `logits.json` is written before it. (2) A run that
 ends with an error, or with an interrupt outside the steps of (3), leaves a failure record in the output folder and no
 success record: a `failure.json`, or a `run.json` with `passed` false; a folder of the baseline side that has a
-`failure.json` has no `logits.json`. (3) An interrupt (SIGINT or SIGTERM) is deferred while the output folder is made
-and while a success or a failure record is written, and takes effect when that step is done: an interrupt that comes
-while a success record is written leaves that record complete and usable, and the command exits with 1. An interrupt at
-another time is handled as `KeyboardInterrupt`, in the same way as an error, and the candidate side stops the
-`coreai-verify` that is running. `AnchorRunTests` and `CandidateRunTests` fix these.
+`failure.json` has no `logits.json`. The one exception is an interrupt on the candidate side that comes after the last
+item and the second check of the export and `coreai-verify` and before the records are written: the records of the
+finished run are written as without the interrupt, so a run in which every item passed and nothing changed leaves a
+complete and usable success record, and the command exits with 1. (3) An interrupt (SIGINT or SIGTERM) is deferred while
+the output folder is made and while a success or a failure record is written, and takes effect when that step is done:
+an interrupt that comes while a success record is written leaves that record complete and usable, and the command exits
+with 1. An interrupt at another time is handled as `KeyboardInterrupt`, in the same way as an error, and the candidate
+side stops the `coreai-verify` that is running. `AnchorRunTests` and `CandidateRunTests` fix these.
 
 Three cases are not guaranteed, each of them a few instructions long: another interrupt between the start of the
 handling of an error or an interrupt and the start of the writing of the failure record, after which no record can be
