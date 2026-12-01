@@ -28,7 +28,7 @@ except ImportError:
     torch = None
 
 from Tools.Conversion.adapters.gemma4_31b import anchor, layer1_anchor, layer1_candidate, layers, native, reference
-from Tools.Conversion.adapters.gemma4_31b.prepare import TOKENIZER_FILES, load_contract
+from Tools.Conversion.adapters.gemma4_31b.prepare import TOKENIZER_FILES, checked_contract, load_contract
 from Tools.Conversion.adapters.pinned import sha256
 from Tools.Conversion.storage import file_hash, read_json, write_json
 from Tools.Conversion.tests.test_gemma4_31b_anchor import (GEMMA4, MEMORY, OBSERVED, RECIPE, VOCABULARY, WINDOW,
@@ -36,7 +36,7 @@ from Tools.Conversion.tests.test_gemma4_31b_anchor import (GEMMA4, MEMORY, OBSER
 from Tools.Conversion.tests.test_gemma4_31b_layers import (TEXT, complete_export, float16_restore, quantized_tensors,
                                                             write_contract, write_export, write_snapshot)
 from Tools.Conversion.tests.test_gemma4_31b_native import MAIN_HASH
-from Tools.LLMEvaluation.tests.test_layer1 import bounded, inode, release, replaced, touched, watched
+from Tools.LLMEvaluation.tests.test_layer1 import bounded, inode, release, replaced, touched
 
 EVALUATION = Path(__file__).resolve().parents[2] / "LLMEvaluation/contract.json"
 LENGTHS = ((5, 1), (9, 3), (23, 10), (40, 30))
@@ -180,6 +180,17 @@ def raised(case, error, call):
     case.fail(f"{error.__name__} did not come")
 
 
+def reading():
+    events, real = [], os.read
+
+    def read(descriptor, size):
+        status = os.fstat(descriptor)
+        events.append(((status.st_dev, status.st_ino), "read", size))
+        return real(descriptor, size)
+
+    return events, mock.patch.object(native.os, "read", read)
+
+
 def unlinking_the_handoff():
     real, done = Path.unlink, []
 
@@ -310,7 +321,7 @@ class ForcedInputTests(unittest.TestCase):
                 with self.subTest(file=name, kind=kind):
                     path = write_forced(Path(tempfile.mkdtemp(dir=self.folder)) / "forced", made(TEXT["vocab_size"]))
                     replaced(path / name, kind) if kind != "missing" else (path / name).unlink()
-                    events, patched = watched()
+                    events, patched = reading()
                     with patched:
                         thread, outcome = bounded(lambda: layer1_anchor.forced(path, TEXT["vocab_size"]))
                         self.assertFalse(release(path / name, thread), "the run waited on the forced input")
@@ -318,6 +329,17 @@ class ForcedInputTests(unittest.TestCase):
                     if kind != "missing":
                         self.assertEqual(touched(events, inode(path / name)), [])
                         self.assertNotIn(str(path), str(outcome["error"]))
+
+    def test_a_forced_file_larger_than_its_limit_is_refused(self):
+        path = write_forced(self.folder / "forced", made(TEXT["vocab_size"]))
+        with mock.patch.object(layer1_anchor, "FORCED_LIMIT", (path / "forced.jsonl").stat().st_size):
+            self.assertEqual(len(layer1_anchor.forced(path, TEXT["vocab_size"])[1]), len(LENGTHS))
+        for name, owner, constant in (("forced.jsonl", layer1_anchor, "FORCED_LIMIT"),
+                                      ("forced.json", native, "RECORD_LIMIT")):
+            limit = (path / name).stat().st_size - 1
+            with self.subTest(file=name), mock.patch.object(owner, constant, limit), \
+                    self.assertRaisesRegex(ValueError, f"{re.escape(name)} is larger than {limit} B"):
+                layer1_anchor.forced(path, TEXT["vocab_size"])
 
     def test_the_chosen_items_are_distinct_items_of_the_forced_input_in_the_given_order(self):
         records = made(TEXT["vocab_size"])
@@ -404,9 +426,9 @@ class AnchorRunTests(unittest.TestCase):
             return (loader or (lambda *values: (copy.deepcopy(self.model), {"after_load": dict(MEMORY)}, True)))(*arguments)
 
         observed = watcher or (lambda path, volumes, patterns, on_abort: ReadyMonitor(on_abort, monitor or OBSERVED))
-        placed = lambda path: {**load_contract(path), "reference": {**load_contract(path)["reference"], "device": device}}
+        placed = lambda value: {**checked_contract(value), "reference": {**value["reference"], "device": device}}
         with mock.patch.object(sys, "argv", argv), mock.patch.object(reference, "ReferenceMonitor", observed), \
-                mock.patch.object(layer1_anchor, "load_contract", side_effect=placed), \
+                mock.patch.object(layer1_anchor, "checked_contract", side_effect=placed), \
                 mock.patch.object(reference, "memory", return_value=dict(MEMORY)), \
                 mock.patch.object(reference, "verify_inputs", side_effect=verify, return_value={}) as verified, \
                 mock.patch.object(layer1_anchor, "model_for", side_effect=loaded) as model_for, \
@@ -689,16 +711,26 @@ class AnchorRunTests(unittest.TestCase):
         replaced(self.folder / "prepare/ready.json", "fifo")
         thread, outcome = bounded(lambda: self.main("run", "--weights", "float16", output="no-ready"))
         self.assertFalse(release(self.folder / "prepare/ready.json", thread), "the run waited on ready.json")
-        self.assertEqual(str(outcome.get("error")), "ready.json is not a regular file")
+        self.assertEqual(str(outcome.get("error")), "ready.json is not a regular file of the recorded size")
         model = self.contract.with_name("model-fifo.json")
         os.mkfifo(model)
         self.contract, contract = model, self.contract
         thread, outcome = bounded(lambda: self.main("run", "--weights", "float16", output="fifo-model"))
         self.assertFalse(release(model, thread), "the run waited on the contract")
-        self.assertEqual(str(outcome.get("error")), "model-fifo.json is not a regular file")
+        self.assertEqual(str(outcome.get("error")), "model-fifo.json is not a regular file of the recorded size")
         self.contract = contract
         self.assertEqual(sorted(path.name for path in self.folder.iterdir()),
                          ["forced", "last-target", "model-fifo.json", "model.json", "other", "prepare", "taken"])
+        self.assertEqual(self.loads, [])
+
+    def test_a_contract_or_a_ready_json_larger_than_the_record_limit_is_refused_before_the_folder_is_made(self):
+        size, ready = self.contract.stat().st_size, self.folder / "prepare/ready.json"
+        write_json(ready, {**read_json(ready), "padding": "x" * size})
+        for name, limit in (("model.json", size - 1), ("ready.json", size)):
+            with self.subTest(file=name), mock.patch.object(native, "RECORD_LIMIT", limit), \
+                    self.assertRaisesRegex(ValueError, f"{re.escape(name)} is larger than {limit} B"):
+                self.main("run", "--weights", "float16", output=f"over-{name}")
+            self.assertFalse((self.folder / f"over-{name}").exists())
         self.assertEqual(self.loads, [])
 
     def test_the_agreement_passes_only_when_the_original_gives_the_same_rows_with_an_item_beyond_the_window(self):
@@ -901,10 +933,9 @@ class CandidateRunTests(unittest.TestCase):
         self.assertEqual(failing[ids[4]], ["the verifier did not print one JSON object"])
         self.assertEqual(failing[ids[5]], ["the verifier record is malformed (cached)"])
         self.assertEqual(failing[ids[8]], ["the item could not be run (FileNotFoundError)"])
-        self.assertEqual(failing[ids[3]], [f"the logits file is refused: {ids[3]}.f16 holds "
-                                           f"{(self.records[3]['rows'] - 1) * self.vocabulary * 2} B, not "
-                                           f"{self.records[3]['rows'] * self.vocabulary * 2} B"])
-        self.assertEqual(failing[ids[9]], [f"the logits file is refused: {ids[9]}.f16 is not a regular file"])
+        for index in (3, 9):
+            self.assertEqual(failing[ids[index]], [f"the logits file is refused: {ids[index]}.f16 is not a regular "
+                                                   f"file of the recorded size"])
         self.assertEqual(len(result["problems"]), sum(map(len, failing.values())))
 
     def test_an_export_or_forced_input_that_does_not_fit_is_refused_before_anything_is_written_or_launched(self):
@@ -1144,9 +1175,9 @@ class RestoredRunTests(unittest.TestCase):
                 str(self.folder / "prepare"), "--forced", str(self.forced), "--layers", "6",
                 "--output", str(self.folder / output), *extra]
         observed = lambda path, volumes, patterns, on_abort: ReadyMonitor(on_abort, OBSERVED)
-        placed = lambda path: {**load_contract(path), "reference": {**load_contract(path)["reference"], "device": "cpu"}}
+        placed = lambda value: {**checked_contract(value), "reference": {**value["reference"], "device": "cpu"}}
         with mock.patch.object(sys, "argv", argv), mock.patch.object(reference, "ReferenceMonitor", observed), \
-                mock.patch.object(layer1_anchor, "load_contract", side_effect=placed), \
+                mock.patch.object(layer1_anchor, "checked_contract", side_effect=placed), \
                 mock.patch.object(reference, "memory", return_value=dict(MEMORY)), \
                 mock.patch.object(reference, "verify_inputs", return_value={}), \
                 mock.patch.object(layer1_anchor, "swap_used", return_value=5), \

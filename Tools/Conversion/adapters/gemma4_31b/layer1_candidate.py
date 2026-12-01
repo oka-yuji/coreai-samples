@@ -1,5 +1,4 @@
 import argparse
-import hashlib
 import json
 import math
 import os
@@ -8,13 +7,11 @@ import subprocess
 import sys
 import time
 
-from Tools.LLMEvaluation import layer1
 from ...runner import deferred_interrupts
 from ...storage import write_json
 from . import native
 from .compare import CONTRACT
-from .layer1_anchor import LOGITS, forced, interruptible
-from .prepare import load_contract
+from .layer1_anchor import LOGITS, contract_of, forced, interruptible
 
 SCHEMA = "gemma4-31b-layer1-candidate/1"
 ROLES = {"float16": "fp16", "8bit": "w8"}
@@ -57,12 +54,13 @@ def launched(entry, record, facts, vocabulary, verifier, output):
         problems.append("the verifier recorded a prefix function for an item that starts at position 0")
     if problems:
         return
+    size = native.logits_bytes(rows, vocabulary)
     try:
-        data = layer1.file_bytes(output / f"{name}.f16", rows * vocabulary * 2)
+        found = native.regular_file(output / f"{name}.f16", size, limit=size)[0]
     except ValueError as error:
         problems.append(f"the logits file is refused: {error}")
         return
-    entry["output"] = {"file": f"{name}.f16", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    entry["output"] = {"file": f"{name}.f16", **found}
 
 
 def attempted(record, facts, vocabulary, verifier, output):
@@ -97,7 +95,7 @@ def run(export_folder, forced_folder, verifier, output, contract_path=CONTRACT):
         verifier = Path(verifier).resolve()
     except (OSError, RuntimeError) as error:
         raise ValueError(f"The verifier path cannot be resolved ({type(error).__name__})") from error
-    contract = load_contract(contract_path)
+    contract = contract_of(contract_path)[0]
     vocabulary = contract["config"]["vocab_size"]
     exported, export_hash, facts, problems = native.load_export(Path(export_folder), contract, contract_path)
     precision, context, name = exported.get("precision"), exported.get("context"), (exported.get("bundle") or {}).get("name")
@@ -111,13 +109,11 @@ def run(export_folder, forced_folder, verifier, output, contract_path=CONTRACT):
         problems.append("an item of the forced input is longer than the context of the export")
     if problems:
         raise ValueError(f"The export is refused for this forced input: {'; '.join(problems)}")
-    data = layer1.file_bytes(verifier)
-    verifier_hash = hashlib.sha256(data).hexdigest()
     weights = f"{name} main.hash {facts['main_hash']}"
     result = {"schema": SCHEMA, "role": role, "weights": weights, "passed": False,
               "export": {"sha256": export_hash, "precision": precision, "layers": exported.get("layers"),
                          "functions": exported.get("functions"), "context": context, "main_hash": facts["main_hash"]},
-              "verifier": {"bytes": len(data), "sha256": verifier_hash},
+              "verifier": native.regular_file(verifier)[0],
               "forced": {**hashes, "items": [record["id"] for record in records]}, "chunk": CHUNK,
               "prefill_chunk": native.prefill_chunk(), "items": [], "problems": []}
     began = time.perf_counter()

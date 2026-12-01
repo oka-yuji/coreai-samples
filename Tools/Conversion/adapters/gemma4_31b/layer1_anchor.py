@@ -12,13 +12,14 @@ from Tools.LLMEvaluation import items as evaluation, layer1
 from ...runner import deferred_interrupts
 from ...storage import canonical, write_json
 from ..jev27b.monitor import swap_used
-from . import anchor, layers, reference
-from .prepare import load_contract
+from . import anchor, layers, native, reference
+from .prepare import checked_contract
 
 SCHEMA = "gemma4-31b-layer1-anchor/1"
 AGREEMENT = "gemma4-31b-layer1-agreement/1"
 LOGITS = "gemma4-31b-layer1-logits/1"
 ROLE, SET = "anchor", "primary"
+FORCED_LIMIT = 16 * 2**20
 ITEM = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 WEIGHTS = {"float16": "every checkpoint tensor rounded to float16",
            "8bit": ("the quantized Linear weights restored from the quantized tensors {file} of the export {export}, "
@@ -33,9 +34,13 @@ def interruptible():
 
 
 def frozen():
-    data = layer1.file_bytes(evaluation.ROOT / evaluation.FILES["contract"])
-    contract = layer1.strict(data)
-    return {"version": contract["version"], "sha256": hashlib.sha256(data).hexdigest()}, contract["layer1"]
+    contract, digest, _ = native.read_record(evaluation.ROOT / evaluation.FILES["contract"], native.RECORD_LIMIT)
+    return {"version": contract["version"], "sha256": digest}, contract["layer1"]
+
+
+def contract_of(path):
+    contract, digest, _ = native.read_record(path, native.RECORD_LIMIT)
+    return checked_contract(contract), digest
 
 
 def record_problems(record, vocabulary, rule):
@@ -45,8 +50,9 @@ def record_problems(record, vocabulary, rule):
 
 
 def forced(folder, vocabulary):
-    data, summary_data = (layer1.file_bytes(Path(folder) / name) for name in ("forced.jsonl", "forced.json"))
-    summary, (identity, rule) = layer1.strict(summary_data), frozen()
+    found, data = native.regular_file(Path(folder) / "forced.jsonl", keep=True, limit=FORCED_LIMIT)
+    summary, summary_sha256, _ = native.read_record(Path(folder) / "forced.json", native.RECORD_LIMIT)
+    identity, rule = frozen()
     lines = data.split(b"\n")
     records = [layer1.strict(line) for line in (lines[:-1] if lines[-1] == b"" else lines)]
     problems = [f"forced.jsonl line {number}: {text}" for number, record in enumerate(records, 1)
@@ -55,14 +61,13 @@ def forced(folder, vocabulary):
         problems.append("forced.jsonl holds no record")
     elif not problems and len({record["id"] for record in records}) != len(records):
         problems.append("forced.jsonl repeats an item")
-    expected = {"contract": identity, "set": SET,
-                "forced": {"count": len(records), "sha256": hashlib.sha256(data).hexdigest()}}
+    expected = {"contract": identity, "set": SET, "forced": {"count": len(records), "sha256": found["sha256"]}}
     if not isinstance(summary, dict) or any(canonical(summary.get(key)) != canonical(value)
                                             for key, value in expected.items()):
         problems.append("forced.json is not the summary of this forced.jsonl under this contract")
     if problems:
         raise ValueError(f"The forced input is refused: {'; '.join(problems[:5])}")
-    return {"sha256": expected["forced"]["sha256"], "summary_sha256": hashlib.sha256(summary_data).hexdigest()}, records
+    return {"sha256": found["sha256"], "summary_sha256": summary_sha256}, records
 
 
 def selected(records, names):
@@ -82,7 +87,7 @@ def model_for(snapshot, count, device):
     text.num_hidden_layers, text.layer_types = count, text.layer_types[:count]
     model, info = anchor.load(snapshot, "bfloat16", device, config)
     model.eval()
-    index = layer1.strict(layer1.file_bytes(Path(snapshot) / "model.safetensors.index.json"))
+    index = native.read_record(Path(snapshot) / "model.safetensors.index.json", native.RECORD_LIMIT)[0]
     unexpected = [name for name in index["weight_map"] if (match := anchor.LAYER_KEY.match(name)) and int(match[1]) >= count]
     loading = anchor.loaded(model, info, device)
     return model, loading, anchor.clean(loading, "bfloat16", device, unexpected)
@@ -299,9 +304,8 @@ def main():
     args = parser.parse_args()
     if os.path.lexists(args.output):
         raise FileExistsError(f"The {args.command} must be written to a new folder: {args.output}")
-    contract_sha256 = hashlib.sha256(layer1.file_bytes(args.model)).hexdigest()
-    contract = load_contract(args.model)
-    ready = layer1.strict(layer1.file_bytes(args.prepare / "ready.json"))
+    contract, contract_sha256 = contract_of(args.model)
+    ready = native.read_record(args.prepare / "ready.json", native.RECORD_LIMIT)[0]
     if ready.get("ready") is not True or ready.get("contract_sha256") != contract_sha256:
         raise ValueError("Run prepare with this contract first")
     kinds = layers.check_layers(contract["config"], args.layers)
