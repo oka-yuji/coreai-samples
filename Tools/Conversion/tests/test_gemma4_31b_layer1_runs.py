@@ -198,6 +198,13 @@ def reading():
     return events, mock.patch.object(native.os, "read", read)
 
 
+def returned(case, call):
+    try:
+        return call()
+    except BaseException as error:
+        case.fail(f"{type(error).__name__} came instead of an exit code")
+
+
 def unlinking_the_handoff():
     real, done = Path.unlink, []
 
@@ -1155,7 +1162,7 @@ class CandidateRunTests(unittest.TestCase):
         quiet = lambda *details: None
         self.addCleanup(signal.signal, signal.SIGTERM, signal.signal(signal.SIGTERM, quiet))
         first, child = self.records[0]["id"], self.folder / "child.pid"
-        code = self.main_with_run({first: {"terminate": str(child)}})
+        code = returned(self, lambda: self.main_with_run({first: {"terminate": str(child)}}))
         record = read_json(self.folder / "out/run.json")
         self.assertEqual((code, record["passed"], self.called()), (1, False, [first]))
         self.assertEqual(read_json(self.folder / "out/logits.json")["items"], [])
@@ -1171,7 +1178,7 @@ class CandidateRunTests(unittest.TestCase):
             return real(*arguments)
 
         with mock.patch.object(layer1_candidate, "recorded", recorded):
-            code = self.main_with_run()
+            code = returned(self, self.main_with_run)
         record, handoff = read_json(self.folder / "out/run.json"), read_json(self.folder / "out/logits.json")
         self.assertEqual((code, record["passed"], len(handoff["items"])), (1, True, len(self.records)))
         with self.assertRaises(KeyboardInterrupt):
