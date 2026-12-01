@@ -1,0 +1,2191 @@
+{
+ "by_kind": {
+  "code": {
+   "w8": {
+    "max": 52.749234541999996,
+    "median": 49.9086446875,
+    "min": 49.725043959,
+    "n": 6
+   },
+   "w8-mtp7": {
+    "max": 37.1524205,
+    "median": 35.439805832999994,
+    "min": 34.530045666,
+    "n": 6
+   }
+  },
+  "extract": {
+   "w8": {
+    "max": 50.988611833,
+    "median": 49.829845521,
+    "min": 49.672585042,
+    "n": 6
+   },
+   "w8-mtp7": {
+    "max": 37.802964959,
+    "median": 35.7880696665,
+    "min": 34.40639425,
+    "n": 6
+   }
+  },
+  "free-ja": {
+   "w8": {
+    "max": 52.917918375,
+    "median": 50.0488723955,
+    "min": 49.37943258399999,
+    "n": 6
+   },
+   "w8-mtp7": {
+    "max": 47.505458874999995,
+    "median": 46.0872816045,
+    "min": 45.101113875,
+    "n": 6
+   }
+  },
+  "reading-ja": {
+   "w8": {
+    "max": 50.474954917000005,
+    "median": 49.8945240835,
+    "min": 48.299758667,
+    "n": 6
+   },
+   "w8-mtp7": {
+    "max": 41.426986625,
+    "median": 39.420640479,
+    "min": 36.670985666,
+    "n": 6
+   }
+  }
+ },
+ "cold_to_round1_seconds": {
+  "w8-mtp7-r1": 1975,
+  "w8-r1": 0
+ },
+ "conditions": {
+  "adapter_watts": 68,
+  "build": "release",
+  "chip": "Apple M4 Max",
+  "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+  "commit_parent": "341016a84aee6df697124a33fa0efa077e426844",
+  "cores": 16,
+  "inputs": {
+   "file": "inputs.jsonl",
+   "inputs": 24,
+   "sha256": "03bb405a99e00cf06824c97078785021a9194eabfc5271494a7bbd69a6524c34"
+  },
+  "machine": "Mac16,6, 128 GiB",
+  "model_revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+  "not_summarized": {
+   "file": "w8-r3.jsonl",
+   "reason": "round 3 without speculation before the rerun of round 3",
+   "rows": 28,
+   "sha256": "1c330c7302b2837ca7a00dbae0ad42633cb2fce82f0028e62a48af7fbedcc990"
+  },
+  "os_build": "Version 27.0 (Build 26A428)",
+  "power": "AC power at every check and monitor sample"
+ },
+ "issue": 761,
+ "locks": [
+  {
+   "held": 312,
+   "job": "761-l60-cold",
+   "released": "05:43:58",
+   "stage": "cold",
+   "taken": "05:38:46",
+   "waited": 0
+  },
+  {
+   "held": 3703,
+   "job": "761-l60-r1",
+   "released": "06:45:41",
+   "stage": "r1",
+   "taken": "05:43:58",
+   "waited": 0
+  },
+  {
+   "held": 3739,
+   "job": "761-l60-r2",
+   "released": "07:48:00",
+   "stage": "r2",
+   "taken": "06:45:41",
+   "waited": 0
+  },
+  {
+   "held": 1937,
+   "job": "761-l60-r3",
+   "released": "08:20:17",
+   "stage": "r3",
+   "taken": "07:48:00",
+   "waited": 0
+  },
+  {
+   "held": 3712,
+   "job": "761-l60-r3-retry1",
+   "released": "09:54:08",
+   "stage": "r3",
+   "taken": "08:52:16",
+   "waited": 0
+  },
+  {
+   "held": 937,
+   "job": "761-l60-sampling",
+   "released": "10:09:55",
+   "stage": "sampling",
+   "taken": "09:54:18",
+   "waited": 0
+  }
+ ],
+ "order_effect": {
+  "configurations": {
+   "w8": {
+    "note": false,
+    "prefill_seconds_16384": {
+     "ratio": 0.9828560939843304,
+     "rounds": [
+      112.02109135450002,
+      111.1302149585,
+      113.97506922950001
+     ]
+    },
+    "prefill_seconds_4096": {
+     "ratio": 0.9878536097859753,
+     "rounds": [
+      25.674729229,
+      25.625772917,
+      25.990419000000003
+     ]
+    },
+    "prefill_seconds_512": {
+     "ratio": 1.047911345013554,
+     "rounds": [
+      3.679073125,
+      3.4265510835,
+      3.5108629584999997
+     ]
+    },
+    "total_seconds_16384": {
+     "ratio": 0.984697715567432,
+     "rounds": [
+      139.07057535450002,
+      137.98281070849998,
+      141.231743667
+     ]
+    },
+    "total_seconds_4096": {
+     "ratio": 0.9909261849362874,
+     "rounds": [
+      49.948771604499996,
+      49.727221375,
+      50.406147666500004
+     ]
+    },
+    "total_seconds_512": {
+     "ratio": 1.0971048368469913,
+     "rounds": [
+      28.250249167,
+      24.749539542,
+      25.749817354
+     ]
+    }
+   },
+   "w8-mtp7": {
+    "note": false,
+    "prefill_seconds_16384": {
+     "ratio": 0.9866093988977244,
+     "rounds": [
+      119.754055146,
+      119.11276239600001,
+      121.37939825000001
+     ]
+    },
+    "prefill_seconds_4096": {
+     "ratio": 0.9970085931348232,
+     "rounds": [
+      27.4876021455,
+      27.5700754585,
+      26.6693124165
+     ]
+    },
+    "prefill_seconds_512": {
+     "ratio": 0.9868712727194652,
+     "rounds": [
+      3.102590979,
+      3.135546625,
+      3.1438659375
+     ]
+    },
+    "total_seconds_16384": {
+     "ratio": 0.9787078232343085,
+     "rounds": [
+      133.108579021,
+      131.785003208,
+      136.004408937
+     ]
+    },
+    "total_seconds_4096": {
+     "ratio": 1.0257087480922318,
+     "rounds": [
+      38.2787464795,
+      37.319313646,
+      35.7893471455
+     ]
+    },
+    "total_seconds_512": {
+     "ratio": 0.9833987436485221,
+     "rounds": [
+      12.0735739165,
+      12.277394083,
+      12.1041820625
+     ]
+    }
+   }
+  },
+  "limit": 1.15
+ },
+ "plan": {
+  "document": "docs/specs/gemma4-31b-performance-plan.md",
+  "sha256": "d00dad3ef33d2ac6488bc15d00342d62b3dd67e343e9aa32b7ff3962144cfcea",
+  "version": "G31-PP-v1"
+ },
+ "processes": [
+  {
+   "after": {
+    "battery": 99,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "absent",
+    "memory_free": 92,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 14418905661,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "all_256": true,
+   "before": {
+    "battery": 99,
+    "cache_body": "absent",
+    "cache_drafter": "absent",
+    "memory_free": 92,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 14418905661,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+   "configuration": "w8",
+   "conversations": 1,
+   "end": "05:41:29",
+   "exit": 0,
+   "loads": {
+    "drafter": null,
+    "main": {
+     "cached": false,
+     "specialize_seconds": 95.464027833,
+     "total_seconds": 105.067444084
+    }
+   },
+   "memory": {
+    "lifetime_peak_footprint": 12509478352,
+    "max_resident_size": 70168723456,
+    "phys_footprint": 9658124440,
+    "resident_size": 42828627968
+   },
+   "monitor": {
+    "battery_min": 99,
+    "memory_free_min": 58,
+    "samples": 6,
+    "swap_growth_max": 0,
+    "test_tree_rss_max_kib": 41901216
+   },
+   "name": "w8-cold",
+   "records": "w8-cold.jsonl",
+   "seconds": 163,
+   "stage": "cold",
+   "start": "05:38:46",
+   "summarized": true
+  },
+  {
+   "after": {
+    "battery": 99,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 92,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 14418905661,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "all_256": true,
+   "before": {
+    "battery": 99,
+    "cache_body": "absent",
+    "cache_drafter": "absent",
+    "memory_free": 92,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 14418905661,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+   "configuration": "w8-mtp7",
+   "conversations": 1,
+   "end": "05:43:58",
+   "exit": 0,
+   "loads": {
+    "drafter": {
+     "cached": false,
+     "specialize_seconds": 6.622347709,
+     "total_seconds": 7.063683291
+    },
+    "main": {
+     "cached": false,
+     "specialize_seconds": 75.01524541699999,
+     "total_seconds": 84.37864208299999
+    }
+   },
+   "memory": {
+    "lifetime_peak_footprint": 15522649648,
+    "max_resident_size": 76642320384,
+    "phys_footprint": 15422969344,
+    "resident_size": 47541059584
+   },
+   "monitor": {
+    "battery_min": 99,
+    "memory_free_min": 59,
+    "samples": 5,
+    "swap_growth_max": 0,
+    "test_tree_rss_max_kib": 43061104
+   },
+   "name": "w8-mtp7-cold",
+   "records": "w8-mtp7-cold.jsonl",
+   "seconds": 149,
+   "stage": "cold",
+   "start": "05:41:29",
+   "summarized": true
+  },
+  {
+   "after": {
+    "battery": 88,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 92,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 14385351229,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "all_256": true,
+   "before": {
+    "battery": 99,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 92,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 14418905661,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+   "configuration": "w8",
+   "conversations": 27,
+   "end": "06:16:53",
+   "exit": 0,
+   "loads": {
+    "drafter": null,
+    "main": {
+     "cached": true,
+     "specialize_seconds": 0,
+     "total_seconds": 9.639783332999999
+    }
+   },
+   "memory": {
+    "lifetime_peak_footprint": 28785206456,
+    "max_resident_size": 71611121664,
+    "phys_footprint": 19989749216,
+    "resident_size": 53618147328
+   },
+   "monitor": {
+    "battery_min": 88,
+    "memory_free_min": 51,
+    "samples": 66,
+    "swap_growth_max": 0,
+    "test_tree_rss_max_kib": 52437920
+   },
+   "name": "w8-r1",
+   "records": "w8-r1.jsonl",
+   "seconds": 1975,
+   "stage": "r1",
+   "start": "05:43:58",
+   "summarized": true
+  },
+  {
+   "after": {
+    "battery": 77,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 91,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 15568207872,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "all_256": true,
+   "before": {
+    "battery": 88,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 92,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 14385351229,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+   "configuration": "w8-mtp7",
+   "conversations": 27,
+   "end": "06:45:41",
+   "exit": 0,
+   "loads": {
+    "drafter": {
+     "cached": true,
+     "specialize_seconds": 0,
+     "total_seconds": 4.262288708
+    },
+    "main": {
+     "cached": true,
+     "specialize_seconds": 0,
+     "total_seconds": 23.013983667
+    }
+   },
+   "memory": {
+    "lifetime_peak_footprint": 66832608168,
+    "max_resident_size": 76317786112,
+    "phys_footprint": 60075731904,
+    "resident_size": 57426673664
+   },
+   "monitor": {
+    "battery_min": 77,
+    "memory_free_min": 19,
+    "samples": 58,
+    "swap_growth_max": 1182856643,
+    "test_tree_rss_max_kib": 57129696
+   },
+   "name": "w8-mtp7-r1",
+   "records": "w8-mtp7-r1.jsonl",
+   "seconds": 1728,
+   "stage": "r1",
+   "start": "06:16:53",
+   "summarized": true
+  },
+  {
+   "after": {
+    "battery": 66,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 91,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 15467481661,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "all_256": true,
+   "before": {
+    "battery": 77,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 91,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 15568207872,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+   "configuration": "w8-mtp7",
+   "conversations": 27,
+   "end": "07:14:59",
+   "exit": 0,
+   "loads": {
+    "drafter": {
+     "cached": true,
+     "specialize_seconds": 0,
+     "total_seconds": 4.186124167
+    },
+    "main": {
+     "cached": true,
+     "specialize_seconds": 0,
+     "total_seconds": 61.801542375
+    }
+   },
+   "memory": {
+    "lifetime_peak_footprint": 66694130552,
+    "max_resident_size": 76316852224,
+    "phys_footprint": 59519380344,
+    "resident_size": 58399506432
+   },
+   "monitor": {
+    "battery_min": 66,
+    "memory_free_min": 25,
+    "samples": 59,
+    "swap_growth_max": 0,
+    "test_tree_rss_max_kib": 62161920
+   },
+   "name": "w8-mtp7-r2",
+   "records": "w8-mtp7-r2.jsonl",
+   "seconds": 1758,
+   "stage": "r2",
+   "start": "06:45:41",
+   "summarized": true
+  },
+  {
+   "after": {
+    "battery": 54,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 91,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 15366818365,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "all_256": true,
+   "before": {
+    "battery": 66,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 91,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 15467481661,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+   "configuration": "w8",
+   "conversations": 27,
+   "end": "07:48:00",
+   "exit": 0,
+   "loads": {
+    "drafter": null,
+    "main": {
+     "cached": true,
+     "specialize_seconds": 0,
+     "total_seconds": 55.89855625
+    }
+   },
+   "memory": {
+    "lifetime_peak_footprint": 30281853192,
+    "max_resident_size": 71611138048,
+    "phys_footprint": 19959340488,
+    "resident_size": 53671411712
+   },
+   "monitor": {
+    "battery_min": 54,
+    "memory_free_min": 51,
+    "samples": 66,
+    "swap_growth_max": 0,
+    "test_tree_rss_max_kib": 62762592
+   },
+   "name": "w8-r2",
+   "records": "w8-r2.jsonl",
+   "seconds": 1981,
+   "stage": "r2",
+   "start": "07:14:59",
+   "summarized": true
+  },
+  {
+   "after": {
+    "battery": 39,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 92,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 15308098109,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "all_256": true,
+   "before": {
+    "battery": 54,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 91,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 15366818365,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+   "configuration": "w8",
+   "conversations": 27,
+   "end": "08:20:17",
+   "exit": 0,
+   "loads": {
+    "drafter": null,
+    "main": {
+     "cached": true,
+     "specialize_seconds": 0,
+     "total_seconds": 16.234372875000002
+    }
+   },
+   "memory": {
+    "lifetime_peak_footprint": 29524813584,
+    "max_resident_size": 71611121664,
+    "phys_footprint": 19959193080,
+    "resident_size": 53671231488
+   },
+   "monitor": {
+    "battery_min": 39,
+    "memory_free_min": 51,
+    "samples": 65,
+    "swap_growth_max": 0,
+    "test_tree_rss_max_kib": 52489664
+   },
+   "name": "w8-r3",
+   "records": "w8-r3.jsonl",
+   "seconds": 1937,
+   "stage": "r3",
+   "start": "07:48:00",
+   "summarized": false
+  },
+  {
+   "after": {
+    "battery": 73,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 91,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 14804718715,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "all_256": true,
+   "before": {
+    "battery": 81,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 92,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 15266155069,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+   "configuration": "w8",
+   "conversations": 27,
+   "end": "09:25:24",
+   "exit": 0,
+   "loads": {
+    "drafter": null,
+    "main": {
+     "cached": true,
+     "specialize_seconds": 0,
+     "total_seconds": 13.967052959
+    }
+   },
+   "memory": {
+    "lifetime_peak_footprint": 27696390512,
+    "max_resident_size": 71611056128,
+    "phys_footprint": 19993681304,
+    "resident_size": 53671968768
+   },
+   "monitor": {
+    "battery_min": 73,
+    "memory_free_min": 52,
+    "samples": 66,
+    "swap_growth_max": 0,
+    "test_tree_rss_max_kib": 52491792
+   },
+   "name": "w8-r3-retry1",
+   "records": "w8-r3-retry1.jsonl",
+   "seconds": 1988,
+   "stage": "r3",
+   "start": "08:52:16",
+   "summarized": true
+  },
+  {
+   "after": {
+    "battery": 59,
+    "cache_body": "37687576 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 91,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 15879834173,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "all_256": true,
+   "before": {
+    "battery": 73,
+    "cache_body": "37701268 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 91,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 14804718715,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+   "configuration": "w8-mtp7",
+   "conversations": 27,
+   "end": "09:54:08",
+   "exit": 0,
+   "loads": {
+    "drafter": {
+     "cached": true,
+     "specialize_seconds": 0,
+     "total_seconds": 4.107021084
+    },
+    "main": {
+     "cached": true,
+     "specialize_seconds": 0,
+     "total_seconds": 28.382685084000002
+    }
+   },
+   "memory": {
+    "lifetime_peak_footprint": 63978744744,
+    "max_resident_size": 76316917760,
+    "phys_footprint": 57468185512,
+    "resident_size": 57677709312
+   },
+   "monitor": {
+    "battery_min": 59,
+    "memory_free_min": 20,
+    "samples": 58,
+    "swap_growth_max": 1108669890,
+    "test_tree_rss_max_kib": 57127280
+   },
+   "name": "w8-mtp7-r3-retry1",
+   "records": "w8-mtp7-r3-retry1.jsonl",
+   "seconds": 1724,
+   "stage": "r3",
+   "start": "09:25:24",
+   "summarized": true
+  },
+  {
+   "after": {
+    "battery": 58,
+    "cache_body": "37687576 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 92,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 15619787325,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "all_256": true,
+   "before": {
+    "battery": 59,
+    "cache_body": "37687576 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 92,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 15879834173,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+   "configuration": "w8",
+   "conversations": 9,
+   "end": "10:03:08",
+   "exit": 0,
+   "loads": {
+    "drafter": null,
+    "main": {
+     "cached": true,
+     "specialize_seconds": 0,
+     "total_seconds": 62.178852166999995
+    }
+   },
+   "memory": {
+    "lifetime_peak_footprint": 16672851832,
+    "max_resident_size": 71611039744,
+    "phys_footprint": 9844934520,
+    "resident_size": 42592501760
+   },
+   "monitor": {
+    "battery_min": 58,
+    "memory_free_min": 55,
+    "samples": 18,
+    "swap_growth_max": 0,
+    "test_tree_rss_max_kib": 41671472
+   },
+   "name": "w8-sampling",
+   "records": "w8-sampling.jsonl",
+   "seconds": 530,
+   "stage": "sampling",
+   "start": "09:54:18",
+   "summarized": true
+  },
+  {
+   "after": {
+    "battery": 55,
+    "cache_body": "37687576 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 91,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 15384906301,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "all_256": true,
+   "before": {
+    "battery": 58,
+    "cache_body": "37687576 KiB",
+    "cache_drafter": "4592624 KiB",
+    "memory_free": 92,
+    "power": "AC Power",
+    "powermode": 2,
+    "swap_used": 15619787325,
+    "thermal": "No thermal warning level has been recorded;No performance warning level has been recorded;No CPU power status has been recorded"
+   },
+   "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+   "configuration": "w8-mtp7",
+   "conversations": 9,
+   "end": "10:09:55",
+   "exit": 0,
+   "loads": {
+    "drafter": {
+     "cached": true,
+     "specialize_seconds": 0,
+     "total_seconds": 4.510736375
+    },
+    "main": {
+     "cached": true,
+     "specialize_seconds": 0,
+     "total_seconds": 8.899670624999999
+    }
+   },
+   "memory": {
+    "lifetime_peak_footprint": 33160779120,
+    "max_resident_size": 76318195712,
+    "phys_footprint": 27776095600,
+    "resident_size": 47325609984
+   },
+   "monitor": {
+    "battery_min": 55,
+    "memory_free_min": 51,
+    "samples": 14,
+    "swap_growth_max": 0,
+    "test_tree_rss_max_kib": 46290032
+   },
+   "name": "w8-mtp7-sampling",
+   "records": "w8-mtp7-sampling.jsonl",
+   "seconds": 407,
+   "stage": "sampling",
+   "start": "10:03:08",
+   "summarized": true
+  }
+ ],
+ "round3_before_rerun": {
+  "w8-r3": {
+   "16384": {
+    "decode_seconds_per_token": {
+     "max": 0.1069856776117647,
+     "median": 0.10553737753137254,
+     "min": 0.10486313643921569,
+     "n": 8
+    },
+    "prefill_seconds": {
+     "max": 113.863329291,
+     "median": 111.3155367705,
+     "min": 110.02216525,
+     "n": 8
+    },
+    "total_seconds": {
+     "max": 140.771300708,
+     "median": 138.373301833,
+     "min": 136.837885209,
+     "n": 8
+    }
+   },
+   "4096": {
+    "decode_seconds_per_token": {
+     "max": 0.09432135278039215,
+     "median": 0.0935681065372549,
+     "min": 0.08816070032549018,
+     "n": 8
+    },
+    "prefill_seconds": {
+     "max": 25.752699042,
+     "median": 25.279406541,
+     "min": 24.668447041,
+     "n": 8
+    },
+    "total_seconds": {
+     "max": 49.706915042000006,
+     "median": 48.86307825,
+     "min": 47.740706958,
+     "n": 8
+    }
+   },
+   "512": {
+    "decode_seconds_per_token": {
+     "max": 0.08603958725490196,
+     "median": 0.08338255040784313,
+     "min": 0.08310215768235295,
+     "n": 8
+    },
+    "prefill_seconds": {
+     "max": 3.418205834,
+     "median": 3.377314979,
+     "min": 3.346926291,
+     "n": 8
+    },
+    "total_seconds": {
+     "max": 25.304082291999997,
+     "median": 24.625165291500004,
+     "min": 24.577182375,
+     "n": 8
+    }
+   }
+  },
+  "w8-r3-retry1": {
+   "16384": {
+    "decode_seconds_per_token": {
+     "max": 0.11229735408627452,
+     "median": 0.10739181715686275,
+     "min": 0.1062088292509804,
+     "n": 8
+    },
+    "prefill_seconds": {
+     "max": 117.210516458,
+     "median": 113.97506922950001,
+     "min": 111.71398495800001,
+     "n": 8
+    },
+    "total_seconds": {
+     "max": 145.822778667,
+     "median": 141.231743667,
+     "min": 139.05384075,
+     "n": 8
+    }
+   },
+   "4096": {
+    "decode_seconds_per_token": {
+     "max": 0.10033157352941177,
+     "median": 0.0952060098862745,
+     "min": 0.09416718415294117,
+     "n": 8
+    },
+    "prefill_seconds": {
+     "max": 27.498566292,
+     "median": 25.990419000000003,
+     "min": 25.670535208,
+     "n": 8
+    },
+    "total_seconds": {
+     "max": 52.917918375,
+     "median": 50.406147666500004,
+     "min": 49.725043959,
+     "n": 8
+    }
+   },
+   "512": {
+    "decode_seconds_per_token": {
+     "max": 0.09091470049019608,
+     "median": 0.08730473676274511,
+     "min": 0.08540555506666668,
+     "n": 8
+    },
+    "prefill_seconds": {
+     "max": 3.71453125,
+     "median": 3.5108629584999997,
+     "min": 3.349804416,
+     "n": 8
+    },
+    "total_seconds": {
+     "max": 26.608199083,
+     "median": 25.749817354,
+     "min": 25.191644375,
+     "n": 8
+    }
+   }
+  }
+ },
+ "speculation_sums": {
+  "cold": {
+   "acceptance": 0.2664526484751204,
+   "accepted_tokens": 166,
+   "conversations": 1,
+   "drafted_tokens": 623,
+   "output_tokens": 256,
+   "rounds": 89
+  },
+  "greedy-16384": {
+   "acceptance": 0.575853572685674,
+   "accepted_tokens": 4908,
+   "conversations": 24,
+   "drafted_tokens": 8523,
+   "output_tokens": 6144,
+   "rounds": 1230
+  },
+  "greedy-4096": {
+   "acceptance": 0.531198415318587,
+   "accepted_tokens": 4827,
+   "conversations": 24,
+   "drafted_tokens": 9087,
+   "output_tokens": 6144,
+   "rounds": 1311
+  },
+  "greedy-512": {
+   "acceptance": 0.5361064891846922,
+   "accepted_tokens": 4833,
+   "conversations": 24,
+   "drafted_tokens": 9015,
+   "output_tokens": 6144,
+   "rounds": 1302
+  },
+  "sampling": {
+   "acceptance": 0.48992872637124263,
+   "accepted_tokens": 1581,
+   "conversations": 8,
+   "drafted_tokens": 3227,
+   "output_tokens": 2048,
+   "rounds": 465
+  }
+ },
+ "summary": {
+  "configurations": [
+   {
+    "draft_count": 0,
+    "drafter_hash": null,
+    "eligibility": "preliminary",
+    "main_hash": "f33d2722e57b6add2a3e24a8cba76b742e189cd53cfbf398d2c2e42d2df560da",
+    "name": "w8",
+    "role": "w8"
+   },
+   {
+    "draft_count": 7,
+    "drafter_hash": "f358241c28920457c377d62ea34e89bf22b889b8228c2f979674f820aa752144",
+    "eligibility": "preliminary",
+    "main_hash": "f33d2722e57b6add2a3e24a8cba76b742e189cd53cfbf398d2c2e42d2df560da",
+    "name": "w8-mtp7",
+    "role": "w8"
+   }
+  ],
+  "differences": {
+   "w8-mtp7": {
+    "baseline": "w8",
+    "inputs": {
+     "perf-code-4096-01": {
+      "median": -15.194998292999998,
+      "rounds": [
+       -15.584686667,
+       -14.051235874999996,
+       -15.194998292999998
+      ]
+     },
+     "perf-code-4096-02": {
+      "median": -14.677189417000001,
+      "rounds": [
+       -14.677189417000001,
+       -12.657126124999998,
+       -18.022053249999992
+      ]
+     },
+     "perf-extract-4096-01": {
+      "median": -14.239011541999993,
+      "rounds": [
+       -11.869620083000001,
+       -14.239011541999993,
+       -14.905591582999996
+      ]
+     },
+     "perf-extract-4096-02": {
+      "median": -14.114569043000003,
+      "rounds": [
+       -14.114569043000003,
+       -13.861225208,
+       -16.582217583000002
+      ]
+     },
+     "perf-free-ja-4096-01": {
+      "median": -4.129414623999999,
+      "rounds": [
+       -4.129414623999999,
+       -2.254945500000005,
+       -7.816804499999996
+      ]
+     },
+     "perf-free-ja-4096-02": {
+      "median": -3.9062352910000016,
+      "rounds": [
+       -4.9326757070000085,
+       -2.855977416999991,
+       -3.9062352910000016
+      ]
+     },
+     "perf-reading-ja-4096-01": {
+      "median": -8.533919167,
+      "rounds": [
+       -8.533919167,
+       -7.944572375000007,
+       -9.812494750000006
+      ]
+     },
+     "perf-reading-ja-4096-02": {
+      "median": -11.397250415999999,
+      "rounds": [
+       -11.397250415999999,
+       -10.813551875000002,
+       -13.803969251000005
+      ]
+     }
+    },
+    "positive": 0
+   }
+  },
+  "files": {
+   "configurations": {
+    "name": "configurations.json",
+    "sha256": "f910efb78a2c94e9ad61c3397f425b294464b9d5eb4eb0be5aca0051054bd18f"
+   },
+   "records": [
+    {
+     "name": "w8-cold.jsonl",
+     "rows": 2,
+     "sha256": "4874412245f10bf7d8b102d72ae8b8d62487e78613ebbd5e84e63564eeef7a7b"
+    },
+    {
+     "name": "w8-mtp7-cold.jsonl",
+     "rows": 2,
+     "sha256": "448e46a903c32ddea9864eef3657be8cfe0f5ffdd4e0520edaa2db37785ac5b2"
+    },
+    {
+     "name": "w8-r1.jsonl",
+     "rows": 28,
+     "sha256": "62bb6959c245378eb45ad822479640016805ad4075a3eeca11da6df1e2a1de39"
+    },
+    {
+     "name": "w8-mtp7-r1.jsonl",
+     "rows": 28,
+     "sha256": "20f7e20ef52bf980ec6e0b040b4d81eb32c5aea8862410540b95813497575751"
+    },
+    {
+     "name": "w8-mtp7-r2.jsonl",
+     "rows": 28,
+     "sha256": "637d5bb27cabe24eff5f070f2c255cef2a225c5436b92908de779249e49ef6d2"
+    },
+    {
+     "name": "w8-r2.jsonl",
+     "rows": 28,
+     "sha256": "a93c43632ef592c1b34510f84c77336970b213aad7e5914c173518712c04169f"
+    },
+    {
+     "name": "w8-r3-retry1.jsonl",
+     "rows": 28,
+     "sha256": "e7f0642bc2071a1f08ece1c5e237be7b9937e4ae3d7dea44c77281a5070a5aac"
+    },
+    {
+     "name": "w8-mtp7-r3-retry1.jsonl",
+     "rows": 28,
+     "sha256": "29680bcaab6bd4451e981d695be647f2588a3a74e96d8c2d98218215cd84d54c"
+    },
+    {
+     "name": "w8-sampling.jsonl",
+     "rows": 10,
+     "sha256": "cababcfcbda7b7f17a84b61ee4ae9ac70df5759286421b65fd7a8715502c25d4"
+    },
+    {
+     "name": "w8-mtp7-sampling.jsonl",
+     "rows": 10,
+     "sha256": "18de2c31a9f5b627df371b88ac9cb96b6ddc27a4cdfbc17a247f516a5e8c9a89"
+    }
+   ]
+  },
+  "if_all_eligible": {
+   "chosen": "w8-mtp7",
+   "complete": true,
+   "leader": "w8-mtp7",
+   "note": "Every configuration is treated as eligible here. This is a reference, not a selection.",
+   "overlapping": [],
+   "rule": "smallest_primary_metric",
+   "targets": [
+    "w8",
+    "w8-mtp7"
+   ]
+  },
+  "plan": {
+   "document": "docs/specs/gemma4-31b-performance-plan.md",
+   "sha256": "d00dad3ef33d2ac6488bc15d00342d62b3dd67e343e9aa32b7ff3962144cfcea",
+   "version": "G31-PP-v1"
+  },
+  "primary": {
+   "complete": true,
+   "configurations": {
+    "w8": {
+     "eligibility": "preliminary",
+     "max": 52.917918375,
+     "median": 49.8680956465,
+     "min": 48.299758667,
+     "role": "w8"
+    },
+    "w8-mtp7": {
+     "eligibility": "preliminary",
+     "max": 47.505458874999995,
+     "median": 37.319313646,
+     "min": 34.40639425,
+     "role": "w8"
+    }
+   },
+   "length": 4096
+  },
+  "processes": [
+   {
+    "build": "release",
+    "cold": true,
+    "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+    "configuration": "w8",
+    "loads": {
+     "drafter": null,
+     "main": {
+      "cached": false,
+      "specialize_seconds": 95.464027833,
+      "total_seconds": 105.067444084
+     }
+    },
+    "machine": "Mac16,6, 128 GiB",
+    "memory": {
+     "lifetime_peak_footprint": 12509478352,
+     "max_resident_size": 70168723456,
+     "phys_footprint": 9658124440,
+     "resident_size": 42828627968
+    },
+    "mode": "greedy",
+    "model_revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+    "os_build": "Version 27.0 (Build 26A428)",
+    "round": 0,
+    "sampler": null,
+    "seed": null
+   },
+   {
+    "build": "release",
+    "cold": false,
+    "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+    "configuration": "w8",
+    "loads": {
+     "drafter": null,
+     "main": {
+      "cached": true,
+      "specialize_seconds": 0,
+      "total_seconds": 9.639783332999999
+     }
+    },
+    "machine": "Mac16,6, 128 GiB",
+    "memory": {
+     "lifetime_peak_footprint": 28785206456,
+     "max_resident_size": 71611121664,
+     "phys_footprint": 19989749216,
+     "resident_size": 53618147328
+    },
+    "mode": "greedy",
+    "model_revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+    "os_build": "Version 27.0 (Build 26A428)",
+    "round": 1,
+    "sampler": null,
+    "seed": null
+   },
+   {
+    "build": "release",
+    "cold": false,
+    "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+    "configuration": "w8",
+    "loads": {
+     "drafter": null,
+     "main": {
+      "cached": true,
+      "specialize_seconds": 0,
+      "total_seconds": 55.89855625
+     }
+    },
+    "machine": "Mac16,6, 128 GiB",
+    "memory": {
+     "lifetime_peak_footprint": 30281853192,
+     "max_resident_size": 71611138048,
+     "phys_footprint": 19959340488,
+     "resident_size": 53671411712
+    },
+    "mode": "greedy",
+    "model_revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+    "os_build": "Version 27.0 (Build 26A428)",
+    "round": 2,
+    "sampler": null,
+    "seed": null
+   },
+   {
+    "build": "release",
+    "cold": false,
+    "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+    "configuration": "w8",
+    "loads": {
+     "drafter": null,
+     "main": {
+      "cached": true,
+      "specialize_seconds": 0,
+      "total_seconds": 13.967052959
+     }
+    },
+    "machine": "Mac16,6, 128 GiB",
+    "memory": {
+     "lifetime_peak_footprint": 27696390512,
+     "max_resident_size": 71611056128,
+     "phys_footprint": 19993681304,
+     "resident_size": 53671968768
+    },
+    "mode": "greedy",
+    "model_revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+    "os_build": "Version 27.0 (Build 26A428)",
+    "round": 3,
+    "sampler": null,
+    "seed": null
+   },
+   {
+    "build": "release",
+    "cold": false,
+    "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+    "configuration": "w8",
+    "loads": {
+     "drafter": null,
+     "main": {
+      "cached": true,
+      "specialize_seconds": 0,
+      "total_seconds": 62.178852166999995
+     }
+    },
+    "machine": "Mac16,6, 128 GiB",
+    "memory": {
+     "lifetime_peak_footprint": 16672851832,
+     "max_resident_size": 71611039744,
+     "phys_footprint": 9844934520,
+     "resident_size": 42592501760
+    },
+    "mode": "sampling",
+    "model_revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+    "os_build": "Version 27.0 (Build 26A428)",
+    "round": 1,
+    "sampler": "Sampler(mode: topKThenTopP(64, 0.95), temperature: 1.0)",
+    "seed": 20261130
+   },
+   {
+    "build": "release",
+    "cold": true,
+    "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+    "configuration": "w8-mtp7",
+    "loads": {
+     "drafter": {
+      "cached": false,
+      "specialize_seconds": 6.622347709,
+      "total_seconds": 7.063683291
+     },
+     "main": {
+      "cached": false,
+      "specialize_seconds": 75.01524541699999,
+      "total_seconds": 84.37864208299999
+     }
+    },
+    "machine": "Mac16,6, 128 GiB",
+    "memory": {
+     "lifetime_peak_footprint": 15522649648,
+     "max_resident_size": 76642320384,
+     "phys_footprint": 15422969344,
+     "resident_size": 47541059584
+    },
+    "mode": "greedy",
+    "model_revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+    "os_build": "Version 27.0 (Build 26A428)",
+    "round": 0,
+    "sampler": null,
+    "seed": null
+   },
+   {
+    "build": "release",
+    "cold": false,
+    "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+    "configuration": "w8-mtp7",
+    "loads": {
+     "drafter": {
+      "cached": true,
+      "specialize_seconds": 0,
+      "total_seconds": 4.262288708
+     },
+     "main": {
+      "cached": true,
+      "specialize_seconds": 0,
+      "total_seconds": 23.013983667
+     }
+    },
+    "machine": "Mac16,6, 128 GiB",
+    "memory": {
+     "lifetime_peak_footprint": 66832608168,
+     "max_resident_size": 76317786112,
+     "phys_footprint": 60075731904,
+     "resident_size": 57426673664
+    },
+    "mode": "greedy",
+    "model_revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+    "os_build": "Version 27.0 (Build 26A428)",
+    "round": 1,
+    "sampler": null,
+    "seed": null
+   },
+   {
+    "build": "release",
+    "cold": false,
+    "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+    "configuration": "w8-mtp7",
+    "loads": {
+     "drafter": {
+      "cached": true,
+      "specialize_seconds": 0,
+      "total_seconds": 4.186124167
+     },
+     "main": {
+      "cached": true,
+      "specialize_seconds": 0,
+      "total_seconds": 61.801542375
+     }
+    },
+    "machine": "Mac16,6, 128 GiB",
+    "memory": {
+     "lifetime_peak_footprint": 66694130552,
+     "max_resident_size": 76316852224,
+     "phys_footprint": 59519380344,
+     "resident_size": 58399506432
+    },
+    "mode": "greedy",
+    "model_revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+    "os_build": "Version 27.0 (Build 26A428)",
+    "round": 2,
+    "sampler": null,
+    "seed": null
+   },
+   {
+    "build": "release",
+    "cold": false,
+    "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+    "configuration": "w8-mtp7",
+    "loads": {
+     "drafter": {
+      "cached": true,
+      "specialize_seconds": 0,
+      "total_seconds": 4.107021084
+     },
+     "main": {
+      "cached": true,
+      "specialize_seconds": 0,
+      "total_seconds": 28.382685084000002
+     }
+    },
+    "machine": "Mac16,6, 128 GiB",
+    "memory": {
+     "lifetime_peak_footprint": 63978744744,
+     "max_resident_size": 76316917760,
+     "phys_footprint": 57468185512,
+     "resident_size": 57677709312
+    },
+    "mode": "greedy",
+    "model_revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+    "os_build": "Version 27.0 (Build 26A428)",
+    "round": 3,
+    "sampler": null,
+    "seed": null
+   },
+   {
+    "build": "release",
+    "cold": false,
+    "commit": "571d195f2652adeb1b40b296e47be6b9564b1229",
+    "configuration": "w8-mtp7",
+    "loads": {
+     "drafter": {
+      "cached": true,
+      "specialize_seconds": 0,
+      "total_seconds": 4.510736375
+     },
+     "main": {
+      "cached": true,
+      "specialize_seconds": 0,
+      "total_seconds": 8.899670624999999
+     }
+    },
+    "machine": "Mac16,6, 128 GiB",
+    "memory": {
+     "lifetime_peak_footprint": 33160779120,
+     "max_resident_size": 76318195712,
+     "phys_footprint": 27776095600,
+     "resident_size": 47325609984
+    },
+    "mode": "sampling",
+    "model_revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+    "os_build": "Version 27.0 (Build 26A428)",
+    "round": 1,
+    "sampler": "Sampler(mode: topKThenTopP(64, 0.95), temperature: 1.0)",
+    "seed": 20261130
+   }
+  ],
+  "records": {
+   "cold": {
+    "complete": true,
+    "configurations": {
+     "w8": {
+      "conversations": 1,
+      "decode_seconds_per_token": {
+       "max": 0.09014631699215687,
+       "median": 0.09014631699215687,
+       "min": 0.09014631699215687,
+       "rounds": [
+        0.09014631699215687
+       ],
+       "rounds_max": 0.09014631699215687,
+       "rounds_min": 0.09014631699215687
+      },
+      "first_stop": {
+       "conversations": 0,
+       "seconds_median": null,
+       "tokens_after_median": null
+      },
+      "loads": {
+       "drafter": null,
+       "main": {
+        "cached": false,
+        "specialize_seconds": 95.464027833,
+        "total_seconds": 105.067444084
+       }
+      },
+      "prefill_rate_median": 169.63156016394046,
+      "prefill_seconds": {
+       "max": 24.146450083,
+       "median": 24.146450083,
+       "min": 24.146450083,
+       "rounds": [
+        24.146450083
+       ],
+       "rounds_max": 24.146450083,
+       "rounds_min": 24.146450083
+      },
+      "steps": {
+       "seconds_per_step_median": 0.09011637927843144
+      },
+      "total_seconds": {
+       "max": 47.133830624999995,
+       "median": 47.133830624999995,
+       "min": 47.133830624999995,
+       "rounds": [
+        47.133830624999995
+       ],
+       "rounds_max": 47.133830624999995,
+       "rounds_min": 47.133830624999995
+      },
+      "ttft_seconds": {
+       "max": 24.146519792,
+       "median": 24.146519792,
+       "min": 24.146519792,
+       "rounds": [
+        24.146519792
+       ],
+       "rounds_max": 24.146519792,
+       "rounds_min": 24.146519792
+      }
+     },
+     "w8-mtp7": {
+      "conversations": 1,
+      "decode_seconds_per_token": {
+       "max": 0.0774402746745098,
+       "median": 0.0774402746745098,
+       "min": 0.0774402746745098,
+       "rounds": [
+        0.0774402746745098
+       ],
+       "rounds_max": 0.0774402746745098,
+       "rounds_min": 0.0774402746745098
+      },
+      "first_stop": {
+       "acceptance_after": null,
+       "acceptance_before": null,
+       "conversations": 0,
+       "seconds_median": null,
+       "tokens_after_median": null
+      },
+      "loads": {
+       "drafter": {
+        "cached": false,
+        "specialize_seconds": 6.622347709,
+        "total_seconds": 7.063683291
+       },
+       "main": {
+        "cached": false,
+        "specialize_seconds": 75.01524541699999,
+        "total_seconds": 84.37864208299999
+       }
+      },
+      "prefill_rate_median": 160.02167689265013,
+      "prefill_seconds": {
+       "max": 25.596532167,
+       "median": 25.596532167,
+       "min": 25.596532167,
+       "rounds": [
+        25.596532167
+       ],
+       "rounds_max": 25.596532167,
+       "rounds_min": 25.596532167
+      },
+      "speculation": {
+       "copy_seconds_per_round_median": 0.003157601595505618,
+       "drafter_seconds_per_round_median": 0.02617337588764045,
+       "tokens_per_round_median": 2.8764044943820224,
+       "verification_seconds_per_round_median": 0.19217363951685393
+      },
+      "total_seconds": {
+       "max": 45.343831625,
+       "median": 45.343831625,
+       "min": 45.343831625,
+       "rounds": [
+        45.343831625
+       ],
+       "rounds_max": 45.343831625,
+       "rounds_min": 45.343831625
+      },
+      "ttft_seconds": {
+       "max": 25.596561583,
+       "median": 25.596561583,
+       "min": 25.596561583,
+       "rounds": [
+        25.596561583
+       ],
+       "rounds_max": 25.596561583,
+       "rounds_min": 25.596561583
+      }
+     }
+    },
+    "reasons": []
+   },
+   "greedy-16384": {
+    "complete": true,
+    "configurations": {
+     "w8": {
+      "conversations": 24,
+      "decode_seconds_per_token": {
+       "max": 0.11229735408627452,
+       "median": 0.10619327075294119,
+       "min": 0.10448494624313726,
+       "rounds": [
+        0.10607627614509804,
+        0.10499936102941176,
+        0.10739181715686275
+       ],
+       "rounds_max": 0.10739181715686275,
+       "rounds_min": 0.10499936102941176
+      },
+      "first_stop": {
+       "conversations": 21,
+       "seconds_median": 117.626202542,
+       "tokens_after_median": 216
+      },
+      "prefill_rate_median": 146.34213723986915,
+      "prefill_seconds": {
+       "max": 117.210516458,
+       "median": 111.95693993750001,
+       "min": 110.20614745799999,
+       "rounds": [
+        112.02109135450002,
+        111.1302149585,
+        113.97506922950001
+       ],
+       "rounds_max": 113.97506922950001,
+       "rounds_min": 111.1302149585
+      },
+      "steps": {
+       "seconds_per_step_median": 0.10616238039411838
+      },
+      "total_seconds": {
+       "max": 145.822778667,
+       "median": 139.21013864600002,
+       "min": 136.979861417,
+       "rounds": [
+        139.07057535450002,
+        137.98281070849998,
+        141.231743667
+       ],
+       "rounds_max": 141.231743667,
+       "rounds_min": 137.98281070849998
+      },
+      "ttft_seconds": {
+       "max": 117.21055254100001,
+       "median": 111.956973896,
+       "min": 110.206180542,
+       "rounds": [
+        112.02112493749999,
+        111.1302594165,
+        113.9751154375
+       ],
+       "rounds_max": 113.9751154375,
+       "rounds_min": 111.1302594165
+      }
+     },
+     "w8-mtp7": {
+      "conversations": 24,
+      "decode_seconds_per_token": {
+       "max": 0.08494692810588235,
+       "median": 0.05068643864117647,
+       "min": 0.034416073039215685,
+       "rounds": [
+        0.04950940195882353,
+        0.049211073935294114,
+        0.052763005962745094
+       ],
+       "rounds_max": 0.052763005962745094,
+       "rounds_min": 0.049211073935294114
+      },
+      "first_stop": {
+       "acceptance_after": 0.5352877307274702,
+       "acceptance_before": 0.6480117820324006,
+       "conversations": 21,
+       "seconds_median": 122.783282208,
+       "tokens_after_median": 216
+      },
+      "prefill_rate_median": 136.82238102448133,
+      "prefill_seconds": {
+       "max": 131.989735333,
+       "median": 119.7464963545,
+       "min": 116.323415333,
+       "rounds": [
+        119.754055146,
+        119.11276239600001,
+        121.37939825000001
+       ],
+       "rounds_max": 121.37939825000001,
+       "rounds_min": 119.11276239600001
+      },
+      "speculation": {
+       "copy_seconds_per_round_median": 0.0087400405,
+       "drafter_seconds_per_round_median": 0.032925479535414165,
+       "tokens_per_round_median": 5.12204881952781,
+       "verification_seconds_per_round_median": 0.214284587390754
+      },
+      "total_seconds": {
+       "max": 145.490693708,
+       "median": 132.702344354,
+       "min": 127.04944420800001,
+       "rounds": [
+        133.108579021,
+        131.785003208,
+        136.004408937
+       ],
+       "rounds_max": 136.004408937,
+       "rounds_min": 131.785003208
+      },
+      "ttft_seconds": {
+       "max": 131.989766917,
+       "median": 119.746525709,
+       "min": 116.323444542,
+       "rounds": [
+        119.7540846465,
+        119.11279252099999,
+        121.379457104
+       ],
+       "rounds_max": 121.379457104,
+       "rounds_min": 119.11279252099999
+      }
+     }
+    },
+    "reasons": []
+   },
+   "greedy-4096": {
+    "complete": true,
+    "configurations": {
+     "w8": {
+      "conversations": 24,
+      "decode_seconds_per_token": {
+       "max": 0.10033157352941177,
+       "median": 0.09466776429607843,
+       "min": 0.09128776862745099,
+       "rounds": [
+        0.09526172222156862,
+        0.0938435147882353,
+        0.0952060098862745
+       ],
+       "rounds_max": 0.09526172222156862,
+       "rounds_min": 0.0938435147882353
+      },
+      "first_stop": {
+       "conversations": 12,
+       "seconds_median": 27.762876125,
+       "tokens_after_median": 234.0
+      },
+      "prefill_rate_median": 159.36451269127252,
+      "prefill_seconds": {
+       "max": 27.498566292,
+       "median": 25.702087542,
+       "min": 25.021344292,
+       "rounds": [
+        25.674729229,
+        25.625772917,
+        25.990419000000003
+       ],
+       "rounds_max": 25.990419000000003,
+       "rounds_min": 25.625772917
+      },
+      "steps": {
+       "seconds_per_step_median": 0.09463568635294049
+      },
+      "total_seconds": {
+       "max": 52.917918375,
+       "median": 49.8680956465,
+       "min": 48.299758667,
+       "rounds": [
+        49.948771604499996,
+        49.727221375,
+        50.406147666500004
+       ],
+       "rounds_max": 50.406147666500004,
+       "rounds_min": 49.727221375
+      },
+      "ttft_seconds": {
+       "max": 27.498600958999997,
+       "median": 25.7021224375,
+       "min": 25.021377667,
+       "rounds": [
+        25.674762770999997,
+        25.625806417,
+        25.990452708
+       ],
+       "rounds_max": 25.990452708,
+       "rounds_min": 25.625806417
+      }
+     },
+     "w8-mtp7": {
+      "conversations": 24,
+      "decode_seconds_per_token": {
+       "max": 0.077896143627451,
+       "median": 0.036665727531372545,
+       "min": 0.030683907517647057,
+       "rounds": [
+        0.03674768652156862,
+        0.03695097189411765,
+        0.03560045882352941
+       ],
+       "rounds_max": 0.03695097189411765,
+       "rounds_min": 0.03560045882352941
+      },
+      "first_stop": {
+       "acceptance_after": 0.6288573811509591,
+       "acceptance_before": 0.8367346938775511,
+       "conversations": 12,
+       "seconds_median": 27.877378666,
+       "tokens_after_median": 234.0
+      },
+      "prefill_rate_median": 149.4532670522134,
+      "prefill_seconds": {
+       "max": 29.26457,
+       "median": 27.406582041500002,
+       "min": 26.443717,
+       "rounds": [
+        27.4876021455,
+        27.5700754585,
+        26.6693124165
+       ],
+       "rounds_max": 27.5700754585,
+       "rounds_min": 26.6693124165
+      },
+      "speculation": {
+       "copy_seconds_per_round_median": 0.0031153841292134834,
+       "drafter_seconds_per_round_median": 0.025969349143753408,
+       "tokens_per_round_median": 6.00545553737043,
+       "verification_seconds_per_round_median": 0.18821617907657656
+      },
+      "total_seconds": {
+       "max": 47.505458874999995,
+       "median": 37.319313646,
+       "min": 34.40639425,
+       "rounds": [
+        38.2787464795,
+        37.319313646,
+        35.7893471455
+       ],
+       "rounds_max": 38.2787464795,
+       "rounds_min": 35.7893471455
+      },
+      "ttft_seconds": {
+       "max": 29.264599375,
+       "median": 27.406611458500002,
+       "min": 26.443746709,
+       "rounds": [
+        27.487631791,
+        27.570110270999997,
+        26.669341979000002
+       ],
+       "rounds_max": 27.570110270999997,
+       "rounds_min": 26.669341979000002
+      }
+     }
+    },
+    "reasons": []
+   },
+   "greedy-512": {
+    "complete": true,
+    "configurations": {
+     "w8": {
+      "conversations": 24,
+      "decode_seconds_per_token": {
+       "max": 0.10010279803921569,
+       "median": 0.08730473676274511,
+       "min": 0.08298845457647058,
+       "rounds": [
+        0.09597197720588235,
+        0.08359388145490196,
+        0.08730473676274511
+       ],
+       "rounds_max": 0.09597197720588235,
+       "rounds_min": 0.08359388145490196
+      },
+      "first_stop": {
+       "conversations": 24,
+       "seconds_median": 8.1349886665,
+       "tokens_after_median": 198.5
+      },
+      "prefill_rate_median": 147.95798496171852,
+      "prefill_seconds": {
+       "max": 3.920952,
+       "median": 3.4605078545000003,
+       "min": 3.254803041,
+       "rounds": [
+        3.679073125,
+        3.4265510835,
+        3.5108629584999997
+       ],
+       "rounds_max": 3.679073125,
+       "rounds_min": 3.4265510835
+      },
+      "steps": {
+       "seconds_per_step_median": 0.08727425326666642
+      },
+      "total_seconds": {
+       "max": 29.256154166,
+       "median": 25.749817354,
+       "min": 24.556512,
+       "rounds": [
+        28.250249167,
+        24.749539542,
+        25.749817354
+       ],
+       "rounds_max": 28.250249167,
+       "rounds_min": 24.749539542
+      },
+      "ttft_seconds": {
+       "max": 3.920985458,
+       "median": 3.4605408335,
+       "min": 3.254837,
+       "rounds": [
+        3.6791069165000003,
+        3.4265846875,
+        3.5108961880000003
+       ],
+       "rounds_max": 3.6791069165000003,
+       "rounds_min": 3.4265846875
+      }
+     },
+     "w8-mtp7": {
+      "conversations": 24,
+      "decode_seconds_per_token": {
+       "max": 0.06412353267843136,
+       "median": 0.035294729656862756,
+       "min": 0.028541061925490198,
+       "rounds": [
+        0.0352639695254902,
+        0.03566794109607843,
+        0.035188145835294116
+       ],
+       "rounds_max": 0.03566794109607843,
+       "rounds_min": 0.035188145835294116
+      },
+      "first_stop": {
+       "acceptance_after": 0.48495270851246775,
+       "acceptance_before": 0.711340206185567,
+       "conversations": 24,
+       "seconds_median": 5.2989666875,
+       "tokens_after_median": 198.5
+      },
+      "prefill_rate_median": 163.31683203537978,
+      "prefill_seconds": {
+       "max": 3.373187542,
+       "median": 3.135010667,
+       "min": 3.058525542,
+       "rounds": [
+        3.102590979,
+        3.135546625,
+        3.1438659375
+       ],
+       "rounds_max": 3.1438659375,
+       "rounds_min": 3.102590979
+      },
+      "speculation": {
+       "copy_seconds_per_round_median": 0.0009486399957380458,
+       "drafter_seconds_per_round_median": 0.022952372322227688,
+       "tokens_per_round_median": 5.456689342403628,
+       "verification_seconds_per_round_median": 0.16787482196929826
+      },
+      "total_seconds": {
+       "max": 19.679376875,
+       "median": 12.156521791500001,
+       "min": 10.424178791000001,
+       "rounds": [
+        12.0735739165,
+        12.277394083,
+        12.1041820625
+       ],
+       "rounds_max": 12.277394083,
+       "rounds_min": 12.0735739165
+      },
+      "ttft_seconds": {
+       "max": 3.373217542,
+       "median": 3.1350399380000002,
+       "min": 3.058554209,
+       "rounds": [
+        3.102619979,
+        3.1355762289999998,
+        3.143895396
+       ],
+       "rounds_max": 3.143895396,
+       "rounds_min": 3.102619979
+      }
+     }
+    },
+    "reasons": []
+   },
+   "sampling": {
+    "complete": true,
+    "configurations": {
+     "w8": {
+      "conversations": 8,
+      "decode_seconds_per_token": {
+       "max": 0.09943640523137255,
+       "median": 0.09870898039411764,
+       "min": 0.09291134460784313,
+       "rounds": [
+        0.09870898039411764
+       ],
+       "rounds_max": 0.09870898039411764,
+       "rounds_min": 0.09870898039411764
+      },
+      "first_stop": {
+       "conversations": 4,
+       "seconds_median": 28.4411814165,
+       "tokens_after_median": 234.0
+      },
+      "prefill_rate_median": 155.67149917344125,
+      "prefill_seconds": {
+       "max": 26.58438125,
+       "median": 26.311844729,
+       "min": 25.625662083,
+       "rounds": [
+        26.311844729
+       ],
+       "rounds_max": 26.311844729,
+       "rounds_min": 26.311844729
+      },
+      "ratio_to_greedy": {
+       "decode_seconds_per_token": 1.0426884074857847,
+       "prefill_seconds": 1.0237240335441076,
+       "total_seconds": 1.0320510722593068,
+       "ttft_seconds": 1.0237660350029603
+      },
+      "steps": {
+       "seconds_per_step_median": 0.09642995549999994
+      },
+      "total_seconds": {
+       "max": 51.572945125000004,
+       "median": 51.4664215835,
+       "min": 49.346524292,
+       "rounds": [
+        51.4664215835
+       ],
+       "rounds_max": 51.4664215835,
+       "rounds_min": 51.4664215835
+      },
+      "ttft_seconds": {
+       "max": 26.586307500000004,
+       "median": 26.312959979,
+       "min": 25.626480791,
+       "rounds": [
+        26.312959979
+       ],
+       "rounds_max": 26.312959979,
+       "rounds_min": 26.312959979
+      }
+     },
+     "w8-mtp7": {
+      "conversations": 8,
+      "decode_seconds_per_token": {
+       "max": 0.07633983758431373,
+       "median": 0.045845566256862744,
+       "min": 0.035389896239215686,
+       "rounds": [
+        0.045845566256862744
+       ],
+       "rounds_max": 0.045845566256862744,
+       "rounds_min": 0.045845566256862744
+      },
+      "first_stop": {
+       "acceptance_after": 0.515647226173542,
+       "acceptance_before": 0.8367346938775511,
+       "conversations": 4,
+       "seconds_median": 30.5096102705,
+       "tokens_after_median": 234.0
+      },
+      "prefill_rate_median": 140.76679123443506,
+      "prefill_seconds": {
+       "max": 31.377641125,
+       "median": 29.10401875,
+       "min": 26.475520417000002,
+       "rounds": [
+        29.10401875
+       ],
+       "rounds_max": 29.10401875,
+       "rounds_min": 29.10401875
+      },
+      "ratio_to_greedy": {
+       "decode_seconds_per_token": 1.2503656505284284,
+       "prefill_seconds": 1.0619353666914642,
+       "total_seconds": 1.098445611857971,
+       "ttft_seconds": 1.0619634366536512
+      },
+      "speculation": {
+       "copy_seconds_per_round_median": 0.00292937608357075,
+       "drafter_seconds_per_round_median": 0.025746615344680854,
+       "tokens_per_round_median": 5.184942716857611,
+       "verification_seconds_per_round_median": 0.1931660223340081
+      },
+      "total_seconds": {
+       "max": 48.22068075,
+       "median": 40.993236312,
+       "min": 38.191570375,
+       "rounds": [
+        40.993236312
+       ],
+       "rounds_max": 40.993236312,
+       "rounds_min": 40.993236312
+      },
+      "ttft_seconds": {
+       "max": 31.379014291,
+       "median": 29.1048192915,
+       "min": 26.476209833000002,
+       "rounds": [
+        29.1048192915
+       ],
+       "rounds_max": 29.1048192915,
+       "rounds_min": 29.1048192915
+      }
+     }
+    },
+    "reasons": []
+   }
+  },
+  "selection": {
+   "chosen": null,
+   "complete": true,
+   "leader": null,
+   "overlapping": [],
+   "reading": "The leading candidates are the target with the smallest primary metric and every other target whose raw range overlaps its range as closed intervals. Overlaps among the other targets are not followed: the contract and the plan do not define the leading candidates further for three or more targets.",
+   "rule": null,
+   "targets": []
+  }
+ },
+ "summary_sha256": "04e38961f01426628c9bd454466d22a97e89d58c441e650e986cc6775f0677fb"
+}
