@@ -2177,3 +2177,193 @@ python3 -m Tools.LLMEvaluation performance-summary --records <the 10 record file
 
 The cold processes set `COREAI_PERFORMANCE_COLD=1` instead of the round, and the sampling processes add
 `COREAI_PERFORMANCE_MODE=sampling` with round 1.
+
+## 8-bit export of all 60 layers and layer 1 (#701)
+
+This section records the 8-bit export of all 60 layers and its loads by the own engine, and the layer 1 check of
+[contract §4](../../specs/gemma4-31b-quality-contract.md#4-layer-1-numerical-checks) on that asset. **Layer 1 failed.**
+Only the check of the maximum probability error at every position failed: the largest error is 0.08227251975384264,
+above the limit 0.03. The other three checks passed: no non-finite value, no top-1 mismatch that is not a near tie, and
+the mean of the per-position maximum error at or below 0.01 in every band. The check ran once and was not run again
+with other conditions. This section does not examine why the error is larger; #709 and #712 record that work.
+
+[`8bit-all-layers-20261201.json`](8bit-all-layers-20261201.json) holds the conditions, the facts of the export and of
+the loads as recorded on 2026-11-23 (`export`, `loads`), the output of the comparison with every item and the positions
+above the limit (`layer1`), the times and resources of the two sides and of the comparison (`runs`), the comparison with
+the dry run of 2026-11-24 (`dry_run`) and the SHA-256 of the records (`sources`). It has no token IDs, text or local
+paths. The records, the logits and the scripts that made the JSON and checked this section stay in the local work
+directory.
+
+### Conditions
+
+- Mac16,6 (Apple M4 Max, 16 cores) with 128 GiB of memory, macOS 27.0 (26A428).
+- Export: made once on 2026-11-23, 07:00:30–07:13:21 UTC (run `20261123T070030-befb5bc3`), at commit
+  `363a0b2ee64e93d4f61a73bdb7e0ecead327a26b` with `recipe-8bit.json`: 60 layers, the functions `main` and `prefill`,
+  extra outputs after 1, 17, 29, 47 and 59 layers (0-based layers 0, 16, 28, 46 and 58), context 16,896, converter
+  checkout `c8e00c01800ba6ad324707007f7af358efc980a4`. It was not exported again for the layer 1 run.
+- After that commit the main branch changed two input files of the `export` step of the recipe: `layers.py` in #726
+  (93 lines added, 38 removed: `run`, `compare` and `main` changed, `raise_interruption` and `terminated_as_interrupt`
+  added, imports of `contextlib`, `signal` and `deferred_interrupts` added) and `prepare.py` in #715 (4 added, 1
+  removed: `load_contract` changed and `checked_contract` added). A comparison of the syntax trees of the two versions
+  found that, of the definitions that the export uses, the 10 of `layers.py` (those that `export.py` and `model.py`
+  import and those they refer to) are equal, and that in `prepare.py` the only difference is that the checks of
+  `load_contract` moved unchanged into `checked_contract`, which `load_contract` now calls. `recipe-8bit.json` and
+  `Tools/Conversion/runner.py` did not change. At the commit of the layer 1 run, `load_export` of `native.py` read the
+  export with no problem.
+- Layer 1 run on 2026-12-01 at commit `36c683e032cbcb64b06771ec94d7caf7dfba5cc8`, whose tree equals the main branch at
+  `c29afafd3e9b0da480100223596740767e2bb773`. Contract `G31-QC-v1` (`contract.json` SHA-256
+  `2ea7959c7fb532d8f108d23a72ad12d600df889793bfc7423c2e5583cc09efad`), model `google/gemma-4-31B-it` at revision
+  `842da3794eaa0b77d5f08bae87a17459d91ff475`. Forced input: the 88 items and 6,050 scored rows of layer 1; `forced` at
+  this commit made it again byte for byte, and the comparison made it again from the input records and the run of the
+  `reference` role.
+- Baseline: `layer1_anchor run` with 60 layers and `8bit` weights: the quantized Linear weights restored from the 1,230
+  tensors of the quantized tensor file of this export, every other tensor rounded to float16, computed in float32 on
+  MPS (Python `3.11.9`, `torch` `2.15.0`, `transformers` `5.16.1`). Candidate: `layer1_candidate`, one launch of
+  `coreai-verify logits` per item, reading the input before the first scored row with `prefill` in chunks of 4,096
+  tokens and then one row per `main` call; `coreai-verify` built in release at the commit of the run.
+- Order on 2026-12-01, JST: the baseline 14:26:04–15:05:03 under the shared machine lock, a wait of 300 s, the
+  candidate 15:10:04–15:48:44 under the lock, the comparison 15:48:44–15:49:48 without the lock (it loads no model).
+  Before each side the run script found no other model, build or test process and took the lock without waiting. AC
+  power at all 22 readings of the run script, through a 68 W adapter; the battery was at 100% at the start, 91% after
+  the baseline and 91% at the end, never below 91%.
+- Stop rules, checked every 5 s. Baseline: the run script would stop it on a non-finite value in a finished logits
+  file, a free disk below 100 GiB or a run of the whole side longer than 8,400 s, and would pause it below 25% battery
+  until the battery was at 60% again; its own monitor would stop it on a swap growth above 2,000,000,000 bytes, swap
+  above 16,000,000,000 bytes that rose on 3 samples in a row, memory free below 8% on 3 samples in a row or an
+  unreadable sample. Candidate: the run script would stop it on a non-finite value in a finished logits file, a swap
+  growth above 2,000,000,000 bytes, a free disk below 100 GiB, a battery below 25% or an item longer than its own limit
+  (204.9 s to 589.8 s, three times an expectation from the dry run). Comparison: the run script would stop it after
+  900 s. A side started only at 40% battery or more and 100 GiB free or more, and the run only on AC power at 80% or
+  more. No rule stopped or paused anything and no limit was reached (`runs.stop_rules` and `runs.stops` in the JSON).
+
+### Export and loads, as recorded on 2026-11-23
+
+| Item | Value |
+|---|---|
+| Inspection of the asset | passed, no problem; 410 quantized weights of 410 expected, with equal names; `Skipping quantization.` 0 times with warnings on; 815 operations that restore the quantization, 815 expected; compression settings equal to the fixed ones |
+| Storage types, elements | UInt8 29,288,103,936; Float16 3,241,016,370; Int32 641; Float32 386; UInt32 29; UInt64 1 |
+| Bundle | 35,801,807,974 bytes; `main.mlirb` 35,769,615,750 bytes; `main.hash` `f33d2722e57b6add2a3e24a8cba76b742e189cd53cfbf398d2c2e42d2df560da` |
+| Quantized tensor file | 32,947,722,680 bytes, 1,230 tensors, SHA-256 `9fcaaed70299295275a68966b1cce3ad0eac65316ec32ac7b25c80a37d13deae` |
+| Time | pipeline 774.955 s (`prepare` 27.752 s, `export` 613.999 s); the export tool 606.458 s, of which 398.084 s converting the functions |
+| Memory and swap | maximum RSS 102,505,627,648 bytes, lifetime peak footprint 45,691,483,632 bytes, swap growth 0 bytes over 114 samples |
+| Disk | 433,757,249,536 bytes free before (279,305,926,820 needed), lowest 240,973,975,552 |
+
+On the same day, after the export, three launches of `coreai-verify logits` read the asset:
+
+| Launch | Cached | Specialization, s | Load, s | Rows | Real, s | Maximum RSS, bytes | Peak footprint, bytes | Non-finite | Swap growth, bytes |
+|---|---|---|---|---|---|---|---|---|---|
+| First, 1 token | false | 98.513 | 109.02 | 1 | 111.37 | 69,588,549,632 | 579,629,904 | 0 | 0 |
+| Second, 1 token | true | 0 | 12.152 | 1 | 12.98 | 71,568,310,272 | 620,393,056 | 0 | 0 |
+| `free-ja-0001`, 155 tokens | true | 0 | 9.265 | 128 | 23.26 | 71,568,736,256 | 710,980,216 | 0 | 0 |
+
+After the first launch, the specialization cache held 6 files of 38,592,068,741 bytes.
+
+### Judgement
+
+`layer1.json` records `passed` false and no problem.
+
+| Check of contract §4 | Limit | Value | Result |
+|---|---|---|---|
+| Non-finite values | 0 | 0 | passed |
+| Top-1 mismatches that are not near ties | 0 | 0 | passed |
+| Mean of the per-position maximum error in each band | 0.01 | 0.0002001, 0.001935, 0.0004815, 0.0008433 | passed |
+| Maximum probability error at every position | 0.03 | 0.08227251975384264 | **failed** |
+
+6 of the 6,050 positions, in 4 items, are above 0.03, and every band holds at least one of them:
+
+| Band, input tokens | Items | Positions | Largest error | Mean error | Above 0.03 | Top-1 agreement | Near ties | Largest KL | Largest logit difference |
+|---|---|---|---|---|---|---|---|---|---|
+| `1-512` | 71 | 5,260 | 0.07299 | 0.0002001 | 1 | 0.9996 | 2 | 0.01071 | 2.992 |
+| `513-2048` | 1 | 128 | 0.04887 | 0.001935 | 2 | 1 | 0 | 0.009679 | 1.133 |
+| `2049-4096` | 12 | 470 | 0.08227 | 0.0004815 | 1 | 1 | 0 | 0.01712 | 1.646 |
+| `4097-16896` | 4 | 192 | 0.04928 | 0.0008433 | 2 | 1 | 0 | 0.006542 | 0.5704 |
+| All | 88 | 6,050 | 0.08227 | 0.000279 | 6 | 0.9997 | 2 | 0.01712 | 2.992 |
+
+In `layer1.json` the `state` of a band is the result of the check of its mean only: `passed` when every item of the
+band was compared and the mean is at or below 0.01. The check of the maximum error is one check over the positions of
+all items, so every band is `passed` although each holds a position above 0.03.
+
+The positions above the limit, largest first. The row counts the scored rows of the item from 0; the position is the
+scored position in the forced input, from 0: the start of the item, its last input position, plus the row.
+
+| Item | Band | Row | Position | Maximum probability error |
+|---|---|---|---|---|
+| `synth-long-4k-0002` | `2049-4096` | 3 | 3,806 | 0.08227 |
+| `code-fix-0004` | `1-512` | 16 | 365 | 0.07299 |
+| `synth-long-16k-0001` | `4097-16896` | 5 | 15,349 | 0.04928 |
+| `code-fix-0006` | `513-2048` | 78 | 739 | 0.04887 |
+| `synth-long-16k-0001` | `4097-16896` | 0 | 15,344 | 0.03486 |
+| `code-fix-0006` | `513-2048` | 43 | 704 | 0.03474 |
+
+These rows were computed again from the two logits files with the function of the comparison that gives the error of
+every position; the largest error of each item equals the value of `layer1.json` for all 88 items.
+
+### Time and resources
+
+| Side | Real, s | Tool times, s | Seconds of an item: median, 90th percentile, largest | Maximum RSS, bytes | Lifetime peak footprint, bytes | Swap growth, bytes | Memory free, lowest % | Battery, % |
+|---|---|---|---|---|---|---|---|---|
+| Baseline | 2,333.77 | input hash 22.491, load and restore 68.029, items 2,143.417, total 2,255.344 | 2.943, 43.22, 393.153 | 29,316,710,400 | 99,810,580,192 | 3,670,016 | 32 | 100 → 91 |
+| Candidate | 2,315.77 | items 2,290.082 | 20.434, 37.501, 128.094 | 71,568,916,480 | 24,020,343,568 | 0 | 51 | 91 → 91 |
+| Comparison | 64.16 | – | – | 4,249,976,832 | 4,239,249,056 | – | – | 91 → 91 |
+
+Real is `/usr/bin/time`. For the baseline, the footprint and the swap growth are those of its own record, and the
+memory free is that of the run script every 5 s. For the candidate, the maximum RSS is that of `/usr/bin/time`, which
+includes the launches of `coreai-verify`, and the footprint, the swap growth and the memory free are those of the run
+script every 5 s; the footprint is the largest of `coreai-verify`. After the load and the restore, the baseline had a
+footprint of 63,329,121,376 bytes. All 88 launches of the candidate read the specialization cache (`cached` true, no
+specialization); their load took 9.236 s at the median and 62.258 s at most, at the first item. The logits take
+6,344,026,557 bytes for the baseline and 3,172,991,627 bytes for the candidate.
+
+### Dry run on 2026-11-24
+
+Before #694 and #700 were merged, the two sides and the comparison ran once as a dry run with the tools of their
+branches, on the same export and forced input: the baseline and the comparison at commit
+`107fa185394fb17687dbf84e34547f495baeb006`, the candidate at `6fc34be62f64b2ecb455e86f3c48ca35be6ae56b`. Its
+`layer1.json` is byte for byte the one of this run, and the logits of all 88 items of each side are equal byte for
+byte. The dry run took 2,674.74 s for the baseline and 2,457.998 s for the items of the candidate. The run of this
+section is the record of the judgement; the dry run is not.
+
+### Limits
+
+- One run of each side on one Mac. The judgement is that of this run; no condition was changed after the result.
+- The times are those of this run, not a timing measurement. The battery fell from 100% to 91% during the baseline on
+  AC power through a 68 W adapter.
+- The baseline computes in float32 the weights restored from the quantized tensors of this export, with every other
+  tensor rounded to float16; it is not the BF16 reference run.
+- The export was made at commit `363a0b2e` and not again at the commit of the layer 1 run (see Conditions).
+- The cause of the error above the limit is not examined here.
+
+### Sources
+
+| File | SHA-256 |
+|---|---|
+| `export.json` of the export | `c0648facc9a336665c51d92d78d758071ad35aeafa9bcb177feac5ae11e591ce` |
+| Quantized tensor file of the export | `9fcaaed70299295275a68966b1cce3ad0eac65316ec32ac7b25c80a37d13deae` |
+| `forced.jsonl` of the forced input | `cea990b3126f6ca995196c4a0ad6d381eec4d726c1be6b0238c8c9f2b765dd22` |
+| `forced.json` of the forced input | `36cfc72b081124fa77d450b4bff8b742e409ec2bb097fdae303c59ab6c90fa94` |
+| `run.json` of the baseline | `6b1514eb94f28890fd8937d4e1538c2202789343d66415e2144580350484a183` |
+| `logits.json` of the baseline | `52c03df723994011b9da3f76a5ea56f13ae9ba7efb6f666c2d75c2ae052c69d7` |
+| `run.json` of the candidate | `294080ffd85d2f63b08d44b204c16cbb203073612d36e3ffe7953306f9467720` |
+| `logits.json` of the candidate | `7c1a8b73782bc0e1b89d971ceeb0771cfb513357a18e8d130caf71298284cc32` |
+| `layer1.json` | `cb0c96db08cae3d546504e95691be569c2e20eaf378cbdf9179cd0836db61c60` |
+| `coreai-verify` | `a6b38f6ee1e898778e4c3e141dab8e4f6ddbc6875f82a1c2f9fcd3d7c199baee` |
+
+[Layer 1 runs](../../../Tools/Conversion/recipes/gemma4_31b/README.md#layer-1-runs) and [Layer 1
+comparison](../../../Tools/Conversion/recipes/gemma4_31b/README.md#layer-1-comparison) describe the tools. The commands
+of this run, from the checkout:
+
+~~~sh
+python3 -m Tools.LLMEvaluation forced --inputs <primary inputs> --run <reference run> --output <new folder>
+swift build -c release --package-path Tools/Verify --product coreai-verify --force-resolved-versions
+python -m Tools.Conversion.adapters.gemma4_31b.layer1_anchor run \
+  --model Tools/Conversion/recipes/gemma4_31b/model.json --snapshot <snapshot> --prepare <prepare artifacts> \
+  --forced <forced input> --layers 60 --weights 8bit --export <export folder> --output <new baseline folder>
+python -m Tools.Conversion.adapters.gemma4_31b.layer1_candidate --export <export folder> --forced <forced input> \
+  --verifier Tools/Verify/.build/release/coreai-verify --output <new candidate folder>
+python -m Tools.Conversion.adapters.gemma4_31b.layer1_compare --forced <forced input> --inputs <primary inputs> \
+  --run <reference run> --baseline <baseline folder> --candidate <candidate folder> --output <new folder>
+~~~
+
+A script made [`8bit-all-layers-20261201.json`](8bit-all-layers-20261201.json) from the records of the tools and of the
+run script, and another script recomputed the values from those records and checked the numbers of the JSON and of
+this section against them.
