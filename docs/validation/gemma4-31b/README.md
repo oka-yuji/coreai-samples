@@ -920,6 +920,177 @@ python3 -m Tools.Conversion.adapters.gemma4_31b.fp16_summary --reference <restor
   > docs/validation/gemma4-31b/8bit-first-layers-20261123.json
 ~~~
 
+## Outputs for speculation read by the own engine in the first six layers (#702)
+
+This section copies the numbers of reading the two outputs for speculation from the FP16 and the 8-bit export of the
+first six layers with the own engine and `coreai-verify` (#702), and of their comparison with the original
+implementation in FP32. Both exports have `main` and `prefill` ([FP16 export of the first six
+layers](#fp16-export-of-the-first-six-layers) and [8-bit export of the first six
+layers](#8-bit-export-of-the-first-six-layers)); [the section of
+#695](#outputs-for-speculation-in-the-first-six-layers-695) compared the two outputs only as the model class in FP32,
+and the own engine read the logits only. `hidden_states` [1, n, 5376] and `tap_hidden_states` [1, n, 26880] (the outputs
+after layers 1 to 5 joined in ascending order) are read from `main`, and `tap_hidden_states` from `prefill`.
+[`speculation-outputs-first-layers-20261130.json`](speculation-outputs-first-layers-20261130.json) holds the states,
+numbers, hashes and versions of the references, the comparisons, the checks of the logits files, the costs and the test.
+It has no local paths, commands or environment variables; the records, bundles and arrays stay in the local work
+directory.
+
+### Conditions
+
+- The Mac of the runs above (Apple M4 Max, 128 GiB, macOS 27.0 (26A428), Xcode 27.0 (27A266a), on AC power, battery 100
+  %). Every model job held the shared machine lock and started only when no process of the model tools (`coreai-chat`,
+  `coreai-verify`, `CoreAISamples` and the Python conversion tools) was running. The two references,
+  the two comparisons, the checks of the command and the costs ran in one hold from 23:46:32 to 23:51:37 JST on
+  2026-11-30, taken as a timing measurement with no wait for the lock; the other processes of the machine were not
+  stopped. The test of the engine ran in a second hold (23:53:50 to 23:54:15), which is not a timing measurement.
+- Commit 2ad78767 of `main` with no local changes (the jobs ran from a `git archive` of the commit, and the Swift
+  tools were built from a checkout with the same sources). The reference environment is that of the sections above
+  (numpy 2.4.6, safetensors 0.8.0, torch 2.15.0, transformers 5.16.1). `coreai-verify` was built in release right
+  before the runs (`swift build --package-path Tools/Verify -c release`), with the SHA-256
+  `1226ab78422f17bffd5324d3c347c5283e35bbbe7e1f58d9aa959d2234c95824`.
+- Assets: the FP16 export `20261122T202000-cacdae94` (`main.hash` `8a242c80a12e…`) and the 8-bit export
+  `20261123T043147-264994c4` (`main.hash` `4284357701f6…`), each with the tap layers 1 to 5.
+- References: `layers.py run` of the original implementation with `--layers 6 --taps 1,2,3,4,5,6`, which holds the
+  output of every layer. The FP16 export is compared with the weights rounded to float16 (`--weights float16`), the
+  8-bit export with the quantized Linear weights restored from the tensors that the export passed to the converter,
+  every other tensor rounded to float16 (`--weights 8bit --export`); both in float32 on the CPU. Inputs: the fixed-seed
+  token IDs of the recipe, not text: `short` (26 tokens) and `long` (1,400 tokens).
+
+### FP32 references
+
+| | FP16 weights | 8-bit weights |
+|---|---:|---:|
+| Run | 33.0 s | 38.0 s |
+| Hashing the files to load | 24.5 s | 23.6 s |
+| Loading | 2.7 s | 8.0 s |
+| `short` (26 rows) | 0.24 s | 0.23 s |
+| `long` (1,400 rows) | 4.27 s | 4.74 s |
+| Peak resident memory | 26,332,708,864 B | 29,641,457,664 B |
+| Kernel lifetime footprint peak | 24,620,206,176 B | 28,402,078,552 B |
+
+`Run` is the whole run, from the check of the files to load to the last array, and `Hashing the files to load` is that
+check against the contract, which comes first. `Loading` is what lies between that check and the first input: for the
+8-bit reference it includes the check of its export and the reading of its quantized tensors (which is why it is longer
+than that of the FP16 reference), then, for both, the loading of the model and the application of the weights.
+
+The 8-bit reference restored 123 tensors from the quantized file of the export (3,294,771,912 B,
+`5dadc554a8d37b718fe93d1449618af83c41509af58c3fe771d3c718fcfb8833`), whose export record has the SHA-256
+`ce5a3eb725214faac782150e2606476b666da7a1c7ec43cbcea889d6aec7b025`. All arrays are finite.
+
+### Comparison
+
+`speculation` ran `coreai-verify logits` once per condition and compared the files that it wrote. Both assets passed all
+four conditions; the checks and values are those of
+[`speculation`](../../../Tools/Conversion/recipes/gemma4_31b/README.md#outputs-for-speculation-read-by-the-own-engine):
+for every output and every tap layer the sum of the squared differences from the reference of the same layer is at most
+1/2 of the sum from every other layer (the smallest of them above 0), the cosine of every row is at least 0.99 and the
+median at least 0.999, and every value is finite. For `hidden_states` the other layer is the last layer, and for each
+tap layer the table gives the largest ratio to the nearest other layer (the criterion: at most 0.5) and the smallest
+cosine and median cosine over the tap layers.
+
+| Condition | Output | FP16: largest ratio | Smallest cosine | Smallest median | 8-bit: largest ratio | Smallest cosine | Smallest median |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `short-c1` | `main.hidden_states` | 3.97e-07 | 1.000000 | 0.9999998 | 5.70e-07 | 0.999999 | 0.9999998 |
+| `short-c1` | `main.tap_hidden_states` | 3.87e-05 | 1.000000 | 0.9999999 | 5.93e-05 | 1.000000 | 0.9999999 |
+| `short-c8` | `main.hidden_states` | 3.85e-07 | 1.000000 | 0.9999999 | 6.41e-07 | 0.999999 | 0.9999997 |
+| `short-c8` | `main.tap_hidden_states` | 4.17e-05 | 1.000000 | 0.9999999 | 5.71e-05 | 1.000000 | 0.9999999 |
+| `long-main` | `main.hidden_states` | 3.75e-07 | 0.999999 | 0.9999998 | 4.91e-07 | 0.999999 | 0.9999998 |
+| `long-main` | `main.tap_hidden_states` | 4.55e-05 | 1.000000 | 0.9999999 | 5.86e-05 | 0.999999 | 0.9999999 |
+| `long-prefill` | `main.hidden_states` | 3.77e-07 | 1.000000 | 0.9999998 | 4.73e-07 | 1.000000 | 0.9999998 |
+| `long-prefill` | `main.tap_hidden_states` | 4.66e-05 | 1.000000 | 0.9999999 | 5.90e-05 | 1.000000 | 0.9999999 |
+| `long-prefill` | `prefill.tap_hidden_states` | 4.52e-05 | 1.000000 | 0.9999999 | 5.88e-05 | 0.999999 | 0.9999999 |
+
+In every case the nearest other layer of the largest ratio is the last layer (`hidden_states`) or layer 4 of tap layer
+5. `long-prefill` reads positions 0 to 1,099 with the `prefill` function (one call) and the rest with `main`, one token
+at a time (300 calls); `long-main` reads the 1,400 tokens in one `main` call; `short-c1` and `short-c8` read 26 tokens
+in 26 and in 4 calls.
+
+| Condition | Seconds (FP16 / 8-bit) | Scoring seconds (FP16 / 8-bit) |
+|---|---:|---:|
+| `short-c1` | 21.9 / 9.4 | 1.00 / 0.87 |
+| `short-c8` | 6.2 / 1.9 | 0.30 / 0.26 |
+| `long-main` | 7.6 / 4.4 | 1.74 / 2.57 |
+| `long-prefill` | 14.0 / 7.4 | 8.28 / 5.60 |
+
+The first condition of each asset specialized the asset (15.8 s and 6.3 s); the others used the specialization cache.
+The caches took 21,660,884 KiB and 8,739,724 KiB after the comparisons, and were removed after the comparisons and
+again after the checks.
+
+### Logits and the cost of reading the outputs
+
+In these runs, asking for the outputs did not change the logits. Five runs of `coreai-verify logits` per asset were
+made; four of them without outputs and the fifth (`short-c1`) with both outputs of `main`, and every logits file is
+byte-identical (SHA-256 and size) to the file of the same condition of the comparison of the section of #695 (FP16,
+`36d35e55…`) and of the comparison of the 8-bit section (`05b43a87…`).
+
+| Run | Condition | Bytes | Same as the earlier comparison (FP16 / 8-bit) |
+|---|---|---:|---|
+| Without outputs | `short-c1` | 13,631,488 | yes / yes |
+| Without outputs | `short-c26` | 13,631,488 | yes / yes |
+| Without outputs | `window-c8` | 681,574,400 | yes / yes |
+| Without outputs | `prefix-c1` | 157,286,400 | yes / yes |
+| With both outputs of `main` | `short-c1` | 13,631,488 | yes / yes |
+
+A request for the `logits` output, for a name that the function does not have, and for `hidden_states` from `prefill`
+each ended with exit code 1 (`unreadableOutput`). A run of `long` from position 1,100 with both outputs of `main`
+and `tap_hidden_states` of `prefill` ended with exit code 0 on both assets.
+
+The cost of reading both outputs of `main` for the whole `long` input (one call of 1,400 tokens, specialization cache in
+place; two runs of each kind, alternating, in this order of plain, with outputs, plain, with outputs):
+
+| | Seconds of the call | Peak resident set | Peak memory footprint |
+|---|---|---:|---:|
+| FP16, without outputs | 0.948, 1.252 | 35,682,942,976 B | 2,288,468,696 B |
+| FP16, with both outputs | 0.954, 1.100 | 35,682,844,672 B | 2,287,829,720 B |
+| 8-bit, without outputs | 1.066, 1.101 | 12,255,674,368 B | 2,153,520,592 B |
+| 8-bit, with both outputs | 1.087, 1.101 | 12,255,772,672 B | 2,153,684,480 B |
+
+The logits of the four runs of each asset are identical (SHA-256). Peak values are the largest of the two runs.
+
+### Test of the engine
+
+`ModelIntegrationTests.outputRowsFollowTheLastCall` ran on the FP16 export (opt-in with `COREAI_OUTPUT_ROWS_BUNDLE`,
+under the shared lock) and passed in 14.18 s. It reads both outputs in one call and by row, and checks that a row out
+of range, an output that the last read did not ask for, `logits` or a name that the function does not have as an output
+(the engine's tokens stay as they were), and `hidden_states` from `prefill` are refused, and that the outputs are
+unavailable after the next read, a reset, a restore or an unload. The test requires the asset to have the `prefill`
+function. The cache of the testing helper (21,660,884 KiB) was removed after the run.
+
+### Limits
+
+- Six of the 60 layers with the tap layers 1 to 5, one machine, one OS build and one software environment. The export of
+  all 60 layers with the tap layers 1, 17, 29, 47 and 59 is a later step.
+- The references are PyTorch in float32 on the CPU, not the FP16 or 8-bit assets; the comparison checks which layer an
+  output is of and how close it is, not the quality of the model. The criteria are those of the recipe, not tolerances
+  that a drafter needs.
+- The timings are those of one hold on one machine whose other processes were not stopped; the specialization cache was
+  in place for every condition after the first.
+- The check of the command and the cost used no more than two runs per kind.
+
+### Sources
+
+| File | SHA-256 |
+|---|---|
+| `record.json` of the FP32 reference with the FP16 weights | `2b7bbab283db7a2aebef3356b361fa9d6b7cbfd5185daa3b4799483c587669d5` |
+| `record.json` of the FP32 reference with the 8-bit weights | `1875cc18e3a24842dac4b235876793836eff4dd948bd609c8f034a80dddbdcc2` |
+| `export.json` of the FP16 export | `e67ff01f72625b6118972c81c9889b60f3e4ee59d471cc558aa36078fb680353` |
+| `export.json` of the 8-bit export | `ce5a3eb725214faac782150e2606476b666da7a1c7ec43cbcea889d6aec7b025` |
+| `comparison.json` of the FP16 export | `7da1e71708d0e2ccde78456f150c88a194be1c8da693ead50b411d2756b71df1` |
+| `comparison.json` of the 8-bit export | `11aff47b425c00769dd688ddcbe411b346601dda6f5b8e9bf01d502d144c7248` |
+| `coreai-verify` (release) | `1226ab78422f17bffd5324d3c347c5283e35bbbe7e1f58d9aa959d2234c95824` |
+
+~~~sh
+: "${EXPORT_FOLDER:?set it to the export folder of the artifacts of the export step}" &&
+.local/conversion/gemma4_31b/.venv/bin/python -m Tools.Conversion.adapters.gemma4_31b.layers run \
+  --implementation original --layers 6 --taps 1,2,3,4,5,6 --weights float16 \
+  --model Tools/Conversion/recipes/gemma4_31b/model.json --snapshot .local/conversion/models/google--gemma-4-31B-it \
+  --output .local/conversion/gemma4_31b/speculation/reference-float16 &&
+.local/conversion/gemma4_31b/.venv/bin/python -m Tools.Conversion.adapters.gemma4_31b.speculation \
+  --export "$EXPORT_FOLDER" --reference .local/conversion/gemma4_31b/speculation/reference-float16 \
+  --verifier Tools/Verify/.build/release/coreai-verify \
+  --output .local/conversion/gemma4_31b/speculation/comparison-float16
+~~~
+
 ## MTP drafter class (#704)
 
 This section copies the numbers of the drafter class of the recipe for the MTP drafter
@@ -1203,3 +1374,806 @@ it accepted the function, the names, the types and the shapes of the seven input
   --assistant-snapshot .local/conversion/models/google--gemma-4-31B-it-assistant \
   --steps 7 --context 16896 --output .local/conversion/gemma4_31b/drafter-assets
 ~~~
+
+## MTP drafter inputs and reference values (#716)
+
+This section copies the numbers of the `record.json` that `mtp_native.py inputs` wrote for the MTP drafter
+`google/gemma-4-31B-it-assistant`
+([Inputs and reference values for checking the assets](../../../Tools/Conversion/recipes/gemma4_31b/README.md#inputs-and-reference-values-for-checking-the-assets)):
+the seven input files of the drafter assets of [#713](#mtp-drafter-assets-with-the-real-weights-713) for 47 rows of the
+features of #691, and the values that the drafter class computes in float32 on the CPU from the same inputs. No asset
+was run here: the next work (#714) runs the two assets on these files and compares their outputs with these values.
+
+### Conditions
+
+- Apple M4 Max, 128 GiB, macOS 27.0 (26A428), Xcode 27.0 (27A266a). The tool ran in the converter environment of the
+  recipe (Python 3.11, torch 2.9.0, numpy 2.3.5, safetensors 0.7.0) with `HF_HUB_OFFLINE=1`, in one run that held the
+  shared machine lock from 2026-11-24 16:42:02 to 16:43:09 JST (67 s, on AC power with the battery at 100%; no
+  `coreai-verify`, `coreai-chat` or demo-app process was running). The times below are those of that run, not timing
+  measurements.
+- Commit 56d091f3 with no local changes; the sources of the tool, `mtp.py` and `mtp_native.py`, are the same in the
+  commit of this document.
+- Inputs: `google/gemma-4-31B-it-assistant@627c5ec1458b9086b841a91e0512fd31fd2fbbf1` (`assistant.json`, SHA-256
+  `0878b84df2892e4db2f019255f3f6f1f8bb5afcceda09c873f6262852bac160f`), the embedding table of
+  `google/gemma-4-31B-it@842da3794eaa0b77d5f08bae87a17459d91ff475` (`model.json`, SHA-256
+  `8729e7d4e1d4c9dcc8616bc968e9292f4fa35b952567c2a220aa3c8321ab9531`), every tensor rounded to float16, and the
+  records of #691 (`subset.json` SHA-256 `7ec2c60f8d453a3626f167d0a2187dcbbd4e056db70dab5ccc9adda4bfcc6dc9`, the input records
+  `a5606837d5cf300ea46fcdbb51e9380fbd69a5d0e0d5d6c027b39d4e4a260aa6` and the reference outputs `1d84643d3d623fabc4ad66645ce3f862994a4afc8a7f40d6091ca6984ad5f5a9`). `--steps 7`.
+
+### Rows
+
+`passed` is true and `problems` is empty: the unrolled drafts equal the tokens of the steps run one at a time in all 47
+rows, each of those tokens is the best token of its step, and every value is finite. The rows are those of
+`mtp.py run`, the first item of each of the 13 categories with the anchors of `anchors` (the anchors fall together for
+an item with a short output, so `ja-choice-0001` has one row and `ja-reading-0001` two). `w` is the length of the
+sliding-window keys and values of a row, the smaller of the anchor a and 1,025; the length n of the full-attention keys
+and values equals the anchor a.
+
+| Item | Rows | Anchors a (output index) | w | Input files (bytes) |
+|---|---:|---|---|---:|
+| `ja-choice-0001` | 1 | 91 (0) | 91 | 2,248,356 |
+| `ja-reading-0001` | 2 | 156 (0), 157 (1) | 156, 157 | 7,716,176 |
+| `code-gen-he-0001` | 4 | 176 (0), 239 (63), 303 (127), 366 (190) | 176, 239, 303, 366 | 26,688,160 |
+| `code-gen-mbpp-0001` | 4 | 202 (0), 225 (23), 248 (46), 271 (69) | 202, 225, 248, 271 | 23,296,672 |
+| `code-fix-0001` | 4 | 242 (0), 257 (15), 272 (30), 287 (45) | 242, 257, 272, 287 | 26,049,184 |
+| `extract-ja-0001` | 4 | 137 (0), 172 (35), 208 (71), 243 (106) | 137, 172, 208, 243 | 18,725,536 |
+| `long-ja-4k-0001` | 4 | 3,647 (0), 3,648 (1), 3,649 (2), 3,650 (3) | 1,025 | 186,776,240 |
+| `long-ja-16k-0001` | 4 | 14,875 (0), 14,876 (1), 14,878 (3), 14,879 (4) | 1,025 | 554,711,736 |
+| `synth-extract-0001` | 4 | 209 (0), 294 (85), 380 (171), 465 (256) | 209, 294, 380, 465 | 33,176,224 |
+| `synth-format-0001` | 4 | 120 (0), 129 (9), 138 (18), 147 (27) | 120, 129, 138, 147 | 13,171,360 |
+| `free-ja-0001` | 4 | 28 (0), 113 (85), 198 (170), 283 (255) | 28, 113, 198, 283 | 15,334,044 |
+| `synth-long-4k-0001` | 4 | 3,791 (0), 3,804 (13), 3,817 (26), 3,830 (39) | 1,025 | 192,084,656 |
+| `synth-long-16k-0001` | 4 | 15,345 (0), 15,372 (27), 15,399 (54), 15,426 (81) | 1,025 | 571,374,264 |
+
+The anchors a range from 28 to 15,426, w from 28 to 1,025 and n from 28 to 15,426.
+
+### Input files
+
+47 folders of 8 files, 376 files: the seven `.bin` files hold 1,671,296,888 B and the `inputs.json` files
+55,720 B, 1,671,352,608 B in all (the output folder is 1.6 GB). Each row has the seven inputs of
+the two assets with the types and shapes below; `input_ids` and `position_ids` hold the token at the anchor and the
+anchor.
+
+| Input | Type | Shape |
+|---|---|---|
+| `input_ids` | int32 | [1, 1] |
+| `hidden_states` | float16 | [1, 1, 5376] |
+| `position_ids` | int32 | [1, 1] |
+| `k_sliding`, `v_sliding` | float16 | [1, 1, 16, w, 256] |
+| `k_full`, `v_full` | float16 | [1, 1, 4, n, 512] |
+
+The five float inputs are the BF16 features taken through float32 and rounded to float16. The rounding changed these
+values (all rows together); a value that is not finite after the rounding would be a problem, and there is none:
+
+| Input | Elements | Changed by the rounding | Largest absolute difference | Not finite |
+|---|---:|---:|---:|---:|
+| `hidden_states` | 252,672 | 0 | 0 | 0 |
+| `k_full` | 322,850,816 | 18,005 | 2.98e-08 | 0 |
+| `k_sliding` | 94,846,976 | 38 | 2.98e-08 | 0 |
+| `v_full` | 322,850,816 | 1,582 | 2.98e-08 | 0 |
+| `v_sliding` | 94,846,976 | 633 | 2.98e-08 | 0 |
+
+Every difference is at most 2.98e-08, half the spacing of the float16 values below 6.10e-05; a BF16 value in the normal
+range of float16 is stored exactly, and the 20,258 values that changed are the ones below that range. The reference
+values below are computed from the rounded values.
+
+### Reference values
+
+| File | Type | Shape | Bytes | SHA-256 |
+|---|---|---|---:|---|
+| `drafts.bin` | int32 | [47, 7] | 1,316 | `310e87cfbec866f7c4115b48c507751d81de7d7e8112a6619017b7f06015688a` |
+| `logits.bin` | float32 | [47, 262144] | 49,283,072 | `2e7ca4e9a4aa8d408e32ec7d1a0ed5334b16e467c88d354f7999ac1ded56a958` |
+| `top2_ids.bin` | int32 | [47, 7, 2] | 2,632 | `2845464ffbced1b4b065820ea69cb1c2c2deef612554e17e22c55fc072fe9e1f` |
+| `top2_probabilities.bin` | float64 | [47, 7, 2] | 5,264 | `2d742aebb689059b9f78ff910675765b8d7426514feff2e0e1db6d1da992f9b7` |
+
+`logits.bin` holds the logits of the first step of each row over the whole vocabulary, `drafts.bin` the tokens of the
+unrolled drafter, and `top2_ids.bin` and `top2_probabilities.bin` the two best tokens and their probabilities (a softmax
+of temperature 1 in float64) of each of the seven steps run one at a time; equal logits are ordered by the smaller token
+ID. There is no `NaN` or infinity in `logits.bin` and `top2_probabilities.bin`.
+
+### Resources
+
+The tool took 26.34 s in the record (`load_s` 1.76 s for the table and the model, `rows_s` 24.58 s for the 47 rows and
+the files) and 67.91 s in all (`/usr/bin/time -l`); the checks of the files before and after the rows, the start of the
+process and the write of `record.json` are outside the record's times, and the time of each was not measured on its own.
+The largest resident set of the process was 19,380,781,056 B and the lifetime peak of its footprint 19,319,536,424 B; it
+had no swaps. The swap in use of the machine, 11,239.94 MB of 12,288 MB, was the same before and after the run.
+
+### Form that the verification CLI accepts
+
+`coreai-verify function` of #710, in the build that #713 used to check the form of its assets, was given the inputs of rows
+000 (the first row, `ja-choice-0001`, a = 91) and 046 (the longest full attention, `synth-long-16k-0001`, n = 15,426) for
+`verification.aimodel` with `verify_step` and for `distribution.aimodel` with `draft_7` of #713, with `v_full.bin` one
+byte short. In all four calls it accepted the function, the names, the types and the shapes of the seven inputs and
+stopped at the size of the file (`v_full.bin has 372735 bytes, but its shape and dtype need 372736.` for row 000 and
+`v_full.bin has 63184895 bytes, but its shape and dtype need 63184896.` for row 046, exit code 64), before it specialized
+the asset.
+
+### Limits
+
+- No asset was specialized or run; nothing here says that Core AI computes the drafter as the class does. The reference
+  values are those of the class in float32 on the CPU with the weights rounded to float16.
+- The five float inputs of the assets are the rounded values; the changes that the rounding made are in the table above.
+  The features themselves are those of #691: the original implementation in BF16 on MPS under teacher forcing.
+- After it writes a file, the tool opens the file once more and reads it to record its size and SHA-256; it does not rebuild
+  the arrays from the files or compare them with the values that it computed. The next work checks the sizes and SHA-256 of
+  the files against `record.json`.
+- Between its two checks of the files the tool opens the weights and the features again by their paths. A file that is
+  replaced in between is read as it was replaced, and the second check then finds a difference that is still there when
+  it runs (`failure.json` stays and `record.json` is not written); a change that was undone before then is not found.
+- An output folder that holds neither `record.json` nor `failure.json` is unfinished; the cases that are not guaranteed
+  are in the recipe README.
+- One run of this commit.
+
+### Sources
+
+| File | SHA-256 |
+|---|---|
+| `record.json` of the run | `e09d31ae19f0e945c8298985d4b5dbda9185b8f49cbdb51677c0ea1244522921` |
+
+~~~sh
+.local/conversion/upstream-gemma4-31b/coreai-models/.venv/bin/python -m Tools.Conversion.adapters.gemma4_31b.mtp_native \
+  inputs --model Tools/Conversion/recipes/gemma4_31b/model.json \
+  --assistant Tools/Conversion/recipes/gemma4_31b/assistant.json \
+  --snapshot .local/conversion/models/google--gemma-4-31B-it \
+  --assistant-snapshot .local/conversion/models/google--gemma-4-31B-it-assistant \
+  --records .local/conversion/gemma4_31b/spike-691/records \
+  --inputs .local/conversion/gemma4_31b/evaluation/G31-QC-v1-primary-inputs/inputs.jsonl \
+  --outputs .local/conversion/gemma4_31b/evaluation/runs/G31-QC-v1-primary-reference/outputs.jsonl \
+  --steps 7 --output .local/conversion/gemma4_31b/drafter-inputs
+~~~
+
+## MTP drafter assets run on Core AI against the reference values (#714)
+
+This section copies the numbers of the `comparison.json` that `mtp_native_compare.py` wrote for the MTP drafter
+`google/gemma-4-31B-it-assistant` ([Comparison of the assets with the reference
+values](../../../Tools/Conversion/recipes/gemma4_31b/README.md#comparison-of-the-assets-with-the-reference-values)): the
+two drafter assets of [#713](#mtp-drafter-assets-with-the-real-weights-713), run through `coreai-verify function` on the
+input files of [#716](#mtp-drafter-inputs-and-reference-values-716) for its 47 rows, and their outputs compared with the
+reference values of the drafter class.
+[`mtp-drafter-native-comparison-20261130.json`](mtp-drafter-native-comparison-20261130.json) holds `passed`, `steps`,
+`criteria`, `sources`, `assets` and `summary` of that `comparison.json` as they are, with its SHA-256, and for each row
+the number, `id`, `category`, `anchor`, `sliding` and `full`, the judgement of each asset and the `cached`,
+`specialize_s`, `load_s` and `call_s` that the verifier recorded; besides them, the conditions of the run and the sizes
+of the specialization cache, which the tool does not measure. It has no token IDs, text, local paths or environment
+variables, and it leaves out `output_index` and the `checks` and `problems` of the rows (every check is true and no row
+has a problem). The output folder of the run, with the outputs of the assets and the records of the verifier, stays in
+the local work directory.
+
+### Conditions
+
+- Mac16,6 (Apple M4 Max, 16 cores) with 128 GiB of memory, macOS 27.0 (26A428). The tool ran in the reference
+  environment of the recipe with `HF_HUB_OFFLINE=1`, in one run that held the shared machine lock from 2026-11-30
+  08:54:09 to 08:55:37 JST (88 s, on AC power with the battery at 100% when the lock was taken and when it was released;
+  no `coreai-verify`, `coreai-chat` or demo-app process and no other build was running). The times below are those of
+  that run, not timing measurements.
+- Commit 51468c03 with no local changes under `Tools`; the tool ran from an archive of the files of that commit, and
+  apart from the recipe README the files under `Tools` are the same in the commit of this document. The verifier was
+  `coreai-verify` built in release from `Tools/Verify` (SHA-256
+  `6b15142d055debe5d9e4e68f418a96f5db2c6132909e7ef4440707eabeceea81`); every run used the default compute units and
+  `expectFrequentReshapes` true, as the records of the verifier give.
+- Inputs: the assets of #713 (`export.json` SHA-256 `b707e9390d4712e4ee00cb08503867814aca190808d72ee804790be138de9690`),
+  `verification.aimodel` with `verify_step` (`main_hash`
+  `5378f7acc8e3cb34b2d056e61de6e78cf04c88cf9a134df07f9a3fdc6033f33e`) and `distribution.aimodel` with `draft_7`
+  (`main_hash` `f358241c28920457c377d62ea34e89bf22b889b8228c2f979674f820aa752144`), and the input files and reference
+  values of #716 (`record.json` SHA-256 `e09d31ae19f0e945c8298985d4b5dbda9185b8f49cbdb51677c0ea1244522921`) for 47 rows
+  of 13 items, made with `model.json` (SHA-256 `8729e7d4e1d4c9dcc8616bc968e9292f4fa35b952567c2a220aa3c8321ab9531`) and
+  `assistant.json` (SHA-256 `0878b84df2892e4db2f019255f3f6f1f8bb5afcceda09c873f6262852bac160f`). `--steps 7`. The tool
+  started the verifier 94 times, once for each row and asset, each time for three calls (`--repeat 3`); the
+  specialization cache of the verifier held no entry for either asset before the run.
+
+### Judgement
+
+The rules were fixed by #714 before the run. The two limits are those of `layer1` in the quality contract `G31-QC-v1`
+(`Tools/LLMEvaluation/contract.json`, SHA-256 `2ea7959c7fb532d8f108d23a72ad12d600df889793bfc7423c2e5583cc09efad`), which
+the tool reads; that no value may be non-finite and that a different best token may only be a near tie are fixed in the
+tool.
+
+- Verification (`verify_step`, one step): the logits of the asset over the whole vocabulary (float16) and the reference
+  logits of the class (float32) are taken to probabilities by a softmax in float64. No value of the logits of the asset
+  may be non-finite, the largest absolute difference of the probabilities (the probability error) must be at most 0.03,
+  and a different best token is allowed only as a near tie: the two best tokens are the same ones, and the reference
+  probabilities of the best token of the reference and of the best token of the asset differ by at most 0.01. The
+  divergence of the reference from the asset (KL) is recorded and not judged.
+- Distribution (`draft_7`, 7 unrolled steps): the draft tokens must be the unrolled drafts of the class, or at the first
+  step where they differ the token of the asset must be the second best token of the class and the two best
+  probabilities of the class differ by at most 0.01; the steps after the first difference are not compared.
+
+### Results
+
+`passed` is true, and no row and asset has a problem. The verification asset was compared at all 47 rows. No value was
+non-finite, the best token was that of the reference in all 47 rows (so no near tie and no other difference), the
+largest probability error was 2.77e-03 (row 43, `synth-long-16k-0001`, a = 15,345), the mean of the largest errors of
+the 47 rows 1.03e-04 and the largest divergence 1.93e-05, at the same row. The five rows with the largest probability
+errors:
+
+| Row | Item | a | w | Probability error | Divergence |
+|---:|---|---:|---:|---:|---:|
+| 43 | `synth-long-16k-0001` | 15,345 | 1,025 | 2.77e-03 | 1.93e-05 |
+| 32 | `synth-format-0001` | 129 | 129 | 7.75e-04 | 6.28e-06 |
+| 38 | `free-ja-0001` | 283 | 283 | 6.73e-04 | 4.08e-06 |
+| 31 | `synth-format-0001` | 120 | 120 | 3.79e-04 | 8.47e-07 |
+| 25 | `long-ja-16k-0001` | 14,878 | 1,025 | 2.38e-04 | 1.38e-06 |
+
+In the other 42 rows the probability error is at most 1.07e-06 (row 44).
+
+The distribution asset drafted at all 47 rows the tokens of the unrolled drafts of the class: 47 matches, no near tie
+and no mismatch, and no step that differs (`first_differences` is empty).
+
+### Resources
+
+After the run the specialization cache of the verifier held 4,592,268 KiB for the entry of `verification.aimodel` and
+4,592,624 KiB for that of `distribution.aimodel` (`du -sk` of each entry, 4.38 GiB each). The verifier records for each
+run whether the asset came from that cache (`cached`), the time of its specialization (`specialize_s`), the time from
+the query of the cache to the loaded function (`load_s`, which includes `specialize_s`) and the time of each of the
+three calls (`call_s`, each with the making of the seven input arrays and the reading of the outputs).
+
+Row 0, the first run of each asset, specialized it: `specialize_s` 2.84 s and `load_s` 3.26 s for `verify_step`, 2.29 s
+and 2.72 s for `draft_7`. The other 46 runs of each asset, each with its own lengths of the keys and values, took it
+from the cache (`cached` true, `specialize_s` 0); `load_s` was 0.43 to 0.48 s (median 0.44 s) for `verify_step` and 0.44
+to 0.55 s (median 0.45 s) for `draft_7`. The second and third calls of the runs, in ms: the medians of the second and of
+the third call over the rows of each range of anchors and, in parentheses, the smallest and the largest of both.
+
+| Anchors a | Rows | w | `verify_step` | `draft_7` |
+|---|---:|---|---:|---:|
+| 28 to 465 | 31 | a | 6.6, 5.6 (4.0 to 7.5) | 18.4, 18.2 (17.7 to 19.3) |
+| 3,647 to 3,830 | 8 | 1,025 | 9.3, 7.7 (6.4 to 10.9) | 23.6, 23.4 (22.9 to 24.0) |
+| 14,875 to 15,426 | 8 | 1,025 | 15.5, 12.8 (12.2 to 18.8) | 35.7, 34.8 (33.2 to 37.0) |
+
+The first call of each run took longer: 150.5 to 269.5 ms for `verify_step` in rows 1 to 46 and 1,053.2 ms in row 0, and
+263.7 to 342.8 ms for `draft_7` in all 47 rows. The cause was not examined.
+
+### Limits
+
+- One run; the times are those of that run and are not judged. Each run of the verifier had one length of the keys and
+  values for its three calls; the time of calls whose lengths change from call to call in one process, and the
+  connection with the target of all 60 layers, are later work. The target (31B) was not loaded, only the two drafter
+  assets.
+- The rows are the 47 rows of 13 items of #716, the first item of each category; a pass says that the assets are within
+  the limits of the class on these rows and nothing about other inputs. The reference values are those of the class in
+  float32 on the CPU with the weights rounded to float16, from the inputs of #716, whose float inputs are the BF16
+  features of #691 rounded to float16.
+- `post_projection`, the second output of `verify_step`, is checked by its size and SHA-256 against the record of the
+  verifier; its values are not judged, as there are no reference values for it.
+- The limits of the checks of the tool (a file that is replaced between its two checks and put back is not found) are in
+  the recipe README.
+
+### Sources
+
+| File | SHA-256 |
+|---|---|
+| `comparison.json` of the run | `4477203de3c1ef7c4b31908a1546d64b2db541c04f0e8fc537ff6f409e07e227` |
+
+The tool is `Tools/Conversion/adapters/gemma4_31b/mtp_native_compare.py` of #714 (PR #733).
+[`mtp-drafter-native-comparison-20261130.json`](mtp-drafter-native-comparison-20261130.json) was made from this
+`comparison.json`, the work log of the run and the records of the verifier; the machine and the OS were read on the same
+Mac after the run, whose OS build is the one that the work log recorded.
+
+~~~sh
+.local/conversion/gemma4_31b/.venv/bin/python -m Tools.Conversion.adapters.gemma4_31b.mtp_native_compare \
+  --model Tools/Conversion/recipes/gemma4_31b/model.json \
+  --assistant Tools/Conversion/recipes/gemma4_31b/assistant.json \
+  --reference .local/conversion/gemma4_31b/drafter-inputs \
+  --records .local/conversion/gemma4_31b/spike-691/records \
+  --inputs .local/conversion/gemma4_31b/evaluation/G31-QC-v1-primary-inputs/inputs.jsonl \
+  --outputs .local/conversion/gemma4_31b/evaluation/runs/G31-QC-v1-primary-reference/outputs.jsonl \
+  --export .local/conversion/gemma4_31b/drafter-assets \
+  --verifier Tools/Verify/.build/release/coreai-verify \
+  --steps 7 --output .local/conversion/gemma4_31b/drafter-comparison
+~~~
+
+## Speculative generation with the MTP drafter on the evaluation items, all 60 layers (#748)
+
+This section copies the numbers of the report that `evaluationItemsWithTheDrafterAsset` in `SpeculationEvaluationTests`
+wrote ([The evaluation items check](../../gemma4-31b-engine-checks.md#the-evaluation-items-check)) for the 8-bit asset
+of all 60 layers of the target and the drafter asset of [#713](#mtp-drafter-assets-with-the-real-weights-713). The
+speculation loop with the drafter generated the outputs of the 88 items of the numerical checks of [contract
+§4](../../specs/gemma4-31b-quality-contract.md#4-layer-1-numerical-checks), and the test compared the logits of the loop
+at every decided position with those of a new engine forced along the decided tokens.
+[`mtp-speculation-items-20261130.json`](mtp-speculation-items-20261130.json) holds `passed`, `limits`, `overall`,
+`bands`, `drafter_calls`, `draft_count`, `sequential_read` and `stop_tokens` of that report as they are, and its memory
+and loads under shorter names, with its SHA-256; the conditions of the run; the acceptance of the 48 items of #691 by
+category beside the values of #691 from [Accepted drafts on the teacher path](#accepted-drafts-on-the-teacher-path); the
+sums behind the times below (`time_sums`); and for each item one line, an array of the values of the report in the order
+of `item_columns`: the id, band, input and output tokens, stop and verdict, the comparison, the rounds, drafts, accepted
+drafts and round tokens, the times and drafter calls, and the key-value capacities of both stages. Besides the three
+stop tokens of contract §5 it has no token IDs, and it has no text or local paths; it leaves out the first mismatch and
+the first decided token that is not the top-1 token of the speculative row of each item, which no item has. The report,
+the input file and the scripts that made the JSON and checked this section stay in the local work directory.
+
+### Conditions
+
+- Mac16,6 (Apple M4 Max, 16 cores) with 128 GiB of memory, macOS 27.0 (26A428). The test ran built in release, at commit
+  `ac9895e62e53e7640b36cecea8aba729659d15ee` with no local changes (the head of PR #749, whose tree is that of its
+  squash commit 9242310b on main), in one run that held the shared machine lock from 2026-11-30 21:15:59 to 22:06:12 JST
+  (3,014 s). It took the lock only when the lock was free, on AC power, and no build, test, `coreai-verify`,
+  `coreai-chat` or demo-app process was running; the battery was at 98% when it took the lock and at 86% when it
+  released it, on AC power at both ends.
+- The specialization cache of the test held no entry for either asset before the run. After it, the entries that the run
+  had made took 37,701,268 KiB for the target and 4,586,996 KiB for the drafter (`du -sk`), and the run removed them.
+- Target: the 8-bit asset of all 60 layers with the functions `main` and `prefill`, bundle
+  `gemma4_31b_l60_8bit_main_prefill` with `main_hash`
+  `f33d2722e57b6add2a3e24a8cba76b742e189cd53cfbf398d2c2e42d2df560da`; its export is not part of this record. Drafter:
+  `distribution.aimodel` of #713 (`export.json` SHA-256
+  `b707e9390d4712e4ee00cb08503867814aca190808d72ee804790be138de9690`) with `draft_7` (`main_hash`
+  `f358241c28920457c377d62ea34e89bf22b889b8228c2f979674f820aa752144`, as in [the run of
+  #714](#mtp-drafter-assets-run-on-core-ai-against-the-reference-values-714)), up to 7 drafts in a round.
+- Inputs: a file of 88 items (SHA-256 `3ccac4e49b76688a6dbdccf1df8660baad830faff4eccd813894d0e0d97e3c84`), the items
+  that `chosen` of `Tools/LLMEvaluation/layer1.py` takes from the primary set of `G31-QC-v1` for contract §4: 71, 1, 12
+  and 4 of them in the bands 1–512, 513–2,048, 2,049–4,096 and 4,097–16,896, with 28 to 15,379 input tokens (116,705 in
+  all), the 48 items of #691 among them. The output limit of each item was its `max_new_tokens` (8 to 512, 23,872 in
+  all), the stop tokens were 1, 106 and 50 of contract §5, and the decoding was greedy. The test ran the items in
+  ascending order of their input token count.
+- Stages: the speculative stage read each input with `main` only and generated every item with one engine and the
+  drafter. The sequential stage read each input on a new engine with the `prefill` function and its last token with
+  `main` (`sequential_read` `function`, the default of the test), and then forced the decided tokens with `step`.
+
+### Judgement
+
+The rules and their limits were fixed by #748 before the run: the rule of contract §4 for the same assets called
+differently, at every decided position, a stop token included. The test holds the limits (0.03, 0.01 and 8 ticks), and
+the report repeats them.
+
+- At each position the probability error is the largest |p − q| over the vocabulary of the two softmaxes at
+  temperature 1. A position is a mismatch unless the top-1 token of the sequential row is the decided token, or only
+  the top-2 tokens are swapped and on each side the logit distance between its top-2 tokens is within 8 float16 ticks
+  (a near-tie swap, `StateCheck`).
+- An item passes when neither stage threw for it, it has as many compared positions as decided tokens and at least one,
+  no row has a non-finite value, the probability error is at most 0.03 at every position, no position is a mismatch, and
+  every decided token is the top-1 token of its speculative row.
+- A band of input token counts passes when all its items pass and the mean of the probability error over all positions
+  of all its items is at most 0.01. The run passes when at least one band has items, every band with items passes, and
+  the run did not stop on an error.
+- Because the sequential stage forces the decided tokens, the positions after a different top-1 token are compared too.
+  The positions are those of the speculative output, not of the reference outputs as in the layer-1 runs of contract §4,
+  and they are not limited to the first 128 of an item.
+
+### Results
+
+`passed` is true: the 88 items and the four bands passed, and no item had an error. At the 8,208 decided positions no
+value was non-finite, no position was a mismatch or a near-tie swap, and every decided token was the top-1 token of its
+speculative row.
+
+| Band | Items | Positions | Largest probability error | Mean probability error | Mismatches | Near-tie swaps | Non-finite | Verdict |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 1–512 | 71 | 7,408 | 1.47e-02 | 1.79e-04 | 0 | 0 | 0 | passed |
+| 513–2,048 | 1 | 144 | 3.88e-03 | 1.48e-04 | 0 | 0 | 0 | passed |
+| 2,049–4,096 | 12 | 464 | 9.28e-03 | 9.12e-05 | 0 | 0 | 0 | passed |
+| 4,097–16,896 | 4 | 192 | 9.30e-03 | 1.99e-04 | 0 | 0 | 0 | passed |
+| all | 88 | 8,208 | 1.47e-02 | 1.74e-04 | 0 | 0 | 0 | passed |
+
+81 items stopped on a stop token and 7 at their output limit of 256 tokens, all of them `free-ja`; the outputs have 2 to
+361 tokens, 8,208 in all. The largest probability error, 1.47e-02, is that of `free-ja-0002` (30 input tokens). The
+largest absolute logit difference, 3.89, was at output position 143 (counted from 0) of `code-gen-he-0005`, at a
+vocabulary entry far from the top: −2.86 and rank 2,021 in the sequential row, −6.75 and rank 43,533 in the speculative
+row (the rank is 1 + the number of larger logits; the report does not name the entry). In each of the other 87 items it
+was at most 1.25 (`code-gen-he-0001`).
+
+### Accepted drafts
+
+The 48 items of #691, by the categories of its `subset.json`. Rounds are the provisional reads of the loop after the
+input, and tokens are its round tokens: for each item min(output tokens, rounds + accepted drafts), the anchor of each
+round and its accepted drafts up to the end of the output, which is how #691 counts them.
+
+| Category | Items | Rounds | Tokens | Tokens per round | #691: rounds, tokens, tokens per round |
+|---|---:|---:|---:|---:|---|
+| ja-choice | 4 | 4 | 8 | 2.0000 | 4, 8, 2.0000 |
+| ja-reading | 4 | 4 | 20 | 5.0000 | 4, 20, 5.0000 |
+| code-gen-he | 4 | 82 | 589 | 7.1829 | 82, 589, 7.1829 |
+| code-gen-mbpp | 4 | 118 | 784 | 6.6441 | 113, 751, 6.6460 |
+| code-fix | 4 | 43 | 276 | 6.4186 | 39, 263, 6.7436 |
+| extract-ja | 6 | 75 | 563 | 7.5067 | 75, 563, 7.5067 |
+| long-ja-4k | 2 | 2 | 8 | 4.0000 | 2, 8, 4.0000 |
+| long-ja-16k | 1 | 1 | 6 | 6.0000 | 1, 6, 6.0000 |
+| synth-extract | 4 | 91 | 680 | 7.4725 | 96, 736, 7.6667 |
+| synth-format | 6 | 63 | 187 | 2.9683 | 58, 181, 3.1207 |
+| free-ja | 4 | 356 | 1,022 | 2.8708 | 348, 1,023, 2.9397 |
+| synth-long-4k | 3 | 26 | 174 | 6.6923 | 27, 174, 6.4444 |
+| synth-long-16k | 2 | 40 | 182 | 4.5500 | 41, 182, 4.4390 |
+| all | 48 | 905 | 4,499 | 4.9713 | 890, 4,504, 5.0607 |
+
+The reading was fixed by #748 before the run: if the 48 items give at least 0.8 times the 5.0607 tokens per round of
+#691, the inputs of the drafter (the keys and values and the output of the final norm of the target) are read as
+connected as in the original implementation; below 0.5 times, the connection or the quantization is examined in another
+unit; in between, the difference is recorded as one of the quantization and the output path. The 48 items gave 4.9713
+tokens per round, 0.982 times that of #691, so the connection is read as that of the original implementation.
+
+The values of #691 come from the original implementation in BF16 on the teacher path (its reference outputs), while this
+run used the Core AI assets of the target in 8-bit and of the drafter, on the output of the target asset itself. A
+category can differ for any of these reasons; 6 of the 13 categories have the rounds and tokens of #691. Over all 88
+items, 1,597 rounds advanced 8,196 tokens, 5.1321 tokens per round, and 6,667 of the 11,124 drafts were accepted.
+
+### Time
+
+The times are records of this run, not pass conditions and not a performance comparison under fixed conditions. By band,
+from the sums over its items (`time_sums` in the JSON):
+
+| Band | Input read, tokens/s: `main` only, `prefill` function | Seconds to the first logits, sum: speculative, sequential | Verification per round, ms | Drafter per call, ms | Copies per round, ms | Per output token, ms: speculative, sequential `step` |
+|---|---|---|---:|---:|---:|---|
+| 1–512 | 104, 103 | 107.2, 102.5 | 195.7 | 22.2 | 0.4 | 42.7, 84.3 |
+| 513–2,048 | 139, 138 | 4.8, 4.8 | 194.8 | 26.8 | 1.3 | 38.7, 88.5 |
+| 2,049–4,096 | 139, 149 | 324.4, 301.5 | 179.0 | 41.6 | 3.2 | 38.6, 97.1 |
+| 4,097–16,896 | 129, 140 | 471.3, 431.2 | 208.2 | 47.3 | 9.0 | 57.9, 109.0 |
+| all | 130, 139 | 907.8, 840.1 | 195.2 | 23.9 | 0.8 | 42.8, 85.7 |
+
+- Input read: the speculative stage reads all but the last input token with `main` (the difference of `Engine.Stats`;
+  the loop reads the last one in a provisional read), and the sequential stage the whole input, all but the last token
+  with the `prefill` function and the last with `main`; input tokens over seconds.
+- Seconds to the first logits: from just before the input is read to when the logits of the first output position are in
+  hand as an array, the same range on both stages (`first_logits_seconds`), summed over the items. With `main` only they
+  were 1.05, 1.01, 1.08 and 1.09 times those with the `prefill` function in the four bands, 1.08 over all items. The
+  input read of each of the four items of 14,875 to 15,379 input tokens took 114.9 to 121.3 s with `main` only and 105.3
+  to 110.3 s with the `prefill` function.
+- Verification: the provisional reads of the rounds, with copying out the rows of logits and outputs of each call, per
+  round. Drafter: per call; every round called the drafter (1,597 calls in 1,597 rounds), and the first call of the
+  process is in 1–512. Copies: the copies of the states for the drafter, per round.
+- Per output token: speculative, the verification, drafter and copy seconds over all output tokens (the seconds do not
+  include the input read, after which the first token is chosen); sequential, the `step` seconds over the `step` calls
+  (one fewer than the output tokens of each item), without reading the logits out.
+
+The key-value capacity after each item was the same on both stages for all 88 items:
+
+| Key-value capacity | Items | Bands | Mean `step` of an item, ms: median (smallest to largest) |
+|---:|---:|---|---|
+| 512 | 61 | 1–512 | 82.6 (79.8 to 89.7) |
+| 1,024 | 11 | 1–512 (10), 513–2,048 (1) | 85.4 (80.7 to 88.5) |
+| 4,096 | 12 | 2,049–4,096 | 90.3 (83.0 to 103.3) |
+| 16,384 | 4 | 4,097–16,896 | 96.6 (87.7 to 115.3) |
+
+The drafter calls of the run: 1,597, at positions 28 to 15,476. The first call of the process took 1,321.6 ms and the
+others 20.5 ms at the median. After it, the slowest were the first calls of 27 items, 134.7 to 212.1 ms, the largest
+that of `synth-long-16k-0002`, the item with the longest input; every other call took at most 44.3 ms. The cause was not
+examined.
+
+Memory of the process, `phys_footprint` and resident size in GiB: 0.7 and 36.6 at the first drafter call, 56.1 and 43.8
+at the end of the speculative stage (both assets loaded and every decided row of logits kept), 38.7 and 47.6 at the end
+of the sequential stage, and 18.3 and 4.8 after the engines and the drafter were dropped.
+
+Loads: the engine of the speculative stage took 109.1 s and the drafter 1.9 s, 98.5 s and 1.4 s of them for their
+specializations, which the cache did not hold; the engine of the sequential stage took 60.8 s with the specialization
+from the cache.
+
+#748 ran the test twice with the same assets, input file and rules. The first run, at commit
+`23f8000e471d20d745d4c73c4e5af2d1dde4a7bc`, held the lock from 19:52:56 to 20:42:22 JST (2,966 s). Its report lacks
+three records that the commit of the second run added after a review, without changing the verdict:
+`first_logits_seconds` on both stages and the key-value capacity of the sequential stage. Apart from the times, the
+memory and those three records, every value of the two reports is the same: the verdicts, the comparisons, the stops,
+the rounds, the drafts and the accepted drafts of all 88 items, and the sums of the bands and of the run. The sums of
+the times over the items of the second run differ from those of the first by +3.3% (input read with `main` only), +2.0%
+(with the `prefill` function), −0.1% (verification), −2.1% (drafter), −2.5% (copies) and +0.3% (`step`). The tables
+above are from the second run.
+
+### Limits
+
+- One Mac and one run for these numbers. The first run is a run of the same assets and input, not an independent
+  repetition, and two runs are too few to estimate the spread of the times.
+- The 8-bit asset only; the FP16 asset of all 60 layers was not run. Greedy decoding only.
+- The check compares two ways of calling the same 8-bit asset; a pass says nothing about the agreement of the 8-bit
+  asset with the BF16 reference.
+- The times are not a performance comparison under fixed conditions: the primary metric of contract §9 (the median total
+  completion time of a single conversation, warm, with 4,096 input tokens, 256 output tokens and greedy decoding) is
+  measured in a later unit. The speculative rerun of the primary set (1,250 items) is another later unit.
+- The run does not separate the effects of the quantization, of the output path and of the drafter asset on the
+  acceptance.
+
+### Sources
+
+| File | SHA-256 |
+|---|---|
+| Report of the second run | `59e63071d89de7f0b18b2ed341b417225a4e55cbda4560961bcd6daa3c89d1dd` |
+| Report of the first run | `e702301e5b95d38920104a125e7d01d802b5f14c9270644c0a99e78a3746e250` |
+| Input file of the 88 items | `3ccac4e49b76688a6dbdccf1df8660baad830faff4eccd813894d0e0d97e3c84` |
+| `subset.json` of #691 | `7ec2c60f8d453a3626f167d0a2187dcbbd4e056db70dab5ccc9adda4bfcc6dc9` |
+
+The test is `SpeculationEvaluationTests.evaluationItemsWithTheDrafterAsset` of #748 (PR #749); [The evaluation items
+check](../../gemma4-31b-engine-checks.md#the-evaluation-items-check) describes how to run it, its rules and its report.
+[`mtp-speculation-items-20261130.json`](mtp-speculation-items-20261130.json) was made by a script from the report of the
+second run, the work log of the runs, `subset.json` of #691, the summary of the input file and the table of #691 in this
+record, and another script checked the numbers of this section against them; the machine and the OS were read on the
+same Mac after the run, which had not restarted since before it.
+
+~~~sh
+swift build --package-path CoreAISamplesKit --force-resolved-versions -c release --build-tests -Xswiftc -enable-testing
+COREAI_SPECULATION_BUNDLE=<the 8-bit bundle of all 60 layers> \
+  COREAI_SPECULATION_DRAFTER=<distribution.aimodel of #713> \
+  COREAI_SPECULATION_ITEMS=<the input file> COREAI_SPECULATION_ITEMS_REPORT=<new report.json> \
+  swift test --package-path CoreAISamplesKit --force-resolved-versions -c release --skip-build \
+  -Xswiftc -enable-testing --filter SpeculationEvaluationTests.evaluationItemsWithTheDrafterAsset
+~~~
+
+## Performance of the 8-bit asset of all 60 layers without speculation and with the MTP drafter (#761)
+
+These values are preliminary. The 8-bit asset is not an eligible candidate of [contract
+§9](../../specs/gemma4-31b-quality-contract.md#9-choosing-a-candidate), because its quality verdict is provisional, so
+the values are recorded and reported and are not used for the selection ([plan
+§2](../../specs/gemma4-31b-performance-plan.md#2-configurations-and-eligibility)).
+
+This section copies the numbers of `performance-summary` ([Performance
+summary](../../../Tools/LLMEvaluation/README.md#performance-summary)) for the records that `oneProcessOfThePlan` in
+`PerformanceTests` wrote ([Performance plan](../../gemma4-31b-engine-checks.md#performance-plan)) under the performance
+comparison plan `G31-PP-v1`, and the values that #761 added from the same records and from the log of the runs.
+[`performance-w8-20261201.json`](performance-w8-20261201.json) holds the output of the tool as it is (`summary`) with
+its SHA-256, the conditions, the processes with their times of day, battery, monitor values, loads and memory
+(`processes`, `locks`, `cold_to_round1_seconds`), the order-effect note (`order_effect`), the totals by input kind
+(`by_kind`), the sums of the speculation rounds (`speculation_sums`) and the records of round 3 before its rerun
+(`round3_before_rerun`). It has no token IDs, text or local paths. The records, the input file, the log and the scripts
+that made the JSON and checked this section stay in the local work directory.
+
+### Conditions
+
+- Mac16,6 (Apple M4 Max, 16 cores) with 128 GiB of memory, macOS 27.0 (26A428). The test ran built in release at commit
+  `571d195f2652adeb1b40b296e47be6b9564b1229` with no local changes; its parent
+  `341016a84aee6df697124a33fa0efa077e426844` is the main branch with the test of #758.
+- Configurations (plan §2): `w8`, the 8-bit asset of all 60 layers with the functions `main` and `prefill` (`main_hash`
+  `f33d2722e57b6add2a3e24a8cba76b742e189cd53cfbf398d2c2e42d2df560da`), without speculation, reading the input with the
+  `prefill` function; and `w8-mtp7`, the same asset with the drafter asset of #713 (`draft_7`, `main_hash`
+  `f358241c28920457c377d62ea34e89bf22b889b8228c2f979674f820aa752144`), up to 7 drafts in a round, reading the input with
+  `main` only. Both are `preliminary`. Model revision `842da3794eaa0b77d5f08bae87a17459d91ff475`.
+- Inputs: the 24 inputs of plan §3, rebuilt with `performance-inputs --check` (`inputs.jsonl` SHA-256
+  `03bb405a99e00cf06824c97078785021a9194eabfc5271494a7bbd69a6524c34`, the value of `sets/performance.json`). Plan
+  document SHA-256 `d00dad3ef33d2ac6488bc15d00342d62b3dd67e343e9aa32b7ff3962144cfcea`.
+- Order (plan §5, §6 and §9): cold `w8`, then the cache entry of the main asset removed, cold `w8-mtp7`; round 1 `w8`
+  then `w8-mtp7`, round 2 `w8-mtp7` then `w8`, round 3 `w8` then `w8-mtp7`; sampling `w8` then `w8-mtp7`. One process at
+  a time, each stage under the shared machine lock, taken only when no build, test, model or demo-app process ran: cold
+  05:38:46–05:43:58 (312 s); round 1 05:43:58–06:45:41 (3,703 s); round 2 06:45:41–07:48:00 (3,739 s); round 3
+  07:48:00–08:20:17 (1,937 s); round 3 (rerun) 08:52:16–09:54:08 (3,712 s); sampling 09:54:18–10:09:55 (937 s). Before
+  the cold stage the specialization cache of the test held no entry for either asset. Each cold process missed every
+  asset that it loads, without a cache query error: cold `w8` the main asset, and cold `w8-mtp7` the main asset and the
+  drafter. Every warm process hit the assets that it loads.
+- Round 3 was run again. The first run stopped before round 3 `w8-mtp7` because the battery was at 39% and a process
+  starts only at 40% or more. The rerun of the whole round (both configurations, records `-retry1`) was decided by the
+  rule of the issue at 08:23:19 JST, before any value was read and before the battery was charged. It started at
+  08:52:16 JST, after the battery had reached 80%, and the sampling stage followed. The summary uses the 10 other record
+  files: round 3 is the rerun. The records of the first round 3 `w8` are kept and shown in [Round 3 before the
+  rerun](#round-3-before-the-rerun).
+- Power: AC power at every check and monitor sample, through a 68 W adapter, which did not cover the load: the battery
+  fell from 99% to 39% from 05:38:46 to 08:20:17 JST (cold, rounds 1 and 2 and the first round 3 `w8`), and from 81% to
+  55% from 08:52:16 to 10:09:55 JST (the rerun of round 3 and sampling). `pmset -g therm` recorded no thermal,
+  performance or CPU power warning before or after any process, and `powermode` was 2 throughout.
+- `performance-summary` found no reason that makes a record incomplete: the comparison and the five records
+  (`greedy-512`, `greedy-4096`, `greedy-16384`, `sampling` and `cold`) are complete, and every conversation of the 11
+  processes confirmed 256 tokens without an error.
+
+### Processes
+
+`Load` is `total_seconds` of the loads of the process row; the seconds of a process are those of the run script, from
+the start of `swift test` to its end. Battery is the value before and after the process, and the memory free minimum and
+the swap growth come from the monitor samples every 30 s. The lifetime peak footprint is that of the process row
+(`/usr/bin/time` measured `swift test`, not the test process).
+
+| Process | Records | Start–end, JST | Seconds | Conversations | Cached: main, drafter | Load, s: main, drafter | Battery, %: start → end | Memory free, minimum % | Swap growth, B | Lifetime peak footprint, GiB |
+|---|---|---|---|---|---|---|---|---|---|---|
+| cold, `w8` | `w8-cold.jsonl` | 05:38:46–05:41:29 | 163 | 1 | false, – | 105.067, – | 99 → 99 | 58 | 0 | 11.65 |
+| cold, `w8-mtp7` | `w8-mtp7-cold.jsonl` | 05:41:29–05:43:58 | 149 | 1 | false, false | 84.379, 7.064 | 99 → 99 | 59 | 0 | 14.46 |
+| round 1, `w8` | `w8-r1.jsonl` | 05:43:58–06:16:53 | 1,975 | 27 | true, – | 9.640, – | 99 → 88 | 51 | 0 | 26.81 |
+| round 1, `w8-mtp7` | `w8-mtp7-r1.jsonl` | 06:16:53–06:45:41 | 1,728 | 27 | true, true | 23.014, 4.262 | 88 → 77 | 19 | 1,182,856,643 | 62.24 |
+| round 2, `w8-mtp7` | `w8-mtp7-r2.jsonl` | 06:45:41–07:14:59 | 1,758 | 27 | true, true | 61.802, 4.186 | 77 → 66 | 25 | 0 | 62.11 |
+| round 2, `w8` | `w8-r2.jsonl` | 07:14:59–07:48:00 | 1,981 | 27 | true, – | 55.899, – | 66 → 54 | 51 | 0 | 28.20 |
+| round 3 (before the rerun), `w8` | `w8-r3.jsonl` | 07:48:00–08:20:17 | 1,937 | 27 | true, – | 16.234, – | 54 → 39 | 51 | 0 | 27.50 |
+| round 3 (rerun), `w8` | `w8-r3-retry1.jsonl` | 08:52:16–09:25:24 | 1,988 | 27 | true, – | 13.967, – | 81 → 73 | 52 | 0 | 25.79 |
+| round 3 (rerun), `w8-mtp7` | `w8-mtp7-r3-retry1.jsonl` | 09:25:24–09:54:08 | 1,724 | 27 | true, true | 28.383, 4.107 | 73 → 59 | 20 | 1,108,669,890 | 59.58 |
+| sampling, `w8` | `w8-sampling.jsonl` | 09:54:18–10:03:08 | 530 | 9 | true, – | 62.179, – | 59 → 58 | 55 | 0 | 15.53 |
+| sampling, `w8-mtp7` | `w8-mtp7-sampling.jsonl` | 10:03:08–10:09:55 | 407 | 9 | true, true | 8.900, 4.511 | 58 → 55 | 51 | 0 | 30.88 |
+
+Round 1 `w8` started 0 s after cold `w8-mtp7` ended, and round 1 `w8-mtp7` 1,975 s after it.
+
+### Primary metric
+
+The median total time of the 24 greedy conversations with 4,096 input tokens (8 inputs × 3 rounds) and its raw range
+(plan §8):
+
+| Configuration | Eligibility | Median, s | Minimum, s | Maximum, s |
+|---|---|---|---|---|
+| `w8` | preliminary | 49.868 | 48.300 | 52.918 |
+| `w8-mtp7` | preliminary | 37.319 | 34.406 | 47.505 |
+
+Both configurations are preliminary, so the selection of contract §9 has no target and chooses nothing. With every
+configuration treated as eligible, `if_all_eligible` of the tool chooses `w8-mtp7` by `smallest_primary_metric` (the
+ranges do not overlap); this is a reference, not a selection.
+
+### Order effect
+
+The issue fixed this note before the results were read. T1, T2 and T3 are the per-round medians of the 8 measured
+conversations, and the note applies to the total time with 4,096 input tokens when T1 / max(T2, T3) is above 1.15 (round
+1 runs right after the cold stage). The other rows are for reference. Neither ratio is above 1.15, so the note does not
+apply. The note is not a reason to exclude, correct or rerun anything.
+
+| Configuration | Value, input tokens | T1, s | T2, s | T3, s | T1 / max(T2, T3) |
+|---|---|---|---|---|---|
+| `w8` | total, 4,096 (the note) | 49.949 | 49.727 | 50.406 | 0.991 |
+| `w8` | total, 512 | 28.250 | 24.750 | 25.750 | 1.097 |
+| `w8` | total, 16,384 | 139.071 | 137.983 | 141.232 | 0.985 |
+| `w8` | prefill, 512 | 3.679 | 3.427 | 3.511 | 1.048 |
+| `w8` | prefill, 4,096 | 25.675 | 25.626 | 25.990 | 0.988 |
+| `w8` | prefill, 16,384 | 112.021 | 111.130 | 113.975 | 0.983 |
+| `w8-mtp7` | total, 4,096 (the note) | 38.279 | 37.319 | 35.789 | 1.026 |
+| `w8-mtp7` | total, 512 | 12.074 | 12.277 | 12.104 | 0.983 |
+| `w8-mtp7` | total, 16,384 | 133.109 | 131.785 | 136.004 | 0.979 |
+| `w8-mtp7` | prefill, 512 | 3.103 | 3.136 | 3.144 | 0.987 |
+| `w8-mtp7` | prefill, 4,096 | 27.488 | 27.570 | 26.669 | 0.997 |
+| `w8-mtp7` | prefill, 16,384 | 119.754 | 119.113 | 121.379 | 0.987 |
+
+### Times by length
+
+Greedy, median [raw minimum–maximum] of the 24 conversations of each length (plan §7 and §9):
+
+| Configuration | Input tokens | Prefill, s | TTFT, s | Decode, ms/token | Total, s | Prefill rate, tokens/s |
+|---|---|---|---|---|---|---|
+| `w8` | 512 | 3.461 [3.255–3.921] | 3.461 [3.255–3.921] | 87.30 [82.99–100.10] | 25.750 [24.557–29.256] | 148.0 |
+| `w8-mtp7` | 512 | 3.135 [3.059–3.373] | 3.135 [3.059–3.373] | 35.29 [28.54–64.12] | 12.157 [10.424–19.679] | 163.3 |
+| `w8` | 4,096 | 25.702 [25.021–27.499] | 25.702 [25.021–27.499] | 94.67 [91.29–100.33] | 49.868 [48.300–52.918] | 159.4 |
+| `w8-mtp7` | 4,096 | 27.407 [26.444–29.265] | 27.407 [26.444–29.265] | 36.67 [30.68–77.90] | 37.319 [34.406–47.505] | 149.5 |
+| `w8` | 16,384 | 111.957 [110.206–117.211] | 111.957 [110.206–117.211] | 106.19 [104.48–112.30] | 139.210 [136.980–145.823] | 146.3 |
+| `w8-mtp7` | 16,384 | 119.746 [116.323–131.990] | 119.747 [116.323–131.990] | 50.69 [34.42–84.95] | 132.702 [127.049–145.491] | 136.8 |
+
+Sampling with the distributed defaults (`Sampler(mode: topKThenTopP(64, 0.95), temperature: 1.0)`, seed 20261130), the 8
+inputs with 4,096 tokens in one round; the ratios are the medians over those of `greedy-4096`:
+
+| Configuration | Prefill, s | TTFT, s | Decode, ms/token | Total, s | Decode ÷ greedy | Total ÷ greedy |
+|---|---|---|---|---|---|---|
+| `w8` | 26.312 [25.626–26.584] | 26.313 [25.626–26.586] | 98.71 [92.91–99.44] | 51.466 [49.347–51.573] | 1.043 | 1.032 |
+| `w8-mtp7` | 29.104 [26.476–31.378] | 29.105 [26.476–31.379] | 45.85 [35.39–76.34] | 40.993 [38.192–48.221] | 1.250 | 1.098 |
+
+Cold, the first input of the 4,096 base order, greedy, in the process that specialized the assets; the loads separate
+the specialization from the whole load:
+
+| Configuration | Main asset: specialization, load, s | Drafter: specialization, load, s | Prefill, s | TTFT, s | Decode, ms/token | Total, s |
+|---|---|---|---|---|---|---|
+| `w8` | 95.464, 105.067 | – | 24.146 | 24.147 | 90.15 | 47.134 |
+| `w8-mtp7` | 75.015, 84.379 | 6.622, 7.064 | 25.597 | 25.597 | 77.44 | 45.344 |
+
+### Inputs
+
+`w8-mtp7` minus `w8`, total seconds with 4,096 input tokens; inputs whose median difference is positive (slower with
+speculation): 0 of 8.
+
+| Input | Round 1, s | Round 2, s | Round 3, s | Median, s |
+|---|---|---|---|---|
+| `perf-free-ja-4096-01` | -4.129 | -2.255 | -7.817 | -4.129 |
+| `perf-free-ja-4096-02` | -4.933 | -2.856 | -3.906 | -3.906 |
+| `perf-reading-ja-4096-01` | -8.534 | -7.945 | -9.812 | -8.534 |
+| `perf-reading-ja-4096-02` | -11.397 | -10.814 | -13.804 | -11.397 |
+| `perf-code-4096-01` | -15.585 | -14.051 | -15.195 | -15.195 |
+| `perf-code-4096-02` | -14.677 | -12.657 | -18.022 | -14.677 |
+| `perf-extract-4096-01` | -11.870 | -14.239 | -14.906 | -14.239 |
+| `perf-extract-4096-02` | -14.115 | -13.861 | -16.582 | -14.115 |
+
+By input kind, total seconds with 4,096 input tokens, median [raw minimum–maximum] of the 6 conversations of a kind (2
+inputs × 3 rounds); computed by #761 from the records, not by the tool:
+
+| Kind | `w8`, s | `w8-mtp7`, s | Difference of the medians, s |
+|---|---|---|---|
+| `free-ja` | 50.049 [49.379–52.918] | 46.087 [45.101–47.505] | -3.962 |
+| `reading-ja` | 49.895 [48.300–50.475] | 39.421 [36.671–41.427] | -10.474 |
+| `code` | 49.909 [49.725–52.749] | 35.440 [34.530–37.152] | -14.469 |
+| `extract` | 49.830 [49.673–50.989] | 35.788 [34.406–37.803] | -14.042 |
+
+### Speculation and steps
+
+`w8-mtp7`, the measured conversations of each record. The rounds, drafts and accepted drafts are sums computed by #761
+from the loop records of the rows; the other columns are the medians of the tool.
+
+| Record | Conversations | Rounds | Drafts | Accepted | Accepted ÷ drafts | Tokens per round, median | Drafter, ms per round | Verification, ms per round | Copies, ms per round |
+|---|---|---|---|---|---|---|---|---|---|
+| `greedy-512` | 24 | 1,302 | 9,015 | 4,833 | 0.536 | 5.457 | 22.95 | 167.87 | 0.95 |
+| `greedy-4096` | 24 | 1,311 | 9,087 | 4,827 | 0.531 | 6.005 | 25.97 | 188.22 | 3.12 |
+| `greedy-16384` | 24 | 1,230 | 8,523 | 4,908 | 0.576 | 5.122 | 32.93 | 214.28 | 8.74 |
+| `sampling` | 8 | 465 | 3,227 | 1,581 | 0.490 | 5.185 | 25.75 | 193.17 | 2.93 |
+| `cold` | 1 | 89 | 623 | 166 | 0.266 | 2.876 | 26.17 | 192.17 | 3.16 |
+
+`w8`, the median time per `step` of the tool, in milliseconds:
+
+| Record | `step`, ms, median |
+|---|---|
+| `greedy-512` | 87.27 |
+| `greedy-4096` | 94.64 |
+| `greedy-16384` | 106.16 |
+| `sampling` | 96.43 |
+| `cold` | 90.12 |
+
+### First stop token
+
+Stop tokens (1, 106 and 50) do not end a conversation (plan §4). For each record, the conversations whose 256 tokens
+include one, the median seconds to the first and the median tokens confirmed after it, and with speculation the share of
+accepted drafts in the rounds before and after it:
+
+| Record | Configuration | With a stop token | Seconds to it, median | Tokens after it, median | Accepted ÷ drafts before it | after it |
+|---|---|---|---|---|---|---|
+| `greedy-512` | `w8` | 24 of 24 | 8.135 | 198.5 | – | – |
+| `greedy-512` | `w8-mtp7` | 24 of 24 | 5.299 | 198.5 | 0.711 | 0.485 |
+| `greedy-4096` | `w8` | 12 of 24 | 27.763 | 234 | – | – |
+| `greedy-4096` | `w8-mtp7` | 12 of 24 | 27.877 | 234 | 0.837 | 0.629 |
+| `greedy-16384` | `w8` | 21 of 24 | 117.626 | 216 | – | – |
+| `greedy-16384` | `w8-mtp7` | 21 of 24 | 122.783 | 216 | 0.648 | 0.535 |
+| `sampling` | `w8` | 4 of 8 | 28.441 | 234 | – | – |
+| `sampling` | `w8-mtp7` | 4 of 8 | 30.510 | 234 | 0.837 | 0.516 |
+| `cold` | `w8` | 0 of 1 | – | – | – | – |
+| `cold` | `w8-mtp7` | 0 of 1 | – | – | – | – |
+
+### Memory
+
+After the last conversation of each process (resident size and `phys_footprint`) and the maximum resident size of
+`getrusage`; the lifetime peak footprint is in [Processes](#processes).
+
+| Process | RSS, GiB | Footprint, GiB | Maximum RSS, GiB |
+|---|---|---|---|
+| cold, `w8` | 39.89 | 8.99 | 65.35 |
+| cold, `w8-mtp7` | 44.28 | 14.36 | 71.38 |
+| round 1, `w8` | 49.94 | 18.62 | 66.69 |
+| round 1, `w8-mtp7` | 53.48 | 55.95 | 71.08 |
+| round 2, `w8-mtp7` | 54.39 | 55.43 | 71.08 |
+| round 2, `w8` | 49.99 | 18.59 | 66.69 |
+| round 3 (before the rerun), `w8` | 49.99 | 18.59 | 66.69 |
+| round 3 (rerun), `w8` | 49.99 | 18.62 | 66.69 |
+| round 3 (rerun), `w8-mtp7` | 53.72 | 53.52 | 71.08 |
+| sampling, `w8` | 39.67 | 9.17 | 66.69 |
+| sampling, `w8-mtp7` | 44.08 | 25.87 | 71.08 |
+
+### Round 3 before the rerun
+
+The first round 3 `w8` and its rerun, median [raw minimum–maximum] of the 8 measured conversations of each length,
+computed by #761 from the records in the same way:
+
+| Records | Input tokens | Prefill, s | Decode, ms/token | Total, s |
+|---|---|---|---|---|
+| `w8-r3.jsonl` | 512 | 3.377 [3.347–3.418] | 83.38 [83.10–86.04] | 24.625 [24.577–25.304] |
+| `w8-r3.jsonl` | 4,096 | 25.279 [24.668–25.753] | 93.57 [88.16–94.32] | 48.863 [47.741–49.707] |
+| `w8-r3.jsonl` | 16,384 | 111.316 [110.022–113.863] | 105.54 [104.86–106.99] | 138.373 [136.838–140.771] |
+| `w8-r3-retry1.jsonl` | 512 | 3.511 [3.350–3.715] | 87.30 [85.41–90.91] | 25.750 [25.192–26.608] |
+| `w8-r3-retry1.jsonl` | 4,096 | 25.990 [25.671–27.499] | 95.21 [94.17–100.33] | 50.406 [49.725–52.918] |
+| `w8-r3-retry1.jsonl` | 16,384 | 113.975 [111.714–117.211] | 107.39 [106.21–112.30] | 141.232 [139.054–145.823] |
+
+### Limits
+
+- Preliminary values: the 8-bit asset only, on one Mac. They are not used for the selection, and FP16 and DFlash2 were
+  not run.
+- Power: the processes ran on AC power, but the 68 W adapter did not cover the load, and the battery fell while they ran
+  ([Processes](#processes)). Whether the charge of the battery or the shortfall of power changed the times was not
+  examined. The rerun of round 3 and the sampling stage ran after the battery had been charged.
+- Round 3 is a rerun for the reason above, decided before any value was read.
+- Three rounds show the variation between rounds of one session; they do not estimate variation over longer periods
+  (plan §6).
+- In the first six layers, round 1 `w8` right after the cold stage was slower than the later rounds (#758). Here the
+  note above gives the ratios for all 60 layers.
+
+### Sources
+
+| File | SHA-256 |
+|---|---|
+| `w8-cold.jsonl` (2 rows) | `4874412245f10bf7d8b102d72ae8b8d62487e78613ebbd5e84e63564eeef7a7b` |
+| `w8-mtp7-cold.jsonl` (2 rows) | `448e46a903c32ddea9864eef3657be8cfe0f5ffdd4e0520edaa2db37785ac5b2` |
+| `w8-r1.jsonl` (28 rows) | `62bb6959c245378eb45ad822479640016805ad4075a3eeca11da6df1e2a1de39` |
+| `w8-mtp7-r1.jsonl` (28 rows) | `20f7e20ef52bf980ec6e0b040b4d81eb32c5aea8862410540b95813497575751` |
+| `w8-mtp7-r2.jsonl` (28 rows) | `637d5bb27cabe24eff5f070f2c255cef2a225c5436b92908de779249e49ef6d2` |
+| `w8-r2.jsonl` (28 rows) | `a93c43632ef592c1b34510f84c77336970b213aad7e5914c173518712c04169f` |
+| `w8-r3-retry1.jsonl` (28 rows) | `e7f0642bc2071a1f08ece1c5e237be7b9937e4ae3d7dea44c77281a5070a5aac` |
+| `w8-mtp7-r3-retry1.jsonl` (28 rows) | `29680bcaab6bd4451e981d695be647f2588a3a74e96d8c2d98218215cd84d54c` |
+| `w8-sampling.jsonl` (10 rows) | `cababcfcbda7b7f17a84b61ee4ae9ac70df5759286421b65fd7a8715502c25d4` |
+| `w8-mtp7-sampling.jsonl` (10 rows) | `18de2c31a9f5b627df371b88ac9cb96b6ddc27a4cdfbc17a247f516a5e8c9a89` |
+| `w8-r3.jsonl` (28 rows, not summarized) | `1c330c7302b2837ca7a00dbae0ad42633cb2fce82f0028e62a48af7fbedcc990` |
+| `configurations.json` | `f910efb78a2c94e9ad61c3397f425b294464b9d5eb4eb0be5aca0051054bd18f` |
+| `inputs.jsonl` | `03bb405a99e00cf06824c97078785021a9194eabfc5271494a7bbd69a6524c34` |
+| Output of `performance-summary` | `04e38961f01426628c9bd454466d22a97e89d58c441e650e986cc6775f0677fb` |
+
+The test is `PerformanceTests.oneProcessOfThePlan` of #758; [Performance
+plan](../../gemma4-31b-engine-checks.md#performance-plan) describes how to run it and its records. A script made
+[`performance-w8-20261201.json`](performance-w8-20261201.json) and this section from the output of
+`performance-summary`, the records and the log of the runs, and another script recomputed the values from the records
+and the log and checked the numbers of the JSON and of this section against them.
+
+~~~sh
+python3 -m Tools.LLMEvaluation performance-inputs --check --datasets <data> --tokenizer <tokenizer.json> \
+  --output <new folder>
+swift build --package-path CoreAISamplesKit --force-resolved-versions -c release --build-tests -Xswiftc -enable-testing
+COREAI_PERFORMANCE_INPUTS=<inputs.jsonl> COREAI_PERFORMANCE_BUNDLE=<the 8-bit bundle of all 60 layers> \
+  COREAI_PERFORMANCE_DRAFTER=<distribution.aimodel of #713, w8-mtp7 only> COREAI_PERFORMANCE_REPOSITORY=<checkout> \
+  COREAI_PERFORMANCE_ROUND=<1, 2 or 3> COREAI_PERFORMANCE_RECORDS=<new records file> \
+  COREAI_PERFORMANCE_COMMIT=<commit> COREAI_PERFORMANCE_MODEL_REVISION=<revision> \
+  swift test --package-path CoreAISamplesKit --force-resolved-versions -c release --skip-build \
+  -Xswiftc -enable-testing --filter PerformanceTests.oneProcessOfThePlan
+python3 -m Tools.LLMEvaluation performance-summary --records <the 10 record files> \
+  --configurations configurations.json --output <new summary.json> --markdown <new summary.md>
+~~~
+
+The cold processes set `COREAI_PERFORMANCE_COLD=1` instead of the round, and the sampling processes add
+`COREAI_PERFORMANCE_MODE=sampling` with round 1.
