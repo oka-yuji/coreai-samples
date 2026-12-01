@@ -54,7 +54,7 @@ swift build -c release
 .build/release/coreai-verify chat --model <bundle> --runtime own --max-tokens 64 --prompt "What is the capital of France? Answer with one word."
 ```
 
-From the `CoreAISamplesKit` folder, `swift test` runs the tests that need no model, such as the reuse plan, the parsers, the sampler, the context fitting and the RAG passages and dates. The tests that load a model run only when `COREAI_TEST_BUNDLES` lists bundle folders, separated by `:`.
+From the `CoreAISamplesKit` folder, `swift test` runs the tests that need no model, such as the reuse plan, the parsers, the sampler, the context fitting and the RAG passages and dates. The tests that load a model run only when an environment variable enables them. `COREAI_TEST_BUNDLES`, with bundle folders separated by `:`, enables some of them; the others have a variable of their own, for example `COREAI_GEMMA4_SHAPE_BUNDLES` for the call shapes of Gemma 4 31B and `COREAI_OUTPUT_ROWS_BUNDLE` for the extra outputs of the engine. `AGENTS.md` gives the variable and the command of the ones that it describes; the others name their variable in their test source.
 
 ```bash
 cd CoreAISamplesKit
@@ -99,11 +99,13 @@ swift build -c release
 | Option | Meaning |
 |---|---|
 | `--tokens` | A JSON array of token IDs, such as `[151644, 872, 198]`. An empty array is rejected. Every ID must be below `language.vocab_size`, and the sequence can have at most `language.max_context_length` tokens. |
-| `--start` | The first position whose logits are written, from 0 to the last position. The tokens before it are read in the calls that the engine's `callLengths(from:count:)` returns: each at most the engine's prefill chunk size, recorded as `prefix_chunk`, and shorter where the [call shape rule](#call-shapes) requires; the last or only call can also be shorter. Their rows are not written to the file. With a `prefill` function, these calls go through it and make no logits array, unless the call shape rule splits the prefix differently from the prefill chunks. Without a `prefill` function, and for such a split prefix, they go through `main`, and their logits are discarded. Each of those `main` calls needs a logits array of its length × vocab × 2 bytes whatever `--chunk` is: up to the prefix chunk without a `prefill` function (2 GiB for 4,096 × 262,144), and 96 × 262,144 × 2 bytes = 48 MiB for the longest call of a split prefix on the Gemma 4 31B asset. |
+| `--start` | The first position whose logits are written, from 0 to the last position. The tokens before it are read in the calls that the engine's `callLengths(from:count:)` returns: each at most the engine's prefill chunk size, recorded as `prefix_chunk`, and shorter where the [call shape rule](#call-shapes) requires; the last or only call can also be shorter. Their rows are not written to the logits file; the files of `--prefill-output` hold them. With a `prefill` function, these calls go through it and make no logits array, unless the call shape rule splits the prefix differently from the prefill chunks. Without a `prefill` function, and for such a split prefix, they go through `main`, and their logits are discarded. Each of those `main` calls needs a logits array of its length × vocab × 2 bytes whatever `--chunk` is: up to the prefix chunk without a `prefill` function (2 GiB for 4,096 × 262,144), and 96 × 262,144 × 2 bytes = 48 MiB for the longest call of a split prefix on the Gemma 4 31B asset. |
 | `--chunk` | A positive number of tokens per `main` call from `--start`. Each call is exactly one `main` call, and the last one can be shorter. |
 | `--output` | The output file. It must not exist yet; the command does not overwrite a file. |
+| `--main-output` | `NAME=FILE`, repeatable. Writes output `NAME` of `main` for the positions of the logits to `FILE`, shaped `[positions, width]` with the width of that output. `NAME` must be an output of `main` other than the logits, a float16 array shaped `[1, rows, width]`; otherwise the command fails before its first `main` call from `--start`. The asset must declare the row axis of such an output as dynamic and its width as a fixed number. `FILE` must not exist yet. |
+| `--prefill-output` | `NAME=FILE`, repeatable. Writes output `NAME` of the `prefill` function for the positions before `--start` to `FILE`, shaped `[start, width]`. `--start` must be above 0 and the tokens before it must go through the `prefill` function (`prefix_function` `prefill`), and `NAME` must be an output of the `prefill` function of the same kind; otherwise the command fails before it reads those tokens. `FILE` must not exist yet. |
 
-The row of position p is the next-token distribution after reading tokens 0 through p, the logits that `main` returned for position p. The file is little-endian float16 without a header, shaped `[positions, vocab]` with positions = token count − start. Each row is written as soon as its `main` call returns. Memory holds the rows of one `main` call, chunk length × vocab × 2 bytes: with a 262,144-token vocabulary, a chunk of 256 takes 128 MiB, and 16,384 positions in one chunk take 8 GiB. When the reads before `--start` go through `main`, without a `prefill` function or for a prefix that the call shape rule splits (`--start` 97 to 112 on the Gemma 4 31B asset), they also hold one call's length × vocab × 2 bytes, which a smaller `--chunk` does not reduce: up to the prefix chunk without a `prefill` function, and 96 × 262,144 × 2 bytes = 48 MiB for a split prefix. The file takes positions × vocab × 2 bytes. When the command fails, it removes the file it created; treat a file as complete only when its record line was printed. If the process stops before the command finishes, the partly written file stays; remove it before running again with the same `--output`. NumPy reads it with `np.fromfile(path, dtype="<f2").reshape(shape)`.
+The row of position p is the next-token distribution after reading tokens 0 through p, the logits that `main` returned for position p. The file is little-endian float16 without a header, shaped `[positions, vocab]` with positions = token count − start. Each row is written as soon as its `main` call returns. Memory holds the rows of one `main` call, chunk length × vocab × 2 bytes: with a 262,144-token vocabulary, a chunk of 256 takes 128 MiB, and 16,384 positions in one chunk take 8 GiB. When the reads before `--start` go through `main`, without a `prefill` function or for a prefix that the call shape rule splits (`--start` 97 to 112 on the Gemma 4 31B asset), they also hold one call's length × vocab × 2 bytes, which a smaller `--chunk` does not reduce: up to the prefix chunk without a `prefill` function, and 96 × 262,144 × 2 bytes = 48 MiB for a split prefix. The file takes positions × vocab × 2 bytes. When the command fails, it removes the file it created; treat a file as complete only when its record line was printed. If the process stops before the command finishes, the partly written file stays; remove it before running again with the same `--output`. NumPy reads it with `np.fromfile(path, dtype="<f2").reshape(shape)`. The files of `--main-output` and `--prefill-output` have the same format and are removed with the logits file when the command fails; when the process stops before the command finishes, they stay like the logits file, and you remove them before running again with the same names. In memory, each of those outputs holds the rows of one call, call length × width × 2 bytes.
 
 The command prints one JSON line with `record` set to `logits`:
 
@@ -116,12 +118,14 @@ The command prints one JSON line with `record` set to `logits`:
 | `main_calls` | The number of `main` calls from `start` |
 | `main_hash` | The asset's `main.hash` in hex, the SHA-256 of `main.mlirb`; absent when the file is missing |
 | `requested_compute`, `expect_frequent_reshapes`, `cached`, `cache_query_error`, `specialize_s` | The own engine's specialization request and cache state, as in the `own-load` record |
-| `non_finite_count` | NaN and infinite values in the written rows. The command still succeeds, so check this count. |
+| `non_finite_count` | NaN and infinite values in the written rows of the logits. The files of `--main-output` and `--prefill-output` are not counted. The command still succeeds, so check this count. |
 | `load_s`, `prefix_s`, `scoring_s` | Seconds to load the engine, to read the tokens before `start`, and to read and write the positions from `start` |
+| `scoring_call_s` | Seconds in the `main` calls from `start`, without reading their rows and writing the files |
+| `outputs` | Only with `--main-output` or `--prefill-output`: for each of those files, `function` (`main` or `prefill`), `name`, `rows`, `width` and the `sha256` of its bytes |
 
-The command uses the Verification SPI of `Engine`. `readInOneCall(_:usePrefillFunction:)` reads a chunk in exactly one call of `main`, or of `prefill` when it is requested and the bundle has one. `logits(row:)` returns one row of the last `main` call; the last row equals `logits()`. A row can be read only until the next read, `restore`, `reset` or `unload`. After a `prefill`-only read or one of these operations, and for a row outside the last call, it throws `LogitRowError`. It also throws when the vocab axis of the logits array is not contiguous (a stride other than 1 or an interleaved layout), rather than reading other values. `prefillChunkSize` and `callLengths(from:count:)`, the lengths of the calls that reading `count` tokens from position `from` takes, are part of the same SPI. These reads leave `prefillTokens`, `prefillSeconds`, `decodeTokens` and `decodeSeconds` of `Engine.Stats` unchanged.
+The command uses the Verification SPI of `Engine`. `readInOneCall(_:usePrefillFunction:outputs:)` reads a chunk in exactly one call of `main`, or of `prefill` when it is requested and the bundle has one. Without `outputs`, the call binds only the logits of `main`, and the `prefill` function binds no output, as before. With `outputs`, it also binds those outputs of the function for every row of the call, and `output(_:row:)` returns one row of one of them until the next read, `restore`, `reset` or `unload`. A name that the function does not have, the logits of `main`, or an output that is not a float16 array shaped `[1, rows, width]` throws `OutputRowError.unreadableOutput` before the call, and the engine stays as it was. `output(_:row:)` throws `OutputRowError` for an output that the last call did not read, a row outside the call, or a width axis that is not contiguous. `logits(row:)` returns one row of the last `main` call; the last row equals `logits()`. A row can be read only until the next read, `restore`, `reset` or `unload`. After a `prefill`-only read or one of these operations, and for a row outside the last call, it throws `LogitRowError`. It also throws when the vocab axis of the logits array is not contiguous (a stride other than 1 or an interleaved layout), rather than reading other values. `prefillChunkSize` and `callLengths(from:count:)`, the lengths of the calls that reading `count` tokens from position `from` takes, are part of the same SPI. These reads leave `prefillTokens`, `prefillSeconds`, `decodeTokens` and `decodeSeconds` of `Engine.Stats` unchanged.
 
-The model-free checks are `swift test --package-path CoreAISamplesKit --filter LogitRowLayoutTests` and `swift test --package-path Tools/Verify -c release --filter PositionLogitsTests`. With a bundle, the model checks compare the last row with `logits()`, single-token chunks with `step`, and chunks of 2, 4 and 8 with single-token chunks. The first two must match bit for bit. Longer chunks change the order of the computation, so they must have no non-finite values and may differ in the top token only where the eight-tick near-tie rule allows; the test prints the largest absolute difference for each chunk length.
+The model-free checks are `swift test --package-path CoreAISamplesKit --filter 'LogitRowLayoutTests|OutputRowsTests'` and `swift test --package-path Tools/Verify -c release --filter PositionLogitsTests`. With a bundle, the model checks compare the last row with `logits()`, single-token chunks with `step`, and chunks of 2, 4 and 8 with single-token chunks. The first two must match bit for bit. Longer chunks change the order of the computation, so they must have no non-finite values and may differ in the top token only where the eight-tick near-tie rule allows; the test prints the largest absolute difference for each chunk length.
 
 ```bash
 COREAI_TEST_BUNDLES=/path/to/bundle swift test --package-path CoreAISamplesKit --filter ModelIntegrationTests.positionLogits
@@ -203,6 +207,91 @@ When `--output` holds a `run.json`, it must be that of the same run: `contract`,
 Standard output gets one JSON line per item, with `record` set to `evaluate`, `id`, `input_tokens`, `output_tokens`, `stop` (`stop_token`, `limit`, or `error` when the item has an error) and `seconds`. It prints no text. Cancellation and failures to read the input records, the contract, the bundle or the run folder stop the command instead of becoming an item error.
 
 The model-free checks are `swift test --package-path Tools/Verify -c release --filter "EvaluationRecordTests|EvaluationRunTests"`.
+
+## Functions without state
+
+`coreai-verify function` runs one function of a Core AI asset that has no state on inputs read from files, and writes the outputs to files and a record. It is for assets that are not language models, such as the MTP drafter of the Gemma 4 31B conversion, and it runs them through Core AI the way the app does. It loads the model, so take the heavy-job lock described in `AGENTS.md` first.
+
+```bash
+cd Tools/Verify
+swift build -c release
+.build/release/coreai-verify function --model drafter.aimodel --function draft_7 --inputs inputs/inputs.json --output out --repeat 3
+```
+
+The example runs in a folder that holds `drafter.aimodel`, which is `unrolled.aimodel` or `both.aimodel` of the [synthetic drafter export](../Tools/Conversion/recipes/gemma4_31b/README.md#export-of-a-synthetic-drafter) run with `--steps 7` (both have the function `draft_7`), and the folder `inputs` with `inputs.json` and the data files that it names.
+
+| Option | Meaning |
+|---|---|
+| `--model` | The `.aimodel` folder of the asset, not a bundle folder. |
+| `--function` | The name of the function. An asset can hold several. |
+| `--inputs` | The JSON file that lists the inputs, described below. |
+| `--output` | A new folder. A path that exists, a link included, is rejected. |
+| `--repeat` | The number of calls with the same inputs, 1 or more, 1 by default. The outputs of every call must equal those of the first call byte for byte. |
+
+The inputs file is a JSON object with exactly the key `inputs`, an array with one object for each input. Each object has exactly the keys `name`, `dtype`, `shape` and `file`:
+
+```json
+{"inputs": [
+  {"name": "input_ids", "dtype": "int32", "shape": [1, 1], "file": "input_ids.bin"},
+  {"name": "hidden_states", "dtype": "float16", "shape": [1, 1, 48], "file": "hidden_states.bin"},
+  {"name": "position_ids", "dtype": "int32", "shape": [1, 1], "file": "position_ids.bin"},
+  {"name": "k_sliding", "dtype": "float16", "shape": [1, 1, 2, 5, 16], "file": "k_sliding.bin"},
+  {"name": "v_sliding", "dtype": "float16", "shape": [1, 1, 2, 5, 16], "file": "v_sliding.bin"},
+  {"name": "k_full", "dtype": "float16", "shape": [1, 1, 1, 9, 32], "file": "k_full.bin"},
+  {"name": "v_full", "dtype": "float16", "shape": [1, 1, 1, 9, 32], "file": "v_full.bin"}
+]}
+```
+
+These are all seven inputs of `draft_7`, for 5 positions of the sliding-window keys and values and 9 of the full-attention ones; their files have 4, 96, 4, 320, 320, 576 and 576 bytes.
+
+`dtype` is `int32`, `float16` or `float32`. `shape` is a non-empty array of integers from 1, written as integers: `1.0` and `1e0`, 0, negative numbers, booleans and strings are rejected. `file` is the name of a file in the folder of the inputs file: not empty, with no `/` and no NUL character, and not `.` or `..`. The file holds the elements as little-endian values in row-major order and no header, so exactly the product of the shape times the width of the dtype (2 bytes for `float16`, 4 for `int32` and `float32`). The NumPy dtypes are `"<i4"` for `int32`, `"<f2"` for `float16` and `"<f4"` for `float32`: `array.astype("<f2").tofile(path)` writes a file and `np.fromfile(path, dtype="<f2").reshape(shape)` reads one. A member name that is written twice in one object is not detected.
+
+The command rejects these cases before it specializes the asset. It says which one, stops, and does not make the output folder:
+
+1. The output path exists.
+2. The inputs file is not a regular file (a link, a folder and a named pipe are not), or its content does not have the form above.
+3. The asset has no function of that name, or the function has state. The command runs functions without state only.
+4. The names of the list are not exactly the names of the inputs of the function, each listed once.
+5. For an input, the dtype or the number of dimensions differs from the asset's, or a fixed dimension differs. A dynamic dimension, which the asset writes as `?`, takes any size from 1.
+6. A data file is not a regular file (a link, a folder and a named pipe are not) or has another size than its shape and dtype need. The command opens a file without waiting and without following a link, checks its kind and its size, and only then reads it.
+
+The command reads the types of the inputs from the summary of the asset, which does not specialize it, as `NDArray (<type>, <dimensions>)` with `Int32`, `Float16` or `Float32`. An input that the asset describes in another form is rejected.
+
+After the checks the command makes the output folder (when it cannot, for example because its parent folder is missing, it stops with the reason before it loads the model), specializes the asset the way the own engine does (automatic choice of compute units, with frequent reshapes expected; there is no option to change it) and calls the function `--repeat` times. The output folder then holds:
+
+| File | Content |
+|---|---|
+| `<output name>.bin` | One file for each output of the last call, in the order of the outputs of the function: the elements as little-endian values in row-major order and no header, in the dtype that the record gives for the output (the NumPy dtypes are above). An output name that cannot make a file name (empty, with `/` or a NUL character, or a file name over 255 bytes) is rejected after the calls and before any file is written. |
+| `function.json` | The record described below, the same line that standard output gets. |
+| `failure.json` | Written first and removed when the run succeeds; its presence means that the run did not succeed, as described below. |
+
+The record is one JSON line with `record` set to `function`:
+
+| Key | Content |
+|---|---|
+| `byte_order` | `little` |
+| `main_hash` | The `main.hash` of the asset in hex, the SHA-256 of `main.mlirb`; absent when the file is missing or is not a regular file (a link, a folder and a named pipe are not) |
+| `function` | The name of the function |
+| `inputs` | One entry for each input in the order of the inputs file: `name`, `dtype`, `shape`, `bytes` (the product of the shape times the width of the dtype, the size of the file) and `sha256` of the bytes of the file |
+| `outputs` | One entry for each output: the same keys and `file`, the name of its file in the output folder |
+| `requested_compute`, `expect_frequent_reshapes`, `cached`, `cache_query_error`, `specialize_s`, `load_s` | The specialization request and the cache state, as in the `own-load` record; `load_s` is the seconds from the cache query to the loaded function. `cache_query_error` is the description of the error and can contain local paths, so do not publish a raw record that has it |
+| `call_s` | The seconds of each call, in order |
+| `repeat_identical`, `repeat_differing_calls` | Whether every call returned the outputs of the first call, and the numbers of the calls (from 2) whose name, dtype, shape or bytes differ from the first call's |
+
+The command writes `failure.json` as its first act on the output folder. When it cannot, it removes the folder that it made, or says that it could not remove it, and stops with the reason before it loads the model. The file is one JSON line, `{"kind": ..., "record": "function-failure"}`, and nothing else. Its `kind` starts as `incomplete`. As soon as the command knows how the run ends, it rewrites the file with the kind that says so. When it cannot rewrite it, `kind` stays `incomplete`; it also stays when the process is stopped without a trace, for example by a kill.
+
+| `kind` | How the run ended |
+|---|---|
+| `incomplete` | The file was not rewritten, as above. |
+| `load` | Specialization or loading the function failed. |
+| `call` | A call failed. |
+| `write` | Writing the outputs or `function.json`, or removing `failure.json`, failed, including a rejected output name. |
+| `cancelled` | The task was cancelled. The command checks before it loads the function, before each call and before it writes the outputs. |
+| `repeat_mismatch` | A call returned outputs that differ from the first call's. The files of the last call and `function.json` (with `repeat_identical` false) are written, the record is printed and the exit code is 1. |
+
+`load`, `call`, `write` and `cancelled` end the command with the error that caused them. A run that succeeds writes `function.json` and then removes `failure.json`; when it cannot remove it, the run fails. So there is one rule: when `failure.json` is in the output folder, the run did not succeed.
+
+The model-free checks are `swift test --package-path Tools/Verify -c release --filter "Function|InputFile|RunFunction|AIModelFunctionSource"`. They check the inputs file, the comparison with the description of the function, the data files, the record, the failure record and the stop on cancellation with a fake in place of the model, and the conversion of tensors with the SDK's `NDArray`. A run on an asset is a separate check.
 
 ## Measurement fields and boundaries
 

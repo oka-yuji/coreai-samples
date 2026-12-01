@@ -99,6 +99,42 @@ def forced(arguments):
     return 0
 
 
+def performance_inputs(arguments):
+    from Tools.LLMEvaluation import performance, selection
+
+    bundle = performance.load()
+    found = checks.problems(bundle)
+    if found:
+        for problem in found:
+            print(f"FAIL: {problem}")
+        return 1
+    if arguments.output.exists():
+        raise FileExistsError(f"Output must be a new folder: {arguments.output}")
+    template = arguments.template or arguments.tokenizer.with_name("chat_template.jinja")
+    counter = selection.Counter(bundle["contract"], arguments.tokenizer, template)
+    fixed, data = performance.make(bundle, arguments.datasets, counter)
+    path, versions = items.ROOT / performance.FIXED, None
+    if arguments.check:
+        same, versions = selection.compare(fixed, path.read_text(encoding="utf-8")) if path.is_file() else (False, None)
+        if not same:
+            print(json.dumps({"differs": [performance.FIXED], "versions": versions}, indent=2))
+            return 1
+    else:
+        path.write_text(selection.serialize(fixed), encoding="utf-8")
+    arguments.output.mkdir(parents=True)
+    (arguments.output / "inputs.jsonl").write_bytes(data)
+    print(json.dumps({"inputs": fixed["inputs"], "differs": [], "versions": versions}, indent=2))
+    return 0
+
+
+def summarize_performance(arguments):
+    from Tools.LLMEvaluation import performance_summary
+
+    print(json.dumps(performance_summary.run(arguments.records, arguments.configurations, arguments.output,
+                                             arguments.markdown), indent=2))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(prog="python3 -m Tools.LLMEvaluation")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -125,9 +161,20 @@ def main():
     made = commands.add_parser("forced")
     for name in ("--inputs", "--run", "--output"):
         made.add_argument(name, type=Path, required=True)
+    performed = commands.add_parser("performance-inputs")
+    for name in ("--datasets", "--tokenizer", "--output"):
+        performed.add_argument(name, type=Path, required=True)
+    performed.add_argument("--template", type=Path)
+    performed.add_argument("--check", action="store_true")
+    summarized = commands.add_parser("performance-summary")
+    summarized.add_argument("--records", type=Path, nargs="+", required=True)
+    for name in ("--configurations", "--output"):
+        summarized.add_argument(name, type=Path, required=True)
+    summarized.add_argument("--markdown", type=Path)
     arguments = parser.parse_args()
-    return {"validate": validate, "select": select, "build": build, "score": score,
-            "compare": compare, "forced": forced}[arguments.command](arguments)
+    return {"validate": validate, "select": select, "build": build, "score": score, "compare": compare,
+            "forced": forced, "performance-inputs": performance_inputs,
+            "performance-summary": summarize_performance}[arguments.command](arguments)
 
 
 if __name__ == "__main__":

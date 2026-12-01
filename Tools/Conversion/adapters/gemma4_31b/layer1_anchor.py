@@ -1,4 +1,5 @@
 import argparse
+import contextlib
 import hashlib
 import os
 from pathlib import Path
@@ -8,15 +9,17 @@ import sys
 import time
 
 from Tools.LLMEvaluation import items as evaluation, layer1
+from ...runner import deferred_interrupts
 from ...storage import canonical, write_json
 from ..jev27b.monitor import swap_used
-from . import anchor, layers, reference
-from .prepare import load_contract
+from . import anchor, layers, native, reference
+from .prepare import checked_contract
 
 SCHEMA = "gemma4-31b-layer1-anchor/1"
 AGREEMENT = "gemma4-31b-layer1-agreement/1"
 LOGITS = "gemma4-31b-layer1-logits/1"
 ROLE, SET = "anchor", "primary"
+FORCED_LIMIT = 16 * 2**20
 ITEM = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 WEIGHTS = {"float16": "every checkpoint tensor rounded to float16",
            "8bit": ("the quantized Linear weights restored from the quantized tensors {file} of the export {export}, "
@@ -31,20 +34,25 @@ def interruptible():
 
 
 def frozen():
-    data = layer1.file_bytes(evaluation.ROOT / evaluation.FILES["contract"])
-    contract = layer1.strict(data)
-    return {"version": contract["version"], "sha256": hashlib.sha256(data).hexdigest()}, contract["layer1"]
+    contract, digest, _ = native.read_record(evaluation.ROOT / evaluation.FILES["contract"], native.RECORD_LIMIT)
+    return {"version": contract["version"], "sha256": digest}, contract["layer1"]
+
+
+def contract_of(path):
+    contract, digest, _ = native.read_record(path, native.RECORD_LIMIT)
+    return checked_contract(contract), digest
 
 
 def record_problems(record, vocabulary, rule):
     return layer1.inconsistencies(record, rule) or [text for text, failed in (
         ("its id is not an item id", ITEM.fullmatch(record["id"]) is None),
-        ("a token is outside the vocabulary", max(record["tokens"]) >= vocabulary)) if failed]
+        ("a token is outside the vocabulary", max(record["tokens"] + record["targets"]) >= vocabulary)) if failed]
 
 
 def forced(folder, vocabulary):
-    data, summary_data = (layer1.file_bytes(Path(folder) / name) for name in ("forced.jsonl", "forced.json"))
-    summary, (identity, rule) = layer1.strict(summary_data), frozen()
+    found, data = native.regular_file(Path(folder) / "forced.jsonl", keep=True, limit=FORCED_LIMIT)
+    summary, summary_sha256, _ = native.read_record(Path(folder) / "forced.json", native.RECORD_LIMIT)
+    identity, rule = frozen()
     lines = data.split(b"\n")
     records = [layer1.strict(line) for line in (lines[:-1] if lines[-1] == b"" else lines)]
     problems = [f"forced.jsonl line {number}: {text}" for number, record in enumerate(records, 1)
@@ -53,14 +61,13 @@ def forced(folder, vocabulary):
         problems.append("forced.jsonl holds no record")
     elif not problems and len({record["id"] for record in records}) != len(records):
         problems.append("forced.jsonl repeats an item")
-    expected = {"contract": identity, "set": SET,
-                "forced": {"count": len(records), "sha256": hashlib.sha256(data).hexdigest()}}
+    expected = {"contract": identity, "set": SET, "forced": {"count": len(records), "sha256": found["sha256"]}}
     if not isinstance(summary, dict) or any(canonical(summary.get(key)) != canonical(value)
                                             for key, value in expected.items()):
         problems.append("forced.json is not the summary of this forced.jsonl under this contract")
     if problems:
         raise ValueError(f"The forced input is refused: {'; '.join(problems[:5])}")
-    return {"sha256": expected["forced"]["sha256"], "summary_sha256": hashlib.sha256(summary_data).hexdigest()}, records
+    return {"sha256": found["sha256"], "summary_sha256": summary_sha256}, records
 
 
 def selected(records, names):
@@ -80,7 +87,7 @@ def model_for(snapshot, count, device):
     text.num_hidden_layers, text.layer_types = count, text.layer_types[:count]
     model, info = anchor.load(snapshot, "bfloat16", device, config)
     model.eval()
-    index = layer1.strict(layer1.file_bytes(Path(snapshot) / "model.safetensors.index.json"))
+    index = native.read_record(Path(snapshot) / "model.safetensors.index.json", native.RECORD_LIMIT)[0]
     unexpected = [name for name in index["weight_map"] if (match := anchor.LAYER_KEY.match(name)) and int(match[1]) >= count]
     loading = anchor.loaded(model, info, device)
     return model, loading, anchor.clean(loading, "bfloat16", device, unexpected)
@@ -133,7 +140,11 @@ def header(schema, args, contract, ready, verified, hashes, records, kinds):
                       "contract_sha256": ready["contract_sha256"], "verified_before_loading": verified},
             "environment": {key: ready["environment"][key] for key in ("python", "packages", "os_build")},
             "device": contract["reference"]["device"], "forced": {**hashes, "items": [record["id"] for record in records]},
-            "items": [], "error": None, "checks": {"loading_clean": False}, "timing": {}}
+            "items": [], "error": None, "checks": {"loading_clean": False, "inputs_unchanged": False}, "timing": {}}
+
+
+def unchanged(args, record):
+    return reference.verify_inputs(args.snapshot, args.contract) == record["model"]["verified_before_loading"]
 
 
 def run(record, args, records):
@@ -151,6 +162,7 @@ def run(record, args, records):
             for item in records:
                 record["items"].append(computed(model, item, weights, device, args.output))
                 print(item["id"], len(item["tokens"]), f"{record['items'][-1]['seconds']:.2f}s", flush=True)
+        record["checks"]["inputs_unchanged"] = unchanged(args, record)
     except BaseException as error:
         record["error"] = type(error).__name__
     record["timing"]["items_s"] = sum(item["seconds"] for item in record["items"])
@@ -211,7 +223,8 @@ def agreement(record, args, records):
         record["timing"]["variants_s"] = time.perf_counter() - started
         for index, item in enumerate(records):
             rows = {name: values[index] for name, values in found.items()}
-            difference = lambda pair: reference.finite(np.max(np.abs(rows[pair[0]] - rows[pair[1]])))
+            matched = all(list(value.shape) == [item["rows"], args.vocabulary] for value in rows.values())
+            difference = lambda pair: reference.finite(np.max(np.abs(rows[pair[0]] - rows[pair[1]]))) if matched else None
             record["items"].append({"id": item["id"], "input_tokens": item["input_tokens"], "tokens": len(item["tokens"]),
                                     "rows": item["rows"], "beyond_window": item["input_tokens"] > args.window,
                                     "shapes": {name: list(value.shape) for name, value in rows.items()},
@@ -219,10 +232,13 @@ def agreement(record, args, records):
                                     "recorded": {" - ".join(pair): difference(pair) for pair in RECORDED},
                                     "non_finite": {name: reference.non_finite(value) for name, value in rows.items()},
                                     "memory": reference.memory(device)})
+        record["checks"]["inputs_unchanged"] = unchanged(args, record)
     except BaseException as error:
         record["error"] = type(error).__name__
     differences = [item["max_abs_difference"] for item in record["items"]]
     record["checks"].update(finite=not any(any(item["non_finite"].values()) for item in record["items"]),
+                            shapes=all(shape == [item["rows"], args.vocabulary]
+                                       for item in record["items"] for shape in item["shapes"].values()),
                             agreement=None not in differences and max(differences, default=1.0) <= anchor.LIMIT,
                             beyond_window=any(item["beyond_window"] for item in record["items"]))
     return record
@@ -253,15 +269,24 @@ def handoff(record):
 
 
 def recorded(output, record):
-    try:
-        write_json(output / "run.json", record)
-        if record["passed"] and record["schema"] == SCHEMA:
-            write_json(output / "logits.json", handoff(record))
-    except Exception as error:
-        write_json(output / "run.json", {"schema": record["schema"], "passed": False,
-                                         "error": f"the record could not be written ({type(error).__name__})"})
-        return 1
-    return 0 if record["passed"] else 1
+    with deferred_interrupts():
+        try:
+            if record["passed"] and record["schema"] == SCHEMA:
+                write_json(output / "logits.json", handoff(record))
+            write_json(output / "run.json", record)
+        except Exception as error:
+            (output / "logits.json").unlink(missing_ok=True)
+            write_json(output / "run.json", {"schema": record["schema"], "passed": False, "error": type(error).__name__})
+            return 1
+        return 0 if record["passed"] else 1
+
+
+def abandoned(output, schema, error):
+    with contextlib.suppress(KeyboardInterrupt), deferred_interrupts():
+        if not any((output / name).exists() for name in ("run.json", "failure.json")):
+            (output / "logits.json").unlink(missing_ok=True)
+            write_json(output / "failure.json", {"schema": schema, "passed": False, "error": type(error).__name__})
+    return 1
 
 
 def main():
@@ -285,13 +310,13 @@ def main():
     args = parser.parse_args()
     if os.path.lexists(args.output):
         raise FileExistsError(f"The {args.command} must be written to a new folder: {args.output}")
-    contract_sha256 = hashlib.sha256(layer1.file_bytes(args.model)).hexdigest()
-    contract = load_contract(args.model)
-    ready = layer1.strict(layer1.file_bytes(args.prepare / "ready.json"))
+    contract, contract_sha256 = contract_of(args.model)
+    ready = native.read_record(args.prepare / "ready.json", native.RECORD_LIMIT)[0]
     if ready.get("ready") is not True or ready.get("contract_sha256") != contract_sha256:
         raise ValueError("Run prepare with this contract first")
     kinds = layers.check_layers(contract["config"], args.layers)
     args.vocabulary, args.window = contract["config"]["vocab_size"], contract["config"]["sliding_window"]
+    args.contract = contract
     hashes, records = forced(args.forced, args.vocabulary)
     records = selected(records, args.items)
     args.restored, quantized = (), None
@@ -302,6 +327,10 @@ def main():
     hashed = time.perf_counter() - started
     if args.command == "run" and args.export is not None:
         quantized, digests = layers.quantized_export(args.export, contract, args.model, kinds)
+        exported, export_sha256, _ = native.read_record(args.export / "export.json", native.EXPORT_LIMIT)
+        if export_sha256 != quantized["export_sha256"] \
+                or native.mapping(exported, "model").get("contract_sha256") != contract_sha256:
+            raise ValueError("The contract or the export changed while they were read")
         names = sorted({key.rsplit(".", 1)[0] for key in digests})
         shapes, path = layers.checkpoint_shapes(args.snapshot, names), args.export / layers.QUANTIZED
         for name in names:
@@ -318,15 +347,27 @@ def main():
                                           f"layers, the final norm and the head: {kind}, computed in float32"),
                       compute={"weights": args.weights, "compute": "float32", "attention_rows": anchor.ROWS,
                                "embed_scale": None}, quantized=quantized)
-    args.output.mkdir(parents=True)
 
     def conclude(result, observed, began):
         finished(result, observed, reference.memory(result["device"]), [item["id"] for item in records])
         result["timing"]["total_s"] = time.perf_counter() - began
         return recorded(args.output, result)
 
-    interruptible()
-    return reference.supervise(args.output, schema, lambda: work(record, args, records), conclude)
+    foreign = False
+    with layers.terminated_as_interrupt():
+        try:
+            with deferred_interrupts():
+                try:
+                    args.output.mkdir(parents=True)
+                except FileExistsError:
+                    foreign = True
+                    raise
+            interruptible()
+            return reference.supervise(args.output, schema, lambda: work(record, args, records), conclude)
+        except BaseException as error:
+            if foreign or not args.output.is_dir():
+                raise
+            return abandoned(args.output, schema, error)
 
 
 if __name__ == "__main__":

@@ -53,7 +53,7 @@ swift build -c release
 .build/release/coreai-verify chat --model <bundle> --runtime own --max-tokens 64 --prompt "What is the capital of France? Answer with one word."
 ```
 
-`CoreAISamplesKit` フォルダで `swift test` を実行すると、使い回しの計画、解析器、サンプラー、文脈の詰め方、RAG の段落と日付のような、モデルの要らない試験が流れます。モデルを読む試験は、`COREAI_TEST_BUNDLES` にバンドルのフォルダを `:` で区切って並べたときだけ流れます。
+`CoreAISamplesKit` フォルダで `swift test` を実行すると、使い回しの計画、解析器、サンプラー、文脈の詰め方、RAG の段落と日付のような、モデルの要らない試験が流れます。モデルを読む試験は、環境変数で有効にしたときだけ流れます。`COREAI_TEST_BUNDLES` にバンドルのフォルダを `:` で区切って並べると流れる試験と、専用の変数を持つ試験があります(例: Gemma 4 31B の呼び出しの形は `COREAI_GEMMA4_SHAPE_BUNDLES`、エンジンの追加の出力は `COREAI_OUTPUT_ROWS_BUNDLE`)。`AGENTS.md` に書いてある試験は、変数と流し方がそこにあり、ほかの試験の変数は、その試験のソースにあります。
 
 ```bash
 cd CoreAISamplesKit
@@ -98,11 +98,13 @@ swift build -c release
 | 指定 | 意味 |
 |---|---|
 | `--tokens` | トークン ID の JSON の配列(例: `[151644, 872, 198]`)。空の配列は断ります。各 ID は `language.vocab_size` 未満、トークンの数は `language.max_context_length` 以下にします。 |
-| `--start` | logits を書き出す最初の位置で、0 から最後の位置まで。これより前のトークンは、エンジンの `callLengths(from:count:)` が返す呼び出しで読みます。1 回はエンジンの prefill の塊の長さ(記録の `prefix_chunk`)以下で、[呼び出しの形の規則](#呼び出しの形)が求めるところでは短くなります(最後の、または唯一の呼び出しも短いことがある)。その行はファイルに書きません。`prefill` 関数があればそれで読み、logits の配列を作りません。ただし、呼び出しの形の規則が前置きを prefill の塊と違う分け方にするときは、`prefill` 関数が無いときと同じく `main` で読み、その logits は捨てます。その `main` の各呼び出しには、`--chunk` によらず、呼び出しの長さ × 語彙 × 2 バイトの logits の配列が要ります。`prefill` 関数が無いときは最大で前置きの塊の長さぶん(4,096 × 262,144 で 2 GiB)、Gemma 4 31B の資産で規則が前置きを分けたときは、最も長い呼び出しの 96 × 262,144 × 2 バイト = 48 MiB です。 |
+| `--start` | logits を書き出す最初の位置で、0 から最後の位置まで。これより前のトークンは、エンジンの `callLengths(from:count:)` が返す呼び出しで読みます。1 回はエンジンの prefill の塊の長さ(記録の `prefix_chunk`)以下で、[呼び出しの形の規則](#呼び出しの形)が求めるところでは短くなります(最後の、または唯一の呼び出しも短いことがある)。その行は logits のファイルに書きません(`--prefill-output` のファイルには、その行が入ります)。`prefill` 関数があればそれで読み、logits の配列を作りません。ただし、呼び出しの形の規則が前置きを prefill の塊と違う分け方にするときは、`prefill` 関数が無いときと同じく `main` で読み、その logits は捨てます。その `main` の各呼び出しには、`--chunk` によらず、呼び出しの長さ × 語彙 × 2 バイトの logits の配列が要ります。`prefill` 関数が無いときは最大で前置きの塊の長さぶん(4,096 × 262,144 で 2 GiB)、Gemma 4 31B の資産で規則が前置きを分けたときは、最も長い呼び出しの 96 × 262,144 × 2 バイト = 48 MiB です。 |
 | `--chunk` | `--start` から後を 1 回の `main` に通すトークンの数で、正の数。1 回ごとにちょうど 1 回の `main` の呼び出しで、最後の 1 回は短くなることがあります。 |
 | `--output` | 出力のファイル。まだ無いファイルを指定します。あるファイルは上書きしません。 |
+| `--main-output` | `NAME=FILE`。繰り返して指定できます。`main` の出力 `NAME` を、logits と同じ位置について `FILE` に書きます。形は `[位置数, 幅]` で、幅はその出力の幅です。`NAME` は `main` の logits 以外の出力で、形が `[1, 行数, 幅]` の float16 の配列でなければならず、そうでなければ `--start` から後の最初の `main` の呼び出しの前に失敗します。資産は、こうした出力の行の軸を動的な長さ、幅を固定の長さで宣言している必要があります。`FILE` はまだ無いファイルにします。 |
+| `--prefill-output` | `NAME=FILE`。繰り返して指定できます。`prefill` 関数の出力 `NAME` を、`--start` より前の位置について `FILE` に書きます。形は `[start, 幅]` です。`--start` は 0 より大きく、その前のトークンを `prefill` 関数で読むこと(`prefix_function` が `prefill`)と、`NAME` が `prefill` 関数の同じ種類の出力であることが要り、そうでなければそのトークンを読む前に失敗します。`FILE` はまだ無いファイルにします。 |
 
-位置 p の行は、トークン列の 0 番目から p 番目までを読んだ後の、次のトークンの分布です(`main` が位置 p について返した logits)。ファイルはヘッダの無い little-endian の float16 で、形は `[位置数, 語彙]`、位置数はトークンの数 − 開始位置です。各行はその `main` の呼び出しが返ったらすぐに書きます。メモリに要るのは 1 回の `main` の行(塊の長さ × 語彙 × 2 バイト)です。例えば語彙 262,144 で、塊 256 なら 128 MiB、16,384 位置を 1 つの塊にすると 8 GiB です。`--start` より前を `main` で読むとき(`prefill` 関数が無い資産と、Gemma 4 31B の資産で規則が前置きを分けるとき。後者は `--start` が 97〜112)は、その間も 1 回の呼び出しの長さ × 語彙 × 2 バイトが要り、`--chunk` を小さくしても減りません。`prefill` 関数が無い資産では最大で前置きの塊の長さぶん、規則で分けた前置きでは 96 × 262,144 × 2 バイト = 48 MiB です。ファイルは位置数 × 語彙 × 2 バイトです。失敗したときは自分で作ったファイルを消します。記録の行が出たファイルだけを完全なものとして扱います。コマンドが終わる前にプロセスが止まったときは、書きかけのファイルが残るので、同じ `--output` で流し直す前に消します。NumPy では `np.fromfile(path, dtype="<f2").reshape(shape)` で読めます。
+位置 p の行は、トークン列の 0 番目から p 番目までを読んだ後の、次のトークンの分布です(`main` が位置 p について返した logits)。ファイルはヘッダの無い little-endian の float16 で、形は `[位置数, 語彙]`、位置数はトークンの数 − 開始位置です。各行はその `main` の呼び出しが返ったらすぐに書きます。メモリに要るのは 1 回の `main` の行(塊の長さ × 語彙 × 2 バイト)です。例えば語彙 262,144 で、塊 256 なら 128 MiB、16,384 位置を 1 つの塊にすると 8 GiB です。`--start` より前を `main` で読むとき(`prefill` 関数が無い資産と、Gemma 4 31B の資産で規則が前置きを分けるとき。後者は `--start` が 97〜112)は、その間も 1 回の呼び出しの長さ × 語彙 × 2 バイトが要り、`--chunk` を小さくしても減りません。`prefill` 関数が無い資産では最大で前置きの塊の長さぶん、規則で分けた前置きでは 96 × 262,144 × 2 バイト = 48 MiB です。ファイルは位置数 × 語彙 × 2 バイトです。失敗したときは自分で作ったファイルを消します。記録の行が出たファイルだけを完全なものとして扱います。コマンドが終わる前にプロセスが止まったときは、書きかけのファイルが残るので、同じ `--output` で流し直す前に消します。NumPy では `np.fromfile(path, dtype="<f2").reshape(shape)` で読めます。`--main-output` と `--prefill-output` のファイルも同じ形式で、失敗したときは logits のファイルと一緒に消します。コマンドが終わる前にプロセスが止まったときは、logits のファイルと同じく書きかけのまま残るので、同じ名前で流し直す前に消します。メモリでは、それぞれの出力が 1 回の呼び出しの行(呼び出しの長さ × 幅 × 2 バイト)を持ちます。
 
 記録は `record` が `logits` の JSON の 1 行です。
 
@@ -115,12 +117,14 @@ swift build -c release
 | `main_calls` | `start` から後の `main` の呼び出しの回数 |
 | `main_hash` | 資産の `main.hash` の 16 進(`main.mlirb` の SHA-256)。ファイルが無いときは無い |
 | `requested_compute`、`expect_frequent_reshapes`、`cached`、`cache_query_error`、`specialize_s` | 自前のエンジンの特殊化の要求とキャッシュの状態。`own-load` の記録と同じ |
-| `non_finite_count` | 書き出した行の NaN と無限大の数。0 でなくてもコマンドは成功するので、この数を確かめます。 |
+| `non_finite_count` | 書き出した logits の行の NaN と無限大の数。`--main-output` と `--prefill-output` のファイルは数えません。0 でなくてもコマンドは成功するので、この数を確かめます。 |
 | `load_s`、`prefix_s`、`scoring_s` | エンジンの読み込み、`start` より前のトークンの読み込み、`start` から後の読み込みと書き出しの秒数 |
+| `scoring_call_s` | `start` から後の `main` の呼び出しの中の秒数(行の読み出しとファイルの書き出しを含まない) |
+| `outputs` | `--main-output` か `--prefill-output` を指定したときだけ。そのファイルごとの `function`(`main` か `prefill`)、`name`、`rows`、`width` と、中身の `sha256` |
 
-このコマンドは `Engine` の Verification SPI を使います。`readInOneCall(_:usePrefillFunction:)` は、塊をちょうど 1 回の `main` の呼び出し(頼まれて、バンドルに `prefill` 関数があれば `prefill`)で読みます。`logits(row:)` は直前の `main` の呼び出しの 1 行を返し、最後の行は `logits()` と同じです。行を読めるのは、次の読み込み・`restore`・`reset`・`unload` までです。`prefill` だけで読んだ直後とこれらの後、直前の呼び出しの範囲外の行では `LogitRowError` を投げます。logits の配列の語彙の軸が連続でないとき(stride が 1 でない、または interleave の配置)も、別の値を読まずに `LogitRowError` を投げます。`prefillChunkSize` と、位置 `from` から `count` 個のトークンを読むときの呼び出しの長さの列を返す `callLengths(from:count:)` も、同じ SPI にあります。この読み込みは、`Engine.Stats` の `prefillTokens`・`prefillSeconds`・`decodeTokens`・`decodeSeconds` を変えません。
+このコマンドは `Engine` の Verification SPI を使います。`readInOneCall(_:usePrefillFunction:outputs:)` は、塊をちょうど 1 回の `main` の呼び出し(頼まれて、バンドルに `prefill` 関数があれば `prefill`)で読みます。`outputs` を渡さない呼び出しは、これまでどおり、`main` では logits だけを束縛し、`prefill` 関数では出力を束縛しません。`outputs` を渡すと、その関数のその出力も、呼び出しの全行について束縛し、`output(_:row:)` が、次の読み込み・`restore`・`reset`・`unload` まで、その 1 行を返します。関数が持たない名前、`main` の logits、形が `[1, 行数, 幅]` の float16 の配列でない出力は、呼び出しの前に `OutputRowError.unreadableOutput` を投げ、エンジンは変わりません。`output(_:row:)` は、直前の呼び出しが読まなかった出力、呼び出しの範囲外の行、幅の軸が連続でない配列で `OutputRowError` を投げます。`logits(row:)` は直前の `main` の呼び出しの 1 行を返し、最後の行は `logits()` と同じです。行を読めるのは、次の読み込み・`restore`・`reset`・`unload` までです。`prefill` だけで読んだ直後とこれらの後、直前の呼び出しの範囲外の行では `LogitRowError` を投げます。logits の配列の語彙の軸が連続でないとき(stride が 1 でない、または interleave の配置)も、別の値を読まずに `LogitRowError` を投げます。`prefillChunkSize` と、位置 `from` から `count` 個のトークンを読むときの呼び出しの長さの列を返す `callLengths(from:count:)` も、同じ SPI にあります。この読み込みは、`Engine.Stats` の `prefillTokens`・`prefillSeconds`・`decodeTokens`・`decodeSeconds` を変えません。
 
-モデルの要らない確認は `swift test --package-path CoreAISamplesKit --filter LogitRowLayoutTests` と `swift test --package-path Tools/Verify -c release --filter PositionLogitsTests` です。バンドルを渡すと、モデルを使う試験が、最後の行を `logits()` と、1 トークンずつの塊を `step` と、2・4・8 の塊を 1 トークンずつの塊と比べます。前の 2 つはビットまで一致しなければなりません。長い塊は計算の順が変わるので、非有限値が無く、上位のトークンが違うのは 8 目盛りの同点近傍の規則が許す場合だけであることを求め、塊の長さごとに logits の最大絶対差を出力します。
+モデルの要らない確認は `swift test --package-path CoreAISamplesKit --filter 'LogitRowLayoutTests|OutputRowsTests'` と `swift test --package-path Tools/Verify -c release --filter PositionLogitsTests` です。バンドルを渡すと、モデルを使う試験が、最後の行を `logits()` と、1 トークンずつの塊を `step` と、2・4・8 の塊を 1 トークンずつの塊と比べます。前の 2 つはビットまで一致しなければなりません。長い塊は計算の順が変わるので、非有限値が無く、上位のトークンが違うのは 8 目盛りの同点近傍の規則が許す場合だけであることを求め、塊の長さごとに logits の最大絶対差を出力します。
 
 ```bash
 COREAI_TEST_BUNDLES=/path/to/bundle swift test --package-path CoreAISamplesKit --filter ModelIntegrationTests.positionLogits
@@ -202,6 +206,91 @@ item ごとに、エンジンを空にし、入力を `prefill` で読み(バン
 標準出力には item ごとに 1 行の JSON を出します。`record` が `evaluate` で、`id`、`input_tokens`、`output_tokens`、`stop`(`stop_token`、`limit`、item に誤りがあれば `error`)、`seconds` を持ちます。文は出しません。取り消しと、入力の記録・契約・バンドル・実行のフォルダを読めないときは、item の誤りにせず、コマンドを止めます。
 
 モデルの要らない確認は `swift test --package-path Tools/Verify -c release --filter "EvaluationRecordTests|EvaluationRunTests"` です。
+
+## 状態を持たない関数
+
+`coreai-verify function` は、状態を持たない Core AI の資産の関数を、ファイルで渡した入力で 1 つ動かし、出力をファイルと記録に書きます。Gemma 4 31B の変換の MTP の drafter のような、言語モデルでない資産を、アプリと同じように Core AI で動かすためのものです。モデルを読むので、先に `AGENTS.md` にある重いジョブのロックを取ります。
+
+```bash
+cd Tools/Verify
+swift build -c release
+.build/release/coreai-verify function --model drafter.aimodel --function draft_7 --inputs inputs/inputs.json --output out --repeat 3
+```
+
+この例は、`drafter.aimodel`([合成の drafter の書き出し](../Tools/Conversion/recipes/gemma4_31b/README.md#export-of-a-synthetic-drafter)を `--steps 7` で流して得る `unrolled.aimodel` か `both.aimodel`。どちらにも関数 `draft_7` があります)と、`inputs.json` とそれが指すデータのファイルを入れた `inputs` のフォルダがあるフォルダで流します。
+
+| 指定 | 意味 |
+|---|---|
+| `--model` | 資産の `.aimodel` のフォルダ。バンドルのフォルダではありません。 |
+| `--function` | 関数の名前。資産は複数の関数を持てます。 |
+| `--inputs` | 入力を並べる JSON のファイル(下に書きます)。 |
+| `--output` | 新しいフォルダ。在るパスは、リンクも含めて断ります。 |
+| `--repeat` | 同じ入力で呼ぶ回数。1 以上で、既定は 1。どの呼び出しの出力も、最初の呼び出しの出力と byte で同じでなければなりません。 |
+
+入力の一覧は、鍵がちょうど `inputs` だけの JSON のオブジェクトで、値は入力ごとに 1 つのオブジェクトの配列です。各オブジェクトの鍵は、ちょうど `name`・`dtype`・`shape`・`file` です:
+
+```json
+{"inputs": [
+  {"name": "input_ids", "dtype": "int32", "shape": [1, 1], "file": "input_ids.bin"},
+  {"name": "hidden_states", "dtype": "float16", "shape": [1, 1, 48], "file": "hidden_states.bin"},
+  {"name": "position_ids", "dtype": "int32", "shape": [1, 1], "file": "position_ids.bin"},
+  {"name": "k_sliding", "dtype": "float16", "shape": [1, 1, 2, 5, 16], "file": "k_sliding.bin"},
+  {"name": "v_sliding", "dtype": "float16", "shape": [1, 1, 2, 5, 16], "file": "v_sliding.bin"},
+  {"name": "k_full", "dtype": "float16", "shape": [1, 1, 1, 9, 32], "file": "k_full.bin"},
+  {"name": "v_full", "dtype": "float16", "shape": [1, 1, 1, 9, 32], "file": "v_full.bin"}
+]}
+```
+
+これは `draft_7` の 7 つの入力の全部で、sliding window の key と value が 5 位置、full attention のものが 9 位置の場合です。ファイルの大きさは 4、96、4、320、320、576、576 バイトです。
+
+`dtype` は `int32`・`float16`・`float32` のどれかです。`shape` は、1 以上の整数の、空でない配列で、整数の書き方で書きます。`1.0` と `1e0`、0、負の数、真偽値、文字列は断ります。`file` は、入力の一覧と同じフォルダの中のファイルの名前です。空でなく、`/` と NUL 文字を含まず、`.` と `..` でないものに限ります。ファイルの中身は、要素を little-endian の値で、行優先の順に、ヘッダなしで並べたもので、大きさは形の積に型の幅(`float16` は 2 バイト、`int32` と `float32` は 4 バイト)を掛けた値とちょうど同じです。NumPy の dtype は、`int32` が `"<i4"`、`float16` が `"<f2"`、`float32` が `"<f4"` で、`array.astype("<f2").tofile(path)` で書け、`np.fromfile(path, dtype="<f2").reshape(shape)` で読めます。同じ名前のメンバーが 1 つのオブジェクトに 2 回現れる場合は、検出しません。
+
+次の場合は、特殊化の前に、どれかを言って止まり、出力のフォルダを作りません:
+
+1. 出力先のパスが在る(リンクも含みます)。
+2. 入力の一覧が通常のファイルでない(リンク・フォルダ・名前付きパイプは通常のファイルではありません)、または中身が上の形でない。
+3. 資産にその名前の関数が無い、または関数が state を持つ。この口は、状態を持たない関数だけを動かします。
+4. 一覧の名前が、関数の入力の名前とちょうど同じでない(どの名前も 1 回だけ並べます)。
+5. 入力の型(dtype)または次元の数が資産の記述と違う、または固定の次元が違う。資産が `?` と書く動的な次元は、1 以上のどんな大きさも通します。
+6. データのファイルが通常のファイルでない(リンク・フォルダ・名前付きパイプを断ります)、または大きさが形と型から決まる値と違う。ファイルは、待たずに、リンクを辿らずに開き、種類と大きさを確かめてから読みます。
+
+入力の型は、資産の要約(特殊化しないで読めます)にある `NDArray (<型>, <次元>)` の文字列から、`Int32`・`Float16`・`Float32` のものだけを読みます。資産がこれ以外の形で書く入力は断ります。
+
+検査が全部通ったら、出力のフォルダを作り(作れないとき、例えば親のフォルダが無いときは、モデルを読む前に、理由を言って止まります)、自前のエンジンと同じ設定(計算ユニットの自動選択、`expectFrequentReshapes` は真。変える指定はありません)で資産を特殊化し、関数を `--repeat` 回呼びます。出力のフォルダの中身は次のとおりです:
+
+| ファイル | 内容 |
+|---|---|
+| `<出力の名前>.bin` | 最後の呼び出しの出力ごとに 1 つ(関数の出力の順)。要素を little-endian の値で、行優先の順に、ヘッダなしで並べたもので、型は記録がその出力について書く `dtype` です(NumPy の dtype は上のとおり)。ファイル名にできない出力の名前(空、`/` か NUL 文字を含む、ファイル名が 255 バイトを超える)は、呼び出しの後、ファイルを書く前に断ります。 |
+| `function.json` | 下の記録。標準出力に出す行と同じものです。 |
+| `failure.json` | 最初に書き、実行が成功したときに消します。在れば、その実行は成功していません(下)。 |
+
+記録は `record` が `function` の JSON の 1 行です:
+
+| 鍵 | 内容 |
+|---|---|
+| `byte_order` | `little` |
+| `main_hash` | 資産の `main.hash` の 16 進(`main.mlirb` の SHA-256)。ファイルが無いとき、通常のファイルでないとき(リンク・フォルダ・名前付きパイプ)は無い |
+| `function` | 関数の名前 |
+| `inputs` | 入力ごとに 1 つ(入力の一覧の順): `name`・`dtype`・`shape`・`bytes`(形の積に型の幅を掛けた値で、ファイルの大きさ)・ファイルの中身の `sha256` |
+| `outputs` | 出力ごとに 1 つ: 同じ鍵と、出力のフォルダの中のファイル名 `file` |
+| `requested_compute`、`expect_frequent_reshapes`、`cached`、`cache_query_error`、`specialize_s`、`load_s` | 特殊化の要求とキャッシュの状態。`own-load` の記録と同じ。`load_s` はキャッシュの照会から関数が読み込まれるまでの秒数。`cache_query_error` は誤りの説明で、ローカルのパスを含むことがあるので、これがある生の記録をそのまま公開しない |
+| `call_s` | 呼び出しごとの秒数(順) |
+| `repeat_identical`、`repeat_differing_calls` | どの呼び出しも最初の呼び出しと同じ出力を返したか。違った呼び出しの番号(2 から)。名前・型・形・byte のどれかが違えば違いです |
+
+出力のフォルダに最初にすることは、`failure.json` を書くことです。書けないときは、作ったフォルダを消します(消せなければ、そう言います)。そして理由を言って、モデルを読む前に止まります。中身は `{"kind": ..., "record": "function-failure"}` の 1 行だけです。`kind` は最初は `incomplete` で、実行の終わり方が分かった時点で、それを表す `kind` に書き直します。書き直せなかったときは `incomplete` のまま残り、process が止められるなど、跡を残さずに止まったときも `incomplete` が残ります。
+
+| `kind` | 実行の終わり方 |
+|---|---|
+| `incomplete` | 上のとおり、書き直されなかった。 |
+| `load` | 特殊化、または関数の読み込みが失敗した。 |
+| `call` | 呼び出しが失敗した。 |
+| `write` | 出力か `function.json` の書き込み、または `failure.json` の除去が失敗した(断った出力の名前を含む)。 |
+| `cancelled` | task が取り消された。関数を読む前、各呼び出しの前、出力を書く前に確かめます。 |
+| `repeat_mismatch` | 最初の呼び出しと違う出力を返した呼び出しがあった。最後の呼び出しのファイルと、`repeat_identical` が偽の `function.json` を書き、記録を出して、終了コード 1 で終わります。 |
+
+`load`・`call`・`write`・`cancelled` は、その原因の誤りで終わります。成功する実行は、`function.json` を書いてから `failure.json` を消し、消せないときは実行が失敗します。決まりは 1 つです: 出力のフォルダに `failure.json` が在れば、その実行は成功していません。
+
+モデルの要らない確認は `swift test --package-path Tools/Verify -c release --filter "Function|InputFile|RunFunction|AIModelFunctionSource"` です。入力の一覧、関数の記述との照合、データのファイル、記録・失敗の記録・取消での停止を、モデルの代わりの偽の実装で確かめ、テンソルの変換を SDK の `NDArray` で確かめます。資産での実行は別の確認です。
 
 ## 計測項目と境界
 

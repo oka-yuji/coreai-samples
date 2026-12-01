@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 import shutil
 import signal
 import subprocess
@@ -26,33 +27,42 @@ try:
 except ImportError:
     torch = None
 
-from Tools.Conversion.adapters.gemma4_31b import anchor, export, layer1_anchor, layer1_candidate, layers, native, reference
-from Tools.Conversion.adapters.gemma4_31b.prepare import TOKENIZER_FILES, load_contract
+from Tools.Conversion.adapters.gemma4_31b import anchor, layer1_anchor, layer1_candidate, layers, native, reference
+from Tools.Conversion.adapters.gemma4_31b.prepare import TOKENIZER_FILES, checked_contract, load_contract
 from Tools.Conversion.adapters.pinned import sha256
 from Tools.Conversion.storage import file_hash, read_json, write_json
 from Tools.Conversion.tests.test_gemma4_31b_anchor import (GEMMA4, MEMORY, OBSERVED, RECIPE, VOCABULARY, WINDOW,
                                                             ReadyMonitor, tiny_model)
-from Tools.Conversion.tests.test_gemma4_31b_layers import (TEXT, float16_restore, quantized_tensors, write_contract,
-                                                            write_export, write_snapshot)
-from Tools.Conversion.tests.test_gemma4_31b_native import MAIN_HASH, model_record
-from Tools.LLMEvaluation.tests.test_layer1 import bounded, inode, release, replaced, touched, watched
+from Tools.Conversion.tests.test_gemma4_31b_layers import (TEXT, complete_export, float16_restore, quantized_tensors,
+                                                            write_contract, write_export, write_snapshot)
+from Tools.Conversion.tests.test_gemma4_31b_native import MAIN_HASH
+from Tools.LLMEvaluation.tests.test_layer1 import bounded, inode, release, replaced, touched
 
 EVALUATION = Path(__file__).resolve().parents[2] / "LLMEvaluation/contract.json"
 LENGTHS = ((5, 1), (9, 3), (23, 10), (40, 30))
 FAKE = """#!{python}
-import hashlib, json, os, sys
+import hashlib, json, os, signal, sys, time
 from pathlib import Path
 
 plan = json.loads(Path(__file__).with_suffix(".json").read_text())
 with Path(plan["launches"]).open("a") as launches:
     launches.write(" ".join(sys.argv[1:2]) + "\\n")
 arguments = dict(zip(sys.argv[2::2], sys.argv[3::2]))
+with Path(plan["models"]).open("a") as models:
+    models.write(arguments["--model"] + "\\n")
 ids = json.loads(Path(arguments["--tokens"]).read_text())
 start, chunk = int(arguments["--start"]), int(arguments["--chunk"])
 name = Path(arguments["--output"]).stem
 change = plan["changes"].get(name, {{}})
 with Path(plan["calls"]).open("a") as calls:
     calls.write(name + "\\n")
+if change.get("append"):
+    with open(change["append"], "a") as handle:
+        handle.write(" ")
+if change.get("terminate"):
+    Path(change["terminate"]).write_text(str(os.getpid()))
+    os.kill(os.getppid(), signal.SIGTERM)
+    time.sleep(10)
 rows = len(ids) - start
 if change.get("fifo"):
     os.mkfifo(arguments["--output"])
@@ -107,7 +117,7 @@ from Tools.Conversion.adapters.jev27b import monitor as shared
 folder, steps = Path(sys.argv[1]), []
 shared.INTERVAL_S, shared.KILL_AFTER_S = 0.05, 60
 shared.swap_used, shared.free_percent = (lambda: 0), (lambda: 50)
-reference.ReferenceMonitor.verdict = lambda self: "the test stops the run" if self.samples >= 3 else None
+reference.ReferenceMonitor.verdict = lambda self: "the test stops the run" if self.samples >= 3 and steps else None
 layer1_anchor.interruptible()
 
 
@@ -125,6 +135,86 @@ code = reference.supervise(folder, "test/1", work, lambda result, observed, star
 (folder / "steps").write_text(str(len(steps)))
 sys.exit(code)
 """
+
+
+def restoring_sigint(case):
+    case.addCleanup(signal.signal, signal.SIGINT, signal.getsignal(signal.SIGINT))
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+
+
+def mkdir_that(output, mode):
+    real, done = Path.mkdir, []
+
+    def mkdir(path, *arguments, **options):
+        if path != output or done:
+            return real(path, *arguments, **options)
+        done.append(True)
+        if mode == "denied":
+            raise PermissionError(13, "Permission denied", str(path))
+        real(path, *arguments, **options)
+        if mode in ("signalled", "taken_and_signalled"):
+            signal.raise_signal(signal.SIGINT)
+        if mode in ("taken", "taken_and_signalled"):
+            return real(path, *arguments, **options)
+
+    return mock.patch.object(Path, "mkdir", mkdir)
+
+
+def writing(module, plan):
+    real, names = module.write_json, []
+
+    def write(path, value):
+        names.append(Path(path).name)
+        step = plan.get(len(names))
+        if step == "before":
+            signal.raise_signal(signal.SIGINT)
+        if step == "error":
+            raise OSError(28, "No space left on device")
+        real(path, value)
+        if step == "after":
+            signal.raise_signal(signal.SIGINT)
+
+    return mock.patch.object(module, "write_json", side_effect=write), names
+
+
+def raised(case, error, call):
+    try:
+        call()
+    except error:
+        return
+    except BaseException as other:
+        case.fail(f"{type(other).__name__} came instead of {error.__name__}")
+    case.fail(f"{error.__name__} did not come")
+
+
+def reading():
+    events, real = [], os.read
+
+    def read(descriptor, size):
+        status = os.fstat(descriptor)
+        events.append(((status.st_dev, status.st_ino), "read", size))
+        return real(descriptor, size)
+
+    return events, mock.patch.object(native.os, "read", read)
+
+
+def returned(case, call):
+    try:
+        return call()
+    except BaseException as error:
+        case.fail(f"{type(error).__name__} came instead of an exit code")
+
+
+def unlinking_the_handoff():
+    real, done = Path.unlink, []
+
+    def unlink(path, *arguments, **options):
+        if path.name == "logits.json" and not done:
+            done.append(True)
+            signal.raise_signal(signal.SIGINT)
+        return real(path, *arguments, **options)
+
+    return mock.patch.object(Path, "unlink", unlink)
 
 
 def forced_record(name, inputs, generated):
@@ -215,6 +305,8 @@ class ForcedInputTests(unittest.TestCase):
                    "a token outside the vocabulary": lambda record: tokens(record, [2, vocabulary] + record["tokens"][2:]),
                    "a negative token": lambda record: tokens(record, [-1] + record["tokens"][1:]),
                    "a token of true": lambda record: tokens(record, [True] + record["tokens"][1:]),
+                   "the last target outside the vocabulary": lambda record: record.update(
+                       targets=[*record["targets"][:-1], vocabulary]),
                    "no targets": lambda record: record.pop("targets"),
                    "an id with a path": lambda record: record.update(id="../ja-choice-0001"),
                    "an id in upper case": lambda record: record.update(id="JA-choice-0001"),
@@ -243,7 +335,7 @@ class ForcedInputTests(unittest.TestCase):
                 with self.subTest(file=name, kind=kind):
                     path = write_forced(Path(tempfile.mkdtemp(dir=self.folder)) / "forced", made(TEXT["vocab_size"]))
                     replaced(path / name, kind) if kind != "missing" else (path / name).unlink()
-                    events, patched = watched()
+                    events, patched = reading()
                     with patched:
                         thread, outcome = bounded(lambda: layer1_anchor.forced(path, TEXT["vocab_size"]))
                         self.assertFalse(release(path / name, thread), "the run waited on the forced input")
@@ -251,6 +343,17 @@ class ForcedInputTests(unittest.TestCase):
                     if kind != "missing":
                         self.assertEqual(touched(events, inode(path / name)), [])
                         self.assertNotIn(str(path), str(outcome["error"]))
+
+    def test_a_forced_file_larger_than_its_limit_is_refused(self):
+        path = write_forced(self.folder / "forced", made(TEXT["vocab_size"]))
+        with mock.patch.object(layer1_anchor, "FORCED_LIMIT", (path / "forced.jsonl").stat().st_size):
+            self.assertEqual(len(layer1_anchor.forced(path, TEXT["vocab_size"])[1]), len(LENGTHS))
+        for name, owner, constant in (("forced.jsonl", layer1_anchor, "FORCED_LIMIT"),
+                                      ("forced.json", native, "RECORD_LIMIT")):
+            limit = (path / name).stat().st_size - 1
+            with self.subTest(file=name), mock.patch.object(owner, constant, limit), \
+                    self.assertRaisesRegex(ValueError, f"{re.escape(name)} is larger than {limit} B"):
+                layer1_anchor.forced(path, TEXT["vocab_size"])
 
     def test_the_chosen_items_are_distinct_items_of_the_forced_input_in_the_given_order(self):
         records = made(TEXT["vocab_size"])
@@ -276,6 +379,15 @@ class ScoredRowsTests(unittest.TestCase):
                 self.assertEqual((found.dtype.name, found.shape), ("float32", (record["rows"], VOCABULARY)))
                 self.assertLessEqual(float(np.abs(found - plain_rows(plain, record)).max()), anchor.LIMIT)
         self.assertEqual({str(parameter.dtype) for parameter in model.parameters()}, {"torch.bfloat16"})
+
+    def test_only_the_scored_rows_reach_the_head(self):
+        model, seen, records = copy.deepcopy(self.model), [], made(VOCABULARY)
+        model.lm_head.register_forward_hook(lambda module, arguments, output: seen.append(arguments[0].shape[-2]))
+        for record in records:
+            with torch.no_grad():
+                layer1_anchor.scored(model, record, layer1_anchor.rounded(model), "cpu", 5)
+        self.assertEqual(seen, [record["rows"] for record in records])
+        self.assertGreater(min(len(record["tokens"]) - record["rows"] for record in records), 0)
 
     def test_the_weights_are_the_resident_values_rounded_to_float16_with_the_bf16_embedding_scale(self):
         model = copy.deepcopy(self.model)
@@ -307,6 +419,7 @@ class AnchorRunTests(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.folder)
+        restoring_sigint(self)
         self.contract = tiny_contract(self.folder)
         prepare = self.folder / "prepare"
         prepare.mkdir()
@@ -327,9 +440,9 @@ class AnchorRunTests(unittest.TestCase):
             return (loader or (lambda *values: (copy.deepcopy(self.model), {"after_load": dict(MEMORY)}, True)))(*arguments)
 
         observed = watcher or (lambda path, volumes, patterns, on_abort: ReadyMonitor(on_abort, monitor or OBSERVED))
-        placed = lambda path: {**load_contract(path), "reference": {**load_contract(path)["reference"], "device": device}}
+        placed = lambda value: {**checked_contract(value), "reference": {**value["reference"], "device": device}}
         with mock.patch.object(sys, "argv", argv), mock.patch.object(reference, "ReferenceMonitor", observed), \
-                mock.patch.object(layer1_anchor, "load_contract", side_effect=placed), \
+                mock.patch.object(layer1_anchor, "checked_contract", side_effect=placed), \
                 mock.patch.object(reference, "memory", return_value=dict(MEMORY)), \
                 mock.patch.object(reference, "verify_inputs", side_effect=verify, return_value={}) as verified, \
                 mock.patch.object(layer1_anchor, "model_for", side_effect=loaded) as model_for, \
@@ -344,8 +457,9 @@ class AnchorRunTests(unittest.TestCase):
         out, plain = self.folder / "out", rounded_copy(self.model)
         handoff, record = read_json(out / "logits.json"), read_json(out / "run.json")
         self.assertEqual((code, record["passed"], record["error"]), (0, True, None))
-        self.assertEqual(record["checks"], dict.fromkeys(("loading_clean", "shapes", "dtypes", "finite", "items",
-                                                          "monitor_clean", "resources_recorded"), True))
+        self.assertEqual(record["checks"], dict.fromkeys(("loading_clean", "inputs_unchanged", "shapes", "dtypes",
+                                                          "finite", "items", "monitor_clean", "resources_recorded"),
+                                                         True))
         self.assertEqual({key: handoff[key] for key in ("schema", "role", "forced_sha256")},
                          {"schema": layer1_anchor.LOGITS, "role": "anchor", "forced_sha256": sha256(self.forced / "forced.jsonl")})
         self.assertIn("the first 6 layers", handoff["weights"])
@@ -364,6 +478,145 @@ class AnchorRunTests(unittest.TestCase):
         self.assertEqual(record["forced"]["items"], [item["id"] for item in self.records])
         self.assertEqual({item["id"]: item["swap_used_bytes"] for item in record["items"]},
                          {item["id"]: {"before": 5, "after": 5} for item in self.records})
+
+    def main_ended_by(self, supervise, command, *extra, output):
+        with mock.patch.object(reference, "supervise", side_effect=supervise):
+            try:
+                return self.main(command, *extra, output=output)[0]
+            except BaseException as error:
+                self.fail(f"{type(error).__name__} ended the run without a record")
+
+    def test_an_exception_that_ends_the_supervision_before_the_work_leaves_a_failure_record_and_exit_code_1(self):
+        def ending(error):
+            def supervise(folder, schema, work, conclude):
+                raise error
+
+            return supervise
+
+        for command, extra, schema in (("run", ("--weights", "float16"), layer1_anchor.SCHEMA),
+                                       ("agreement", ("--items", "ja-choice-0001"), layer1_anchor.AGREEMENT)):
+            for error in (KeyboardInterrupt(), RuntimeError("the monitor could not start")):
+                label = f"{command}-{type(error).__name__}"
+                with self.subTest(case=label):
+                    code = self.main_ended_by(ending(error), command, *extra, output=label)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(sorted(path.name for path in (self.folder / label).iterdir()), ["failure.json"])
+                    self.assertEqual(read_json(self.folder / label / "failure.json"),
+                                     {"schema": schema, "passed": False, "error": type(error).__name__})
+
+    def test_an_exception_of_the_interrupt_setting_leaves_a_failure_record_and_exit_code_1(self):
+        with mock.patch.object(layer1_anchor, "interruptible",
+                               side_effect=ValueError("signal only works in the main thread")):
+            code, _, _ = self.main("run", "--weights", "float16")
+        self.assertEqual(code, 1)
+        self.assertEqual(read_json(self.folder / "out/failure.json"),
+                         {"schema": layer1_anchor.SCHEMA, "passed": False, "error": "ValueError"})
+
+    def test_an_interrupt_while_the_folder_is_made_is_deferred_and_ends_with_a_failure_record_and_exit_code_1(self):
+        for command, extra, schema in (("run", ("--weights", "float16"), layer1_anchor.SCHEMA),
+                                       ("agreement", ("--items", "ja-choice-0001"), layer1_anchor.AGREEMENT)):
+            with self.subTest(command=command), mkdir_that(self.folder / command, "signalled"):
+                try:
+                    code, _, _ = self.main(command, *extra, output=command)
+                except BaseException as error:
+                    self.fail(f"{type(error).__name__} ended the run without a record")
+                self.assertEqual(code, 1)
+                self.assertEqual(sorted(path.name for path in (self.folder / command).iterdir()), ["failure.json"])
+                self.assertEqual(read_json(self.folder / command / "failure.json"),
+                                 {"schema": schema, "passed": False, "error": "KeyboardInterrupt"})
+
+    def test_an_interrupt_with_the_file_exists_error_of_mkdir_writes_nothing_to_the_folder_of_another_process(self):
+        with mkdir_that(self.folder / "taken-out", "taken_and_signalled"):
+            raised(self, FileExistsError, lambda: self.main("run", "--weights", "float16", output="taken-out"))
+        self.assertEqual(list((self.folder / "taken-out").iterdir()), [])
+
+    def test_a_folder_that_another_process_made_is_raised_again_and_nothing_is_written_to_it(self):
+        with mkdir_that(self.folder / "taken-out", "taken"), self.assertRaises(FileExistsError):
+            self.main("run", "--weights", "float16", output="taken-out")
+        self.assertEqual(list((self.folder / "taken-out").iterdir()), [])
+
+    def test_an_error_of_mkdir_that_leaves_no_folder_is_raised_again_and_nothing_is_written(self):
+        with mkdir_that(self.folder / "denied-out", "denied"), self.assertRaises(PermissionError):
+            self.main("run", "--weights", "float16", output="denied-out")
+        self.assertFalse((self.folder / "denied-out").exists())
+
+    def test_the_handoff_is_written_before_the_run_record(self):
+        patched, names = writing(layer1_anchor, {})
+        with patched:
+            code, _, _ = self.main("run", "--weights", "float16")
+        self.assertEqual((code, names), (0, ["logits.json", "run.json"]))
+
+    def test_an_interrupt_while_the_records_are_written_is_deferred_until_both_are_there_and_ends_with_exit_code_1(self):
+        for after in (1, 2):
+            label = f"written-{after}"
+            patched, names = writing(layer1_anchor, {after: "after"})
+            with self.subTest(after=after), patched:
+                try:
+                    code, _, _ = self.main("run", "--weights", "float16", output=label)
+                except BaseException as error:
+                    self.fail(f"{type(error).__name__} ended the run without a record")
+                folder = self.folder / label
+                self.assertEqual((code, names), (1, ["logits.json", "run.json"]))
+                self.assertEqual((read_json(folder / "run.json")["passed"], (folder / "logits.json").is_file()),
+                                 (True, True))
+                self.assertFalse((folder / "failure.json").exists())
+
+    def test_an_error_of_a_save_leaves_a_failed_run_record_and_no_handoff(self):
+        for call in (1, 2):
+            label = f"error-{call}"
+            patched, names = writing(layer1_anchor, {call: "error"})
+            with self.subTest(call=call), patched:
+                code, _, _ = self.main("run", "--weights", "float16", output=label)
+                self.assertEqual(code, 1)
+                self.assertEqual(read_json(self.folder / label / "run.json"),
+                                 {"schema": layer1_anchor.SCHEMA, "passed": False, "error": "OSError"})
+                self.assertFalse((self.folder / label / "logits.json").exists())
+
+    def test_an_interrupt_while_the_error_of_a_save_is_handled_is_deferred_and_leaves_no_handoff_and_a_failed_record(self):
+        patched, _ = writing(layer1_anchor, {2: "error"})
+        with patched, unlinking_the_handoff():
+            try:
+                code, _, _ = self.main("run", "--weights", "float16", output="handled")
+            except BaseException as error:
+                self.fail(f"{type(error).__name__} ended the run without a record")
+        folder = self.folder / "handled"
+        self.assertEqual(code, 1)
+        self.assertEqual(read_json(folder / "run.json"),
+                         {"schema": layer1_anchor.SCHEMA, "passed": False, "error": "OSError"})
+        self.assertFalse((folder / "logits.json").exists())
+
+    def test_an_interrupt_while_the_failure_record_is_written_is_deferred_and_ends_with_exit_code_1(self):
+        def supervise(folder, schema, work, conclude):
+            raise RuntimeError("the monitor could not start")
+
+        patched, _ = writing(layer1_anchor, {1: "before"})
+        with patched:
+            code = self.main_ended_by(supervise, "run", "--weights", "float16", output="failing")
+        self.assertEqual(code, 1)
+        self.assertEqual(read_json(self.folder / "failing/failure.json"),
+                         {"schema": layer1_anchor.SCHEMA, "passed": False, "error": "RuntimeError"})
+
+    def test_a_handoff_left_by_an_exception_is_removed_when_the_failure_record_is_written(self):
+        def supervise(folder, schema, work, conclude):
+            write_json(folder / "logits.json", {"schema": layer1_anchor.LOGITS, "items": []})
+            raise RuntimeError("after the handoff")
+
+        code = self.main_ended_by(supervise, "run", "--weights", "float16", output="left")
+        self.assertEqual(code, 1)
+        self.assertEqual(sorted(path.name for path in (self.folder / "left").iterdir()), ["failure.json"])
+
+    def test_an_exception_after_a_record_was_written_keeps_that_record_and_still_ends_with_exit_code_1(self):
+        for name in ("run.json", "failure.json"):
+            def supervise(folder, schema, work, conclude, name=name):
+                write_json(folder / name, {"schema": schema, "passed": True, "written_by": name})
+                raise KeyboardInterrupt
+
+            label = name.removesuffix(".json")
+            with self.subTest(record=name):
+                code = self.main_ended_by(supervise, "run", "--weights", "float16", output=label)
+                self.assertEqual(code, 1)
+                self.assertEqual(sorted(path.name for path in (self.folder / label).iterdir()), [name])
+                self.assertEqual(read_json(self.folder / label / name)["written_by"], name)
 
     def test_an_interrupt_is_made_effective_just_before_the_supervision_starts(self):
         for command, extra in (("run", ("--weights", "float16")), ("agreement", ("--items", "ja-choice-0001"))):
@@ -457,6 +710,11 @@ class AnchorRunTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "forced.json is not the summary"):
             self.main("run", "--weights", "float16", output="other-forced")
         self.forced = self.folder / "forced"
+        last = {**self.records[-1], "targets": [*self.records[-1]["targets"][:-1], VOCABULARY]}
+        self.forced = write_forced(self.folder / "last-target", [*self.records[:-1], last])
+        with self.assertRaisesRegex(ValueError, "a token is outside the vocabulary"):
+            self.main("run", "--weights", "float16", output="last-target-out")
+        self.forced = self.folder / "forced"
         with self.assertRaisesRegex(ValueError, "differs"):
             self.main("agreement", "--items", "ja-choice-0001", verify=stale, output="snapshot")
         (self.folder / "taken").mkdir()
@@ -468,17 +726,41 @@ class AnchorRunTests(unittest.TestCase):
         replaced(self.folder / "prepare/ready.json", "fifo")
         thread, outcome = bounded(lambda: self.main("run", "--weights", "float16", output="no-ready"))
         self.assertFalse(release(self.folder / "prepare/ready.json", thread), "the run waited on ready.json")
-        self.assertEqual(str(outcome.get("error")), "ready.json is not a regular file")
+        self.assertEqual(str(outcome.get("error")), "ready.json is not a regular file of the recorded size")
         model = self.contract.with_name("model-fifo.json")
         os.mkfifo(model)
         self.contract, contract = model, self.contract
         thread, outcome = bounded(lambda: self.main("run", "--weights", "float16", output="fifo-model"))
         self.assertFalse(release(model, thread), "the run waited on the contract")
-        self.assertEqual(str(outcome.get("error")), "model-fifo.json is not a regular file")
+        self.assertEqual(str(outcome.get("error")), "model-fifo.json is not a regular file of the recorded size")
         self.contract = contract
         self.assertEqual(sorted(path.name for path in self.folder.iterdir()),
-                         ["forced", "model-fifo.json", "model.json", "other", "prepare", "taken"])
+                         ["forced", "last-target", "model-fifo.json", "model.json", "other", "prepare", "taken"])
         self.assertEqual(self.loads, [])
+
+    def test_a_contract_or_a_ready_json_larger_than_the_record_limit_is_refused_before_the_folder_is_made(self):
+        size, ready = self.contract.stat().st_size, self.folder / "prepare/ready.json"
+        write_json(ready, {**read_json(ready), "padding": "x" * size})
+        for name, limit in (("model.json", size - 1), ("ready.json", size)):
+            with self.subTest(file=name), mock.patch.object(native, "RECORD_LIMIT", limit), \
+                    self.assertRaisesRegex(ValueError, f"{re.escape(name)} is larger than {limit} B"):
+                self.main("run", "--weights", "float16", output=f"over-{name}")
+            self.assertFalse((self.folder / f"over-{name}").exists())
+        self.assertEqual(self.loads, [])
+
+    def test_a_sigterm_after_the_folder_is_made_leaves_a_failed_record_and_exit_code_1(self):
+        quiet = lambda *details: None
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.signal(signal.SIGTERM, quiet))
+
+        def terminated(*values):
+            os.kill(os.getpid(), signal.SIGTERM)
+            return copy.deepcopy(self.model), {"after_load": dict(MEMORY)}, True
+
+        code, _, _ = self.main("run", "--weights", "float16", loader=terminated)
+        record = read_json(self.folder / "out/run.json")
+        self.assertEqual((code, record["passed"], record["error"]), (1, False, "KeyboardInterrupt"))
+        self.assertFalse((self.folder / "out/logits.json").exists())
+        self.assertIs(signal.getsignal(signal.SIGTERM), quiet)
 
     def test_the_agreement_passes_only_when_the_original_gives_the_same_rows_with_an_item_beyond_the_window(self):
         plain, changed = rounded_copy(self.model), rounded_copy(self.model)
@@ -529,7 +811,7 @@ class AnchorRunTests(unittest.TestCase):
             code, _, _ = self.main("agreement", "--items", "ja-choice-0001,ja-choice-0003", device="mps",
                                    original=lambda *arguments: (None, 6.9375, kinds))
         record = read_json(self.folder / "out/run.json")
-        self.assertEqual((code, record["checks"]["agreement"]), (0, True))
+        self.assertEqual((code, record["checks"]["agreement"], record["checks"]["shapes"]), (0, True, True))
         self.assertEqual(calls, [("anchor", "mps"), ("anchor", "cpu"), ("original", "cpu", "sdpa"),
                                  ("original", "cpu", "eager"), ("original", "mps", "sdpa")])
         self.assertEqual(record["compared"], ["anchor_cpu", "original_cpu"])
@@ -553,43 +835,80 @@ class AnchorRunTests(unittest.TestCase):
                 self.assertEqual((code == 0, record["checks"]["agreement"]), (passed, passed))
                 self.assertEqual(record["items"][0]["max_abs_difference"], difference)
 
+    def test_the_agreement_fails_when_a_variant_returns_another_number_of_rows_than_the_item_scores(self):
+        kinds = layers.check_layers(load_contract(self.contract)["config"], 6)
+        cases = {"the anchor on the CPU": ("anchor", "cpu"), "the original on the CPU": ("original", "cpu", "sdpa"),
+                 "the original on the device": ("original", "mps", "sdpa")}
+        for label, short in cases.items():
+            def rows(key, records, short=short):
+                return [np.zeros((1 if key == short and item["rows"] > 1 else item["rows"], VOCABULARY))
+                        for item in records]
+
+            anchored = lambda args, records, device, rows=rows: (rows(("anchor", device), records),
+                                                                 {"after_load": dict(MEMORY)}, True)
+            originals = lambda model, records, device, attention, rows=rows: rows(("original", device, attention), records)
+            with self.subTest(case=label), mock.patch.object(layer1_anchor, "anchor_rows", side_effect=anchored), \
+                    mock.patch.object(layer1_anchor, "original_rows", side_effect=originals):
+                code, _, _ = self.main("agreement", "--items", "ja-choice-0001,ja-choice-0003", device="mps",
+                                       output=label.replace(" ", "-"), original=lambda *arguments: (None, 6.9375, kinds))
+                record = read_json(self.folder / label.replace(" ", "-") / "run.json")
+                self.assertEqual(code, 1)
+                self.assertEqual((record["checks"]["shapes"], record["checks"]["agreement"]), (False, False))
+                self.assertEqual([item["max_abs_difference"] for item in record["items"]], [0.0, None])
+                self.assertEqual(set(record["items"][1]["recorded"].values()), {None})
+
 
 class CandidateRunTests(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.folder)
-        self.contract = write_contract(self.folder, dict.fromkeys(TOKENIZER_FILES, {"bytes": 1, "sha256": "0" * 64}))
+        restoring_sigint(self)
+        (self.folder / "snapshot").mkdir()
+        for index, item in enumerate(TOKENIZER_FILES):
+            (self.folder / "snapshot" / item).write_text("abc"[index])
+        files = {item: {"bytes": 1, "sha256": sha256(self.folder / "snapshot" / item)} for item in TOKENIZER_FILES}
+        self.contract = write_contract(self.folder, files)
         self.vocabulary = TEXT["vocab_size"]
         self.records = made(self.vocabulary, [(index % 7 + 3, index % 5 + 1) for index in range(12)])
         self.forced = write_forced(self.folder / "forced", self.records)
-        self.export = self.folder / "export"
-        bundle = self.export / export.BUNDLE
-        (bundle / "asset.aimodel").mkdir(parents=True)
-        (bundle / "asset.aimodel/main.hash").write_bytes(bytes.fromhex(MAIN_HASH))
-        (bundle / "metadata.json").write_text("{}")
-        files = {path.relative_to(bundle).as_posix(): {"bytes": path.stat().st_size, "sha256": sha256(path)}
-                 for path in sorted(bundle.rglob("*")) if path.is_file()}
-        self.exported = {"schema": export.SCHEMA, "passed": True, "problems": [], "layers": 6, "precision": "float16",
-                         "context": 64, "layer_types": layers.check_layers(load_contract(self.contract)["config"], 6),
-                         "functions": ["main", "prefill"], "model": model_record(self.contract),
-                         "metadata": {"tap_layers": [1, 2, 3, 4, 5]},
-                         "bundle": {"folder": export.BUNDLE, "name": "asset", "main_hash": MAIN_HASH, "files": files}}
-        write_json(self.export / "export.json", self.exported)
+        self.export = complete_export(self.folder / "export", self.contract)
+        self.exported = read_json(self.export / "export.json")
         self.verifier, self.calls, self.launches = self.folder / "verifier", self.folder / "calls.txt", self.folder / "launches.txt"
+        self.models = self.folder / "models.txt"
 
-    def run_candidate(self, changes=None, output="out", main_hash=MAIN_HASH):
+    def eight_bit(self):
+        (self.folder / "eight").mkdir()
+        contract = write_snapshot(self.folder / "eight", hidden_size=64)[1]
+        return write_export(self.folder / "export-8bit", contract, quantized_tensors({**TEXT, "hidden_size": 64})), contract
+
+    def write_plan(self, changes=None, main_hash=MAIN_HASH, literal=None):
         prefix = {record["id"]: native.prefix_record(record["start"], native.prefill_chunk(), True)
                   for record in self.records}
+        prefix.update(literal or {})
         plan = {"changes": changes or {}, "calls": str(self.calls), "vocabulary": self.vocabulary, "main_hash": main_hash,
-                "prefix": prefix, "launches": str(self.launches)}
+                "prefix": prefix, "launches": str(self.launches), "models": str(self.models)}
         self.verifier.write_text(FAKE.format(python=sys.executable))
         self.verifier.chmod(0o755)
         self.verifier.with_suffix(".json").write_text(json.dumps(plan))
+
+    def run_candidate(self, changes=None, output="out", main_hash=MAIN_HASH, contract=None, verifier=None, literal=None):
+        self.write_plan(changes, main_hash, literal)
         with contextlib.redirect_stdout(io.StringIO()):
-            return layer1_candidate.run(self.export, self.forced, self.verifier, self.folder / output, self.contract)
+            return layer1_candidate.run(self.export, self.forced, verifier or self.verifier, self.folder / output,
+                                        contract or self.contract)
 
     def called(self):
         return self.calls.read_text().split() if self.calls.exists() else []
+
+    def main_with_run(self, changes=None, output="out", run=None):
+        self.write_plan(changes)
+        real = layer1_candidate.run
+        argv = ["layer1_candidate", "--export", str(self.export), "--forced", str(self.forced), "--verifier",
+                str(self.verifier), "--output", str(self.folder / output)]
+        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(layer1_candidate, "run",
+                                  side_effect=run or (lambda *arguments: real(*arguments, self.contract))):
+            return layer1_candidate.main()
 
     def test_every_item_is_read_by_one_launch_and_the_handoff_lists_its_file(self):
         result = self.run_candidate()
@@ -597,9 +916,11 @@ class CandidateRunTests(unittest.TestCase):
         self.assertTrue(result["passed"], result["problems"])
         self.assertEqual(read_json(out / "run.json"), result)
         self.assertEqual(self.called(), [record["id"] for record in self.records])
+        self.assertEqual(self.models.read_text().split(), [str(self.export / native.BUNDLE)] * len(self.records))
         handoff = read_json(out / "logits.json")
         self.assertEqual({key: handoff[key] for key in ("schema", "role", "weights", "forced_sha256")},
-                         {"schema": layer1_anchor.LOGITS, "role": "fp16", "weights": f"asset main.hash {MAIN_HASH}",
+                         {"schema": layer1_anchor.LOGITS, "role": "fp16",
+                          "weights": f"{self.exported['bundle']['name']} main.hash {MAIN_HASH}",
                           "forced_sha256": sha256(self.forced / "forced.jsonl")})
         self.assertEqual(len(handoff["items"]), len(self.records))
         for entry, record in zip(handoff["items"], self.records):
@@ -616,6 +937,18 @@ class CandidateRunTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(layer1_candidate.main(), 1)
 
+    def test_the_prefix_after_a_chunk_boundary_and_inside_the_known_ends_is_checked_by_literal_values(self):
+        chunk = native.prefill_chunk()
+        self.records = made(self.vocabulary, [(4105, 3), (101, 2)])
+        self.forced = write_forced(self.folder / "prefixes", self.records)
+        long, near = (record["id"] for record in self.records)
+        literal = {long: {"prefix_function": "prefill", "prefix_calls": {4096: 2, 2048: 3}[chunk], "prefix_chunk": chunk},
+                   near: {"prefix_function": "main", "prefix_calls": 2, "prefix_chunk": chunk}}
+        result = self.run_candidate(literal=literal)
+        self.assertTrue(result["passed"], result["problems"])
+        self.assertEqual([(entry["start"], entry["verifier"]["prefix_calls"]) for entry in result["items"]],
+                         [(4104, literal[long]["prefix_calls"]), (100, 2)])
+
     def test_a_failing_item_is_recorded_as_a_problem_and_the_other_items_are_still_read(self):
         ids = [record["id"] for record in self.records]
         other = 2048 if native.prefill_chunk() == 4096 else 4096
@@ -624,9 +957,10 @@ class CandidateRunTests(unittest.TestCase):
                    ids[4]: {"stdout": "not a record"}, ids[5]: {"drop": ["cached"]},
                    ids[6]: {"record": {"main_hash": "cd" * 32}}, ids[7]: {"record": {"prefix_chunk": other}},
                    ids[8]: {"no_output": True}, ids[9]: {"fifo": True}}
-        thread, outcome = bounded(lambda: self.run_candidate(changes), 60)
-        out = self.folder / "out"
-        self.assertFalse(release(out / f"{ids[9]}.f16", thread), "the run waited on the logits file of a launch")
+        with mock.patch.object(layer1_candidate, "deferred_interrupts", contextlib.nullcontext):
+            thread, outcome = bounded(lambda: self.run_candidate(changes), 60)
+            out = self.folder / "out"
+            self.assertFalse(release(out / f"{ids[9]}.f16", thread), "the run waited on the logits file of a launch")
         result = outcome["value"]
         self.assertFalse(result["passed"])
         self.assertEqual(read_json(out / "run.json"), result)
@@ -638,10 +972,9 @@ class CandidateRunTests(unittest.TestCase):
         self.assertEqual(failing[ids[4]], ["the verifier did not print one JSON object"])
         self.assertEqual(failing[ids[5]], ["the verifier record is malformed (cached)"])
         self.assertEqual(failing[ids[8]], ["the item could not be run (FileNotFoundError)"])
-        self.assertEqual(failing[ids[3]], [f"the logits file is refused: {ids[3]}.f16 holds "
-                                           f"{(self.records[3]['rows'] - 1) * self.vocabulary * 2} B, not "
-                                           f"{self.records[3]['rows'] * self.vocabulary * 2} B"])
-        self.assertEqual(failing[ids[9]], [f"the logits file is refused: {ids[9]}.f16 is not a regular file"])
+        for index in (3, 9):
+            self.assertEqual(failing[ids[index]], [f"the logits file is refused: {ids[index]}.f16 is not a regular "
+                                                   f"file of the recorded size"])
         self.assertEqual(len(result["problems"]), sum(map(len, failing.values())))
 
     def test_an_export_or_forced_input_that_does_not_fit_is_refused_before_anything_is_written_or_launched(self):
@@ -672,21 +1005,135 @@ class CandidateRunTests(unittest.TestCase):
         self.assertEqual(self.called(), [])
         self.assertFalse(self.launches.exists())
 
+    def test_a_contract_that_changes_between_its_two_reads_is_refused_before_anything_is_written_or_launched(self):
+        original, real = self.contract.read_bytes(), native.load_export
+        self.contract.write_text(json.dumps(json.loads(original)))
+        self.assertNotEqual(self.contract.read_bytes(), original)
+
+        def restored(*arguments):
+            self.contract.write_bytes(original)
+            return real(*arguments)
+
+        with mock.patch.object(native, "load_export", side_effect=restored), \
+                self.assertRaisesRegex(ValueError, "the export does not record the contract that was read"):
+            self.run_candidate(output="changed-contract")
+        self.assertFalse((self.folder / "changed-contract").exists() or self.launches.exists())
+
+    def test_a_verifier_given_by_a_name_alone_is_the_file_of_the_current_folder_that_is_hashed_and_launched(self):
+        here, there, marker = self.folder / "here", self.folder / "there", self.folder / "decoy-launched"
+        here.mkdir()
+        there.mkdir()
+        decoy = there / "fake-verify"
+        decoy.write_text(f"#!{sys.executable}\nfrom pathlib import Path\nPath({str(marker)!r}).write_text('launched')\n")
+        decoy.chmod(0o755)
+        self.verifier = here / "fake-verify"
+        for label, name in (("a bare name", "fake-verify"), ("a name with a dot and a slash", "./fake-verify")):
+            with self.subTest(case=label), contextlib.chdir(here), \
+                    mock.patch.dict(os.environ, {"PATH": f"{there}{os.pathsep}{os.environ.get('PATH', '')}"}):
+                result = self.run_candidate(output=f"named-{len(self.called())}", verifier=name)
+            self.assertTrue(result["passed"], result["problems"])
+            self.assertEqual(result["verifier"], {"bytes": self.verifier.stat().st_size, "sha256": sha256(self.verifier)})
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.called(), [record["id"] for record in self.records] * 2)
+
+    def test_an_item_longer_than_the_context_of_the_export_is_refused_before_anything_is_written_or_launched(self):
+        self.forced = write_forced(self.folder / "long", made(self.vocabulary, [(self.exported["context"], 2)]))
+        with self.assertRaisesRegex(ValueError, "longer than the context of the export"):
+            self.run_candidate(output="long-out")
+        self.assertFalse((self.folder / "long-out").exists() or self.launches.exists())
+
+    def test_an_interrupt_while_the_folder_is_made_is_deferred_and_the_records_of_a_failed_run_are_left(self):
+        with mkdir_that(self.folder / "out", "signalled"), self.assertRaises(KeyboardInterrupt):
+            self.run_candidate()
+        self.assertEqual(read_json(self.folder / "out/run.json")["passed"], False)
+        self.assertEqual(read_json(self.folder / "out/logits.json")["items"], [])
+
+    def test_an_interrupt_with_the_file_exists_error_of_mkdir_writes_nothing_to_the_folder_of_another_process_by_the_candidate(
+            self):
+        with mkdir_that(self.folder / "out", "taken_and_signalled"):
+            raised(self, FileExistsError, self.run_candidate)
+        self.assertEqual(list((self.folder / "out").iterdir()), [])
+        self.assertFalse(self.launches.exists())
+
+    def test_a_folder_that_another_process_made_is_raised_again_and_nothing_is_written_to_it_by_the_candidate(self):
+        with mkdir_that(self.folder / "out", "taken"), self.assertRaises(FileExistsError):
+            self.run_candidate()
+        self.assertEqual(list((self.folder / "out").iterdir()), [])
+        self.assertFalse(self.launches.exists())
+
+    def test_an_error_of_mkdir_that_leaves_no_folder_is_raised_again_and_nothing_is_written_by_the_candidate(self):
+        with mkdir_that(self.folder / "out", "denied"), self.assertRaises(PermissionError):
+            self.run_candidate()
+        self.assertFalse((self.folder / "out").exists() or self.launches.exists())
+
+    def test_an_interrupt_while_the_records_are_made_and_written_is_deferred_until_they_are_there(self):
+        real = layer1_candidate.recorded
+        for when in ("before", "after"):
+            label = f"made-{when}"
+
+            def recorded(*arguments, when=when):
+                if when == "before":
+                    signal.raise_signal(signal.SIGINT)
+                result = real(*arguments)
+                if when == "after":
+                    signal.raise_signal(signal.SIGINT)
+                return result
+
+            with self.subTest(when=when):
+                with mock.patch.object(layer1_candidate, "recorded", recorded), self.assertRaises(KeyboardInterrupt):
+                    self.run_candidate(output=label)
+                record, handoff = read_json(self.folder / label / "run.json"), read_json(self.folder / label / "logits.json")
+                self.assertEqual((record["passed"], len(handoff["items"])), (True, len(self.records)))
+
+    def test_an_error_of_a_save_leaves_a_failed_run_record_and_no_handoff_by_the_candidate(self):
+        for call in (1, 2):
+            label = f"error-{call}"
+            patched, names = writing(layer1_candidate, {call: "error"})
+            with self.subTest(call=call), patched:
+                result = self.run_candidate(output=label)
+                self.assertEqual(result["passed"], False)
+                self.assertEqual(result["problems"], ["the run could not be recorded (OSError)"])
+                self.assertEqual(read_json(self.folder / label / "run.json"), result)
+                self.assertFalse((self.folder / label / "logits.json").exists())
+
+    def test_an_interrupt_while_the_error_of_a_save_is_handled_is_deferred_by_the_candidate(self):
+        patched, _ = writing(layer1_candidate, {2: "error"})
+        with patched, unlinking_the_handoff(), self.assertRaises(KeyboardInterrupt):
+            self.run_candidate(output="handled")
+        folder = self.folder / "handled"
+        self.assertEqual(read_json(folder / "run.json")["problems"], ["the run could not be recorded (OSError)"])
+        self.assertFalse((folder / "logits.json").exists())
+
+    def test_a_failure_in_building_the_record_is_refused_before_the_folder_is_made(self):
+        self.write_plan()
+        with mock.patch.object(native, "prefill_chunk", side_effect=RuntimeError("no page size")), \
+                self.assertRaises(RuntimeError):
+            layer1_candidate.run(self.export, self.forced, self.verifier, self.folder / "early", self.contract)
+        self.assertFalse((self.folder / "early").exists() or self.launches.exists())
+
+    def test_a_verifier_path_that_cannot_be_resolved_is_refused_before_anything_is_written_or_launched(self):
+        loop = self.folder / "loop"
+        loop.symlink_to(loop.name)
+        self.run_candidate()
+        launched = self.launches.read_text()
+        with self.assertRaises((ValueError, OSError)):
+            self.run_candidate(output="loop-out", verifier=loop / "fake-verify")
+        self.assertFalse((self.folder / "loop-out").exists())
+        self.assertEqual(self.launches.read_text(), launched)
+
     @unittest.skipIf(not GEMMA4, "Transformers with Gemma 4 and PyTorch are required to write the quantized tensors")
     def test_an_8bit_export_gives_the_role_w8(self):
-        self.export = write_export(self.folder / "export-8bit", self.contract,
-                                   quantized_tensors({**TEXT, "hidden_size": 64}), context=64)
-        result = self.run_candidate(main_hash=bytes(32).hex(), output="w8")
+        self.export, contract = self.eight_bit()
+        result = self.run_candidate(output="w8", contract=contract)
         self.assertTrue(result["passed"], result["problems"])
         self.assertEqual((result["role"], read_json(self.folder / "w8/logits.json")["role"]), ("w8", "w8"))
 
     @unittest.skipIf(not GEMMA4, "Transformers with Gemma 4 and PyTorch are required to write the quantized tensors")
     def test_an_export_of_a_precision_without_a_role_is_refused_before_anything_is_written_or_launched(self):
-        self.export = write_export(self.folder / "export-8bit", self.contract,
-                                   quantized_tensors({**TEXT, "hidden_size": 64}), context=64)
+        self.export, contract = self.eight_bit()
         with mock.patch.dict(layer1_candidate.ROLES, {"float16": "fp16"}, clear=True), \
                 self.assertRaisesRegex(ValueError, "no role is known for the precision '8bit'"):
-            self.run_candidate(main_hash=bytes(32).hex(), output="unknown")
+            self.run_candidate(output="unknown", contract=contract)
         self.assertFalse((self.folder / "unknown").exists() or self.launches.exists())
 
     def test_an_interrupt_is_made_effective_before_the_items_are_read(self):
@@ -713,7 +1160,56 @@ class CandidateRunTests(unittest.TestCase):
             self.run_candidate()
         record, handoff = read_json(self.folder / "out/run.json"), read_json(self.folder / "out/logits.json")
         self.assertEqual((record["passed"], [entry["id"] for entry in record["items"]]), (False, calls[:2]))
-        self.assertEqual([entry["id"] for entry in handoff["items"]], calls[:2])
+        self.assertEqual(handoff["items"], [])
+
+    def test_an_export_or_a_verifier_that_changes_while_the_items_are_read_fails_the_run_and_lists_no_item(self):
+        first = self.records[0]["id"]
+        for label, path in (("verifier", self.verifier), ("bundle", self.export / native.BUNDLE / "metadata.json")):
+            with self.subTest(case=label):
+                result = self.run_candidate({first: {"append": str(path)}}, output=f"changed-{label}")
+                self.assertEqual(result["problems"], ["the export or coreai-verify changed while the items were read"])
+                self.assertEqual((result["passed"], [entry["problems"] for entry in result["items"]]),
+                                 (False, [[]] * len(self.records)))
+                self.assertEqual(read_json(self.folder / f"changed-{label}" / "logits.json")["items"], [])
+
+    def test_a_sigterm_while_an_item_is_read_stops_coreai_verify_and_leaves_a_failed_record(self):
+        quiet = lambda *details: None
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.signal(signal.SIGTERM, quiet))
+        first, child = self.records[0]["id"], self.folder / "child.pid"
+        code = returned(self, lambda: self.main_with_run({first: {"terminate": str(child)}}))
+        record = read_json(self.folder / "out/run.json")
+        self.assertEqual((code, record["passed"], self.called()), (1, False, [first]))
+        self.assertEqual(read_json(self.folder / "out/logits.json")["items"], [])
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(child.read_text()), 0)
+        self.assertIs(signal.getsignal(signal.SIGTERM), quiet)
+
+    def test_main_ends_with_exit_code_1_when_an_interrupt_comes_after_the_records_are_complete(self):
+        real = layer1_candidate.recorded
+
+        def recorded(*arguments):
+            signal.raise_signal(signal.SIGINT)
+            return real(*arguments)
+
+        with mock.patch.object(layer1_candidate, "recorded", recorded):
+            code = returned(self, self.main_with_run)
+        record, handoff = read_json(self.folder / "out/run.json"), read_json(self.folder / "out/logits.json")
+        self.assertEqual((code, record["passed"], len(handoff["items"])), (1, True, len(self.records)))
+        with self.assertRaises(KeyboardInterrupt):
+            self.main_with_run(output="unmade", run=KeyboardInterrupt)
+        self.assertFalse((self.folder / "unmade").exists())
+
+
+class ReadmeExampleTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("zsh"), "zsh is required to parse the command examples")
+    def test_the_command_examples_of_the_layer_1_runs_have_no_placeholders_and_parse_in_zsh(self):
+        text = (Path(__file__).resolve().parents[1] / "recipes/gemma4_31b/README.md").read_text()
+        blocks = re.findall(r"~~~sh\n(.*?)~~~", text[text.index("## Layer 1 runs"):text.index("## Layer 1 comparison")], re.S)
+        self.assertEqual(len(blocks), 3)
+        for index, block in enumerate(blocks):
+            with self.subTest(block=index):
+                self.assertIsNone(re.search(r"[<>|]", block))
+                self.assertEqual(subprocess.run(["zsh", "-n"], input=block, capture_output=True, text=True).returncode, 0)
 
 
 class InterruptTests(unittest.TestCase):
@@ -741,7 +1237,9 @@ class InterruptTests(unittest.TestCase):
         failure = read_json(self.folder / "failure.json")
         self.assertEqual((failure["schema"], failure["passed"], failure["abort"]),
                          ("test/1", False, "the test stops the run"))
-        self.assertLess(int((self.folder / "steps").read_text()), 50)
+        steps = int((self.folder / "steps").read_text())
+        self.assertGreater(steps, 0)
+        self.assertLess(steps, 50)
 
 
 @unittest.skipIf(not GEMMA4 or np is None, "Transformers with Gemma 4, PyTorch and NumPy are required for the runs")
@@ -751,6 +1249,7 @@ class RestoredRunTests(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.folder)
+        restoring_sigint(self)
         self.snapshot, self.contract = write_snapshot(self.folder, hidden_size=64)
         self.tensors = quantized_tensors(self.TEXT)
         self.export = write_export(self.folder / "export", self.contract, self.tensors)
@@ -761,16 +1260,16 @@ class RestoredRunTests(unittest.TestCase):
         self.records = made(TEXT["vocab_size"])
         self.forced = write_forced(self.folder / "forced", self.records)
 
-    def main(self, *extra, output="out"):
+    def main(self, *extra, output="out", verify=None):
         argv = ["layer1_anchor", "run", "--model", str(self.contract), "--snapshot", str(self.snapshot), "--prepare",
                 str(self.folder / "prepare"), "--forced", str(self.forced), "--layers", "6",
                 "--output", str(self.folder / output), *extra]
         observed = lambda path, volumes, patterns, on_abort: ReadyMonitor(on_abort, OBSERVED)
-        placed = lambda path: {**load_contract(path), "reference": {**load_contract(path)["reference"], "device": "cpu"}}
+        placed = lambda value: {**checked_contract(value), "reference": {**value["reference"], "device": "cpu"}}
         with mock.patch.object(sys, "argv", argv), mock.patch.object(reference, "ReferenceMonitor", observed), \
-                mock.patch.object(layer1_anchor, "load_contract", side_effect=placed), \
+                mock.patch.object(layer1_anchor, "checked_contract", side_effect=placed), \
                 mock.patch.object(reference, "memory", return_value=dict(MEMORY)), \
-                mock.patch.object(reference, "verify_inputs", return_value={}), \
+                mock.patch.object(reference, "verify_inputs", side_effect=verify, return_value={}), \
                 mock.patch.object(layer1_anchor, "swap_used", return_value=5), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             return layer1_anchor.main()
@@ -916,8 +1415,7 @@ class RestoredRunTests(unittest.TestCase):
             (folder / layers.QUANTIZED).write_bytes(bytes(data))
 
         cases = {"not passed": write_export(self.folder / "failed", self.contract, self.tensors, passed=False),
-                 "not 8bit": write_export(self.folder / "half", self.contract, {}, precision="float16",
-                                          quantized=None),
+                 "not 8bit": complete_export(self.folder / "half", self.contract),
                  "another tensor digest": edited("digest", digest), "a changed tensor file": edited("flipped", flipped)}
         with mock.patch.object(layer1_anchor, "model_for") as model_for:
             for label, folder in cases.items():
@@ -930,6 +1428,53 @@ class RestoredRunTests(unittest.TestCase):
                     self.main(*extra, output=label)
             model_for.assert_not_called()
         self.assertEqual(sorted(path.name for path in self.folder.iterdir() if (path / "run.json").exists()), [])
+
+    def test_a_snapshot_file_that_changes_while_the_items_are_computed_fails_the_run_without_a_handoff(self):
+        real, computed = reference.verify_inputs, layer1_anchor.computed
+
+        def changing(*arguments):
+            write_json(self.snapshot / "generation_config.json",
+                       {"bos_token_id": TEXT["bos_token_id"], "changed": True})
+            return computed(*arguments)
+
+        self.assertEqual(self.main("--weights", "float16", output="same", verify=real), 0)
+        self.assertTrue(read_json(self.folder / "same/run.json")["checks"]["inputs_unchanged"])
+        with mock.patch.object(layer1_anchor, "computed", side_effect=changing):
+            code = self.main("--weights", "float16", verify=real)
+        record = read_json(self.folder / "out/run.json")
+        self.assertEqual((code, record["passed"], record["error"], record["checks"]["inputs_unchanged"]),
+                         (1, False, "ValueError", False))
+        self.assertEqual(len(record["items"]), len(self.records))
+        self.assertFalse((self.folder / "out/logits.json").exists())
+
+    def test_a_contract_or_an_export_record_that_changes_between_two_reads_is_refused_before_the_folder_is_made(self):
+        original, real = self.contract.read_bytes(), native.load_export
+        exported = read_json(self.export / "export.json")
+        self.contract.write_text(json.dumps(json.loads(original)))
+        read = self.contract.read_bytes()
+        self.assertNotEqual(read, original)
+        ready = self.folder / "prepare/ready.json"
+        write_json(ready, {**read_json(ready), "contract_sha256": hashlib.sha256(read).hexdigest()})
+
+        def contract_restored(*arguments):
+            self.contract.write_bytes(original)
+            return real(*arguments)
+
+        def record_rewritten(*arguments):
+            found = contract_restored(*arguments)
+            write_json(self.export / "export.json", {**exported, "model": {
+                **exported["model"], "contract_sha256": hashlib.sha256(read).hexdigest()}})
+            return found
+
+        for label, change in (("contract", contract_restored), ("record", record_rewritten)):
+            self.contract.write_bytes(read)
+            write_json(self.export / "export.json", exported)
+            with self.subTest(case=label), mock.patch.object(native, "load_export", side_effect=change), \
+                    mock.patch.object(layer1_anchor, "model_for") as model_for, \
+                    self.assertRaisesRegex(ValueError, "The contract or the export changed while they were read"):
+                self.main("--weights", "8bit", "--export", str(self.export), output=label)
+            model_for.assert_not_called()
+            self.assertFalse((self.folder / label).exists())
 
 
 if __name__ == "__main__":
