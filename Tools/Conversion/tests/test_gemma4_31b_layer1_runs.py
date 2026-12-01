@@ -1005,6 +1005,20 @@ class CandidateRunTests(unittest.TestCase):
         self.assertEqual(self.called(), [])
         self.assertFalse(self.launches.exists())
 
+    def test_a_contract_that_changes_between_its_two_reads_is_refused_before_anything_is_written_or_launched(self):
+        original, real = self.contract.read_bytes(), native.load_export
+        self.contract.write_text(json.dumps(json.loads(original)))
+        self.assertNotEqual(self.contract.read_bytes(), original)
+
+        def restored(*arguments):
+            self.contract.write_bytes(original)
+            return real(*arguments)
+
+        with mock.patch.object(native, "load_export", side_effect=restored), \
+                self.assertRaisesRegex(ValueError, "the export does not record the contract that was read"):
+            self.run_candidate(output="changed-contract")
+        self.assertFalse((self.folder / "changed-contract").exists() or self.launches.exists())
+
     def test_a_verifier_given_by_a_name_alone_is_the_file_of_the_current_folder_that_is_hashed_and_launched(self):
         here, there, marker = self.folder / "here", self.folder / "there", self.folder / "decoy-launched"
         here.mkdir()
@@ -1432,6 +1446,35 @@ class RestoredRunTests(unittest.TestCase):
                          (1, False, "ValueError", False))
         self.assertEqual(len(record["items"]), len(self.records))
         self.assertFalse((self.folder / "out/logits.json").exists())
+
+    def test_a_contract_or_an_export_record_that_changes_between_two_reads_is_refused_before_the_folder_is_made(self):
+        original, real = self.contract.read_bytes(), native.load_export
+        exported = read_json(self.export / "export.json")
+        self.contract.write_text(json.dumps(json.loads(original)))
+        read = self.contract.read_bytes()
+        self.assertNotEqual(read, original)
+        ready = self.folder / "prepare/ready.json"
+        write_json(ready, {**read_json(ready), "contract_sha256": hashlib.sha256(read).hexdigest()})
+
+        def contract_restored(*arguments):
+            self.contract.write_bytes(original)
+            return real(*arguments)
+
+        def record_rewritten(*arguments):
+            found = contract_restored(*arguments)
+            write_json(self.export / "export.json", {**exported, "model": {
+                **exported["model"], "contract_sha256": hashlib.sha256(read).hexdigest()}})
+            return found
+
+        for label, change in (("contract", contract_restored), ("record", record_rewritten)):
+            self.contract.write_bytes(read)
+            write_json(self.export / "export.json", exported)
+            with self.subTest(case=label), mock.patch.object(native, "load_export", side_effect=change), \
+                    mock.patch.object(layer1_anchor, "model_for") as model_for, \
+                    self.assertRaisesRegex(ValueError, "The contract or the export changed while they were read"):
+                self.main("--weights", "8bit", "--export", str(self.export), output=label)
+            model_for.assert_not_called()
+            self.assertFalse((self.folder / label).exists())
 
 
 if __name__ == "__main__":

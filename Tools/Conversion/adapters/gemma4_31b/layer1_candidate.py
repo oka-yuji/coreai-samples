@@ -103,9 +103,11 @@ def run(export_folder, forced_folder, verifier, output, contract_path=CONTRACT):
         verifier = Path(verifier).resolve()
     except (OSError, RuntimeError) as error:
         raise ValueError(f"The verifier path cannot be resolved ({type(error).__name__})") from error
-    contract = contract_of(contract_path)[0]
+    contract, contract_sha256 = contract_of(contract_path)
     vocabulary = contract["config"]["vocab_size"]
     exported, export_hash, facts, problems = native.load_export(Path(export_folder), contract, contract_path)
+    if native.mapping(exported, "model").get("contract_sha256") != contract_sha256:
+        problems.append("the export does not record the contract that was read")
     precision, context, name = exported.get("precision"), exported.get("context"), (exported.get("bundle") or {}).get("name")
     if not native.valid("text", name):
         problems.append("the export record has no bundle name")

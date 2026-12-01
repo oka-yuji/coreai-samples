@@ -327,6 +327,10 @@ def main():
     hashed = time.perf_counter() - started
     if args.command == "run" and args.export is not None:
         quantized, digests = layers.quantized_export(args.export, contract, args.model, kinds)
+        exported, export_sha256, _ = native.read_record(args.export / "export.json", native.EXPORT_LIMIT)
+        if export_sha256 != quantized["export_sha256"] \
+                or native.mapping(exported, "model").get("contract_sha256") != contract_sha256:
+            raise ValueError("The contract or the export changed while they were read")
         names = sorted({key.rsplit(".", 1)[0] for key in digests})
         shapes, path = layers.checkpoint_shapes(args.snapshot, names), args.export / layers.QUANTIZED
         for name in names:
