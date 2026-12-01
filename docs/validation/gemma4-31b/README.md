@@ -1917,13 +1917,15 @@ that made the JSON and checked this section stay in the local work directory.
   a time, each stage under the shared machine lock, taken only when no build, test, model or demo-app process ran: cold
   05:38:46–05:43:58 (312 s); round 1 05:43:58–06:45:41 (3,703 s); round 2 06:45:41–07:48:00 (3,739 s); round 3
   07:48:00–08:20:17 (1,937 s); round 3 (rerun) 08:52:16–09:54:08 (3,712 s); sampling 09:54:18–10:09:55 (937 s). Before
-  the cold stage the specialization cache of the test held no entry for either asset; both cold processes missed both
-  assets without a cache query error, and every warm process hit them.
+  the cold stage the specialization cache of the test held no entry for either asset. Each cold process missed every
+  asset that it loads, without a cache query error: cold `w8` the main asset, and cold `w8-mtp7` the main asset and the
+  drafter. Every warm process hit the assets that it loads.
 - Round 3 was run again. The first run stopped before round 3 `w8-mtp7` because the battery was at 39% and a process
   starts only at 40% or more. The rerun of the whole round (both configurations, records `-retry1`) was decided by the
-  rule of the issue before any value was read, after the battery had been charged to at least 80%; then the sampling
-  stage ran. The summary uses the 10 other record files: round 3 is the rerun. The records of the first round 3 `w8` are
-  kept and shown in [Round 3 before the rerun](#round-3-before-the-rerun).
+  rule of the issue at 08:23:19 JST, before any value was read and before the battery was charged. It started at
+  08:52:16 JST, after the battery had reached 80%, and the sampling stage followed. The summary uses the 10 other record
+  files: round 3 is the rerun. The records of the first round 3 `w8` are kept and shown in [Round 3 before the
+  rerun](#round-3-before-the-rerun).
 - Power: AC power at every check and monitor sample, through a 68 W adapter, which did not cover the load: the battery
   fell from 99% to 39% from 05:38:46 to 08:20:17 JST (cold, rounds 1 and 2 and the first round 3 `w8`), and from 81% to
   55% from 08:52:16 to 10:09:55 JST (the rerun of round 3 and sampling). `pmset -g therm` recorded no thermal,
@@ -2059,7 +2061,7 @@ from the loop records of the rows; the other columns are the medians of the tool
 | `sampling` | 8 | 465 | 3,227 | 1,581 | 0.490 | 5.185 | 25.75 | 193.17 | 2.93 |
 | `cold` | 1 | 89 | 623 | 166 | 0.266 | 2.876 | 26.17 | 192.17 | 3.16 |
 
-`w8`, the median seconds per `step` of the tool:
+`w8`, the median time per `step` of the tool, in milliseconds:
 
 | Record | `step`, ms, median |
 |---|---|
