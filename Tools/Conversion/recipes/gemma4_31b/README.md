@@ -302,16 +302,19 @@ so remove it yourself.
 
 Both commands guarantee three things. (1) The success record is written last, after all of the processing: a `run.json`
 with `passed` true means that the files of the run are complete, and `logits.json` is written before it. (2) A run that
-ends with an error leaves a failure record in the output folder and no success record: a `failure.json`, or a `run.json`
-with `passed` false; a folder of the baseline side that has a `failure.json` has no `logits.json`. (3) An interrupt
-(SIGINT) is deferred while the output folder is made and while a success or a failure record is written; an interrupt
-that comes at another time is handled as `KeyboardInterrupt`, in the same way as an error. `AnchorRunTests` and
-`CandidateRunTests` fix these.
+ends with an error, or with an interrupt outside the steps of (3), leaves a failure record in the output folder and no
+success record: a `failure.json`, or a `run.json` with `passed` false; a folder of the baseline side that has a
+`failure.json` has no `logits.json`. (3) An interrupt (SIGINT or SIGTERM) is deferred while the output folder is made
+and while a success or a failure record is written, and takes effect when that step is done: an interrupt that comes
+while a success record is written leaves that record complete and usable, and the command exits with 1. An interrupt at
+another time is handled as `KeyboardInterrupt`, in the same way as an error, and the candidate side stops the
+`coreai-verify` that is running. `AnchorRunTests` and `CandidateRunTests` fix these.
 
-Two cases are not guaranteed, both of them a few instructions long: another interrupt between the start of the handling
-of an error or an interrupt and the start of the writing of the failure record, after which no record can be left, and an
-interrupt at the moment in which the command restores the signal handlers, after which a handler of the command can stay
-in the process. A folder without a record is an unfinished run.
+Three cases are not guaranteed, each of them a few instructions long: another interrupt between the start of the
+handling of an error or an interrupt and the start of the writing of the failure record, after which no record can be
+left; a SIGTERM after the command has put back the handler that it found, which that handler then handles, with the
+records written before it kept; and an interrupt at the moment in which the command restores the signal handlers, after
+which a handler of the command can stay in the process. A folder without a record is an unfinished run.
 
 ## Layer 1 comparison
 

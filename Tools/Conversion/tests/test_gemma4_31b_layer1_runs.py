@@ -41,7 +41,7 @@ from Tools.LLMEvaluation.tests.test_layer1 import bounded, inode, release, repla
 EVALUATION = Path(__file__).resolve().parents[2] / "LLMEvaluation/contract.json"
 LENGTHS = ((5, 1), (9, 3), (23, 10), (40, 30))
 FAKE = """#!{python}
-import hashlib, json, os, sys
+import hashlib, json, os, signal, sys, time
 from pathlib import Path
 
 plan = json.loads(Path(__file__).with_suffix(".json").read_text())
@@ -59,6 +59,10 @@ with Path(plan["calls"]).open("a") as calls:
 if change.get("append"):
     with open(change["append"], "a") as handle:
         handle.write(" ")
+if change.get("terminate"):
+    Path(change["terminate"]).write_text(str(os.getpid()))
+    os.kill(os.getppid(), signal.SIGTERM)
+    time.sleep(10)
 rows = len(ids) - start
 if change.get("fifo"):
     os.mkfifo(arguments["--output"])
@@ -737,6 +741,20 @@ class AnchorRunTests(unittest.TestCase):
             self.assertFalse((self.folder / f"over-{name}").exists())
         self.assertEqual(self.loads, [])
 
+    def test_a_sigterm_after_the_folder_is_made_leaves_a_failed_record_and_exit_code_1(self):
+        quiet = lambda *details: None
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.signal(signal.SIGTERM, quiet))
+
+        def terminated(*values):
+            os.kill(os.getpid(), signal.SIGTERM)
+            return copy.deepcopy(self.model), {"after_load": dict(MEMORY)}, True
+
+        code, _, _ = self.main("run", "--weights", "float16", loader=terminated)
+        record = read_json(self.folder / "out/run.json")
+        self.assertEqual((code, record["passed"], record["error"]), (1, False, "KeyboardInterrupt"))
+        self.assertFalse((self.folder / "out/logits.json").exists())
+        self.assertIs(signal.getsignal(signal.SIGTERM), quiet)
+
     def test_the_agreement_passes_only_when_the_original_gives_the_same_rows_with_an_item_beyond_the_window(self):
         plain, changed = rounded_copy(self.model), rounded_copy(self.model)
         changed.model.language_model.norm.weight.data.mul_(1.01)
@@ -874,6 +892,16 @@ class CandidateRunTests(unittest.TestCase):
 
     def called(self):
         return self.calls.read_text().split() if self.calls.exists() else []
+
+    def main_with_run(self, changes=None, output="out", run=None):
+        self.write_plan(changes)
+        real = layer1_candidate.run
+        argv = ["layer1_candidate", "--export", str(self.export), "--forced", str(self.forced), "--verifier",
+                str(self.verifier), "--output", str(self.folder / output)]
+        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(layer1_candidate, "run",
+                                  side_effect=run or (lambda *arguments: real(*arguments, self.contract))):
+            return layer1_candidate.main()
 
     def test_every_item_is_read_by_one_launch_and_the_handoff_lists_its_file(self):
         result = self.run_candidate()
@@ -1122,6 +1150,33 @@ class CandidateRunTests(unittest.TestCase):
                 self.assertEqual((result["passed"], [entry["problems"] for entry in result["items"]]),
                                  (False, [[]] * len(self.records)))
                 self.assertEqual(read_json(self.folder / f"changed-{label}" / "logits.json")["items"], [])
+
+    def test_a_sigterm_while_an_item_is_read_stops_coreai_verify_and_leaves_a_failed_record(self):
+        quiet = lambda *details: None
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.signal(signal.SIGTERM, quiet))
+        first, child = self.records[0]["id"], self.folder / "child.pid"
+        code = self.main_with_run({first: {"terminate": str(child)}})
+        record = read_json(self.folder / "out/run.json")
+        self.assertEqual((code, record["passed"], self.called()), (1, False, [first]))
+        self.assertEqual(read_json(self.folder / "out/logits.json")["items"], [])
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(child.read_text()), 0)
+        self.assertIs(signal.getsignal(signal.SIGTERM), quiet)
+
+    def test_main_ends_with_exit_code_1_when_an_interrupt_comes_after_the_records_are_complete(self):
+        real = layer1_candidate.recorded
+
+        def recorded(*arguments):
+            signal.raise_signal(signal.SIGINT)
+            return real(*arguments)
+
+        with mock.patch.object(layer1_candidate, "recorded", recorded):
+            code = self.main_with_run()
+        record, handoff = read_json(self.folder / "out/run.json"), read_json(self.folder / "out/logits.json")
+        self.assertEqual((code, record["passed"], len(handoff["items"])), (1, True, len(self.records)))
+        with self.assertRaises(KeyboardInterrupt):
+            self.main_with_run(output="unmade", run=KeyboardInterrupt)
+        self.assertFalse((self.folder / "unmade").exists())
 
 
 class ReadmeExampleTests(unittest.TestCase):

@@ -12,6 +12,7 @@ from ...storage import write_json
 from . import native
 from .compare import CONTRACT
 from .layer1_anchor import LOGITS, contract_of, forced, interruptible
+from .layers import terminated_as_interrupt
 
 SCHEMA = "gemma4-31b-layer1-candidate/1"
 ROLES = {"float16": "fp16", "8bit": "w8"}
@@ -162,7 +163,13 @@ def main():
         parser.add_argument(f"--{name}", type=Path, required=True)
     args = parser.parse_args()
     interruptible()
-    result = run(args.export, args.forced, args.verifier, args.output)
+    with terminated_as_interrupt():
+        try:
+            result = run(args.export, args.forced, args.verifier, args.output)
+        except KeyboardInterrupt:
+            if not (args.output / "run.json").is_file():
+                raise
+            return 1
     print(json.dumps({"passed": result["passed"], "items": len(result["items"]), "problems": result["problems"]},
                      indent=2), flush=True)
     return 0 if result["passed"] else 1

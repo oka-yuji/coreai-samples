@@ -350,19 +350,20 @@ def main():
         return recorded(args.output, result)
 
     foreign = False
-    try:
-        with deferred_interrupts():
-            try:
-                args.output.mkdir(parents=True)
-            except FileExistsError:
-                foreign = True
+    with layers.terminated_as_interrupt():
+        try:
+            with deferred_interrupts():
+                try:
+                    args.output.mkdir(parents=True)
+                except FileExistsError:
+                    foreign = True
+                    raise
+            interruptible()
+            return reference.supervise(args.output, schema, lambda: work(record, args, records), conclude)
+        except BaseException as error:
+            if foreign or not args.output.is_dir():
                 raise
-        interruptible()
-        return reference.supervise(args.output, schema, lambda: work(record, args, records), conclude)
-    except BaseException as error:
-        if foreign or not args.output.is_dir():
-            raise
-        return abandoned(args.output, schema, error)
+            return abandoned(args.output, schema, error)
 
 
 if __name__ == "__main__":
