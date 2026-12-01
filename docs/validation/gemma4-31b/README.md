@@ -1880,3 +1880,300 @@ COREAI_SPECULATION_BUNDLE=<the 8-bit bundle of all 60 layers> \
   swift test --package-path CoreAISamplesKit --force-resolved-versions -c release --skip-build \
   -Xswiftc -enable-testing --filter SpeculationEvaluationTests.evaluationItemsWithTheDrafterAsset
 ~~~
+
+## Performance of the 8-bit asset of all 60 layers without speculation and with the MTP drafter (#761)
+
+These values are preliminary. The 8-bit asset is not an eligible candidate of [contract
+§9](../../specs/gemma4-31b-quality-contract.md#9-choosing-a-candidate), because its quality verdict is provisional, so
+the values are recorded and reported and are not used for the selection ([plan
+§2](../../specs/gemma4-31b-performance-plan.md#2-configurations-and-eligibility)).
+
+This section copies the numbers of `performance-summary` ([Performance
+summary](../../../Tools/LLMEvaluation/README.md#performance-summary)) for the records that `oneProcessOfThePlan` in
+`PerformanceTests` wrote ([Performance plan](../../gemma4-31b-engine-checks.md#performance-plan)) under the performance
+comparison plan `G31-PP-v1`, and the values that #761 added from the same records and from the log of the runs.
+[`performance-w8-20261201.json`](performance-w8-20261201.json) holds the output of the tool as it is (`summary`) with
+its SHA-256, the conditions, the processes with their times of day, battery, monitor values, loads and memory
+(`processes`, `locks`, `cold_to_round1_seconds`), the order-effect note (`order_effect`), the totals by input kind
+(`by_kind`), the sums of the speculation rounds (`speculation_sums`) and the records of round 3 before its rerun
+(`round3_before_rerun`). It has no token IDs, text or local paths. The records, the input file, the log and the scripts
+that made the JSON and checked this section stay in the local work directory.
+
+### Conditions
+
+- Mac16,6 (Apple M4 Max, 16 cores) with 128 GiB of memory, macOS 27.0 (26A428). The test ran built in release at commit
+  `571d195f2652adeb1b40b296e47be6b9564b1229` with no local changes; its parent
+  `341016a84aee6df697124a33fa0efa077e426844` is the main branch with the test of #758.
+- Configurations (plan §2): `w8`, the 8-bit asset of all 60 layers with the functions `main` and `prefill` (`main_hash`
+  `f33d2722e57b6add2a3e24a8cba76b742e189cd53cfbf398d2c2e42d2df560da`), without speculation, reading the input with the
+  `prefill` function; and `w8-mtp7`, the same asset with the drafter asset of #713 (`draft_7`, `main_hash`
+  `f358241c28920457c377d62ea34e89bf22b889b8228c2f979674f820aa752144`), up to 7 drafts in a round, reading the input with
+  `main` only. Both are `preliminary`. Model revision `842da3794eaa0b77d5f08bae87a17459d91ff475`.
+- Inputs: the 24 inputs of plan §3, rebuilt with `performance-inputs --check` (`inputs.jsonl` SHA-256
+  `03bb405a99e00cf06824c97078785021a9194eabfc5271494a7bbd69a6524c34`, the value of `sets/performance.json`). Plan
+  document SHA-256 `d00dad3ef33d2ac6488bc15d00342d62b3dd67e343e9aa32b7ff3962144cfcea`.
+- Order (plan §5, §6 and §9): cold `w8`, then the cache entry of the main asset removed, cold `w8-mtp7`; round 1 `w8`
+  then `w8-mtp7`, round 2 `w8-mtp7` then `w8`, round 3 `w8` then `w8-mtp7`; sampling `w8` then `w8-mtp7`. One process at
+  a time, each stage under the shared machine lock, taken only when no build, test, model or demo-app process ran: cold
+  05:38:46–05:43:58 (312 s); round 1 05:43:58–06:45:41 (3,703 s); round 2 06:45:41–07:48:00 (3,739 s); round 3
+  07:48:00–08:20:17 (1,937 s); round 3 (rerun) 08:52:16–09:54:08 (3,712 s); sampling 09:54:18–10:09:55 (937 s). Before
+  the cold stage the specialization cache of the test held no entry for either asset. Each cold process missed every
+  asset that it loads, without a cache query error: cold `w8` the main asset, and cold `w8-mtp7` the main asset and the
+  drafter. Every warm process hit the assets that it loads.
+- Round 3 was run again. The first run stopped before round 3 `w8-mtp7` because the battery was at 39% and a process
+  starts only at 40% or more. The rerun of the whole round (both configurations, records `-retry1`) was decided by the
+  rule of the issue at 08:23:19 JST, before any value was read and before the battery was charged. It started at
+  08:52:16 JST, after the battery had reached 80%, and the sampling stage followed. The summary uses the 10 other record
+  files: round 3 is the rerun. The records of the first round 3 `w8` are kept and shown in [Round 3 before the
+  rerun](#round-3-before-the-rerun).
+- Power: AC power at every check and monitor sample, through a 68 W adapter, which did not cover the load: the battery
+  fell from 99% to 39% from 05:38:46 to 08:20:17 JST (cold, rounds 1 and 2 and the first round 3 `w8`), and from 81% to
+  55% from 08:52:16 to 10:09:55 JST (the rerun of round 3 and sampling). `pmset -g therm` recorded no thermal,
+  performance or CPU power warning before or after any process, and `powermode` was 2 throughout.
+- `performance-summary` found no reason that makes a record incomplete: the comparison and the five records
+  (`greedy-512`, `greedy-4096`, `greedy-16384`, `sampling` and `cold`) are complete, and every conversation of the 11
+  processes confirmed 256 tokens without an error.
+
+### Processes
+
+`Load` is `total_seconds` of the loads of the process row; the seconds of a process are those of the run script, from
+the start of `swift test` to its end. Battery is the value before and after the process, and the memory free minimum and
+the swap growth come from the monitor samples every 30 s. The lifetime peak footprint is that of the process row
+(`/usr/bin/time` measured `swift test`, not the test process).
+
+| Process | Records | Start–end, JST | Seconds | Conversations | Cached: main, drafter | Load, s: main, drafter | Battery, %: start → end | Memory free, minimum % | Swap growth, B | Lifetime peak footprint, GiB |
+|---|---|---|---|---|---|---|---|---|---|---|
+| cold, `w8` | `w8-cold.jsonl` | 05:38:46–05:41:29 | 163 | 1 | false, – | 105.067, – | 99 → 99 | 58 | 0 | 11.65 |
+| cold, `w8-mtp7` | `w8-mtp7-cold.jsonl` | 05:41:29–05:43:58 | 149 | 1 | false, false | 84.379, 7.064 | 99 → 99 | 59 | 0 | 14.46 |
+| round 1, `w8` | `w8-r1.jsonl` | 05:43:58–06:16:53 | 1,975 | 27 | true, – | 9.640, – | 99 → 88 | 51 | 0 | 26.81 |
+| round 1, `w8-mtp7` | `w8-mtp7-r1.jsonl` | 06:16:53–06:45:41 | 1,728 | 27 | true, true | 23.014, 4.262 | 88 → 77 | 19 | 1,182,856,643 | 62.24 |
+| round 2, `w8-mtp7` | `w8-mtp7-r2.jsonl` | 06:45:41–07:14:59 | 1,758 | 27 | true, true | 61.802, 4.186 | 77 → 66 | 25 | 0 | 62.11 |
+| round 2, `w8` | `w8-r2.jsonl` | 07:14:59–07:48:00 | 1,981 | 27 | true, – | 55.899, – | 66 → 54 | 51 | 0 | 28.20 |
+| round 3 (before the rerun), `w8` | `w8-r3.jsonl` | 07:48:00–08:20:17 | 1,937 | 27 | true, – | 16.234, – | 54 → 39 | 51 | 0 | 27.50 |
+| round 3 (rerun), `w8` | `w8-r3-retry1.jsonl` | 08:52:16–09:25:24 | 1,988 | 27 | true, – | 13.967, – | 81 → 73 | 52 | 0 | 25.79 |
+| round 3 (rerun), `w8-mtp7` | `w8-mtp7-r3-retry1.jsonl` | 09:25:24–09:54:08 | 1,724 | 27 | true, true | 28.383, 4.107 | 73 → 59 | 20 | 1,108,669,890 | 59.58 |
+| sampling, `w8` | `w8-sampling.jsonl` | 09:54:18–10:03:08 | 530 | 9 | true, – | 62.179, – | 59 → 58 | 55 | 0 | 15.53 |
+| sampling, `w8-mtp7` | `w8-mtp7-sampling.jsonl` | 10:03:08–10:09:55 | 407 | 9 | true, true | 8.900, 4.511 | 58 → 55 | 51 | 0 | 30.88 |
+
+Round 1 `w8` started 0 s after cold `w8-mtp7` ended, and round 1 `w8-mtp7` 1,975 s after it.
+
+### Primary metric
+
+The median total time of the 24 greedy conversations with 4,096 input tokens (8 inputs × 3 rounds) and its raw range
+(plan §8):
+
+| Configuration | Eligibility | Median, s | Minimum, s | Maximum, s |
+|---|---|---|---|---|
+| `w8` | preliminary | 49.868 | 48.300 | 52.918 |
+| `w8-mtp7` | preliminary | 37.319 | 34.406 | 47.505 |
+
+Both configurations are preliminary, so the selection of contract §9 has no target and chooses nothing. With every
+configuration treated as eligible, `if_all_eligible` of the tool chooses `w8-mtp7` by `smallest_primary_metric` (the
+ranges do not overlap); this is a reference, not a selection.
+
+### Order effect
+
+The issue fixed this note before the results were read. T1, T2 and T3 are the per-round medians of the 8 measured
+conversations, and the note applies to the total time with 4,096 input tokens when T1 / max(T2, T3) is above 1.15 (round
+1 runs right after the cold stage). The other rows are for reference. Neither ratio is above 1.15, so the note does not
+apply. The note is not a reason to exclude, correct or rerun anything.
+
+| Configuration | Value, input tokens | T1, s | T2, s | T3, s | T1 / max(T2, T3) |
+|---|---|---|---|---|---|
+| `w8` | total, 4,096 (the note) | 49.949 | 49.727 | 50.406 | 0.991 |
+| `w8` | total, 512 | 28.250 | 24.750 | 25.750 | 1.097 |
+| `w8` | total, 16,384 | 139.071 | 137.983 | 141.232 | 0.985 |
+| `w8` | prefill, 512 | 3.679 | 3.427 | 3.511 | 1.048 |
+| `w8` | prefill, 4,096 | 25.675 | 25.626 | 25.990 | 0.988 |
+| `w8` | prefill, 16,384 | 112.021 | 111.130 | 113.975 | 0.983 |
+| `w8-mtp7` | total, 4,096 (the note) | 38.279 | 37.319 | 35.789 | 1.026 |
+| `w8-mtp7` | total, 512 | 12.074 | 12.277 | 12.104 | 0.983 |
+| `w8-mtp7` | total, 16,384 | 133.109 | 131.785 | 136.004 | 0.979 |
+| `w8-mtp7` | prefill, 512 | 3.103 | 3.136 | 3.144 | 0.987 |
+| `w8-mtp7` | prefill, 4,096 | 27.488 | 27.570 | 26.669 | 0.997 |
+| `w8-mtp7` | prefill, 16,384 | 119.754 | 119.113 | 121.379 | 0.987 |
+
+### Times by length
+
+Greedy, median [raw minimum–maximum] of the 24 conversations of each length (plan §7 and §9):
+
+| Configuration | Input tokens | Prefill, s | TTFT, s | Decode, ms/token | Total, s | Prefill rate, tokens/s |
+|---|---|---|---|---|---|---|
+| `w8` | 512 | 3.461 [3.255–3.921] | 3.461 [3.255–3.921] | 87.30 [82.99–100.10] | 25.750 [24.557–29.256] | 148.0 |
+| `w8-mtp7` | 512 | 3.135 [3.059–3.373] | 3.135 [3.059–3.373] | 35.29 [28.54–64.12] | 12.157 [10.424–19.679] | 163.3 |
+| `w8` | 4,096 | 25.702 [25.021–27.499] | 25.702 [25.021–27.499] | 94.67 [91.29–100.33] | 49.868 [48.300–52.918] | 159.4 |
+| `w8-mtp7` | 4,096 | 27.407 [26.444–29.265] | 27.407 [26.444–29.265] | 36.67 [30.68–77.90] | 37.319 [34.406–47.505] | 149.5 |
+| `w8` | 16,384 | 111.957 [110.206–117.211] | 111.957 [110.206–117.211] | 106.19 [104.48–112.30] | 139.210 [136.980–145.823] | 146.3 |
+| `w8-mtp7` | 16,384 | 119.746 [116.323–131.990] | 119.747 [116.323–131.990] | 50.69 [34.42–84.95] | 132.702 [127.049–145.491] | 136.8 |
+
+Sampling with the distributed defaults (`Sampler(mode: topKThenTopP(64, 0.95), temperature: 1.0)`, seed 20261130), the 8
+inputs with 4,096 tokens in one round; the ratios are the medians over those of `greedy-4096`:
+
+| Configuration | Prefill, s | TTFT, s | Decode, ms/token | Total, s | Decode ÷ greedy | Total ÷ greedy |
+|---|---|---|---|---|---|---|
+| `w8` | 26.312 [25.626–26.584] | 26.313 [25.626–26.586] | 98.71 [92.91–99.44] | 51.466 [49.347–51.573] | 1.043 | 1.032 |
+| `w8-mtp7` | 29.104 [26.476–31.378] | 29.105 [26.476–31.379] | 45.85 [35.39–76.34] | 40.993 [38.192–48.221] | 1.250 | 1.098 |
+
+Cold, the first input of the 4,096 base order, greedy, in the process that specialized the assets; the loads separate
+the specialization from the whole load:
+
+| Configuration | Main asset: specialization, load, s | Drafter: specialization, load, s | Prefill, s | TTFT, s | Decode, ms/token | Total, s |
+|---|---|---|---|---|---|---|
+| `w8` | 95.464, 105.067 | – | 24.146 | 24.147 | 90.15 | 47.134 |
+| `w8-mtp7` | 75.015, 84.379 | 6.622, 7.064 | 25.597 | 25.597 | 77.44 | 45.344 |
+
+### Inputs
+
+`w8-mtp7` minus `w8`, total seconds with 4,096 input tokens; inputs whose median difference is positive (slower with
+speculation): 0 of 8.
+
+| Input | Round 1, s | Round 2, s | Round 3, s | Median, s |
+|---|---|---|---|---|
+| `perf-free-ja-4096-01` | -4.129 | -2.255 | -7.817 | -4.129 |
+| `perf-free-ja-4096-02` | -4.933 | -2.856 | -3.906 | -3.906 |
+| `perf-reading-ja-4096-01` | -8.534 | -7.945 | -9.812 | -8.534 |
+| `perf-reading-ja-4096-02` | -11.397 | -10.814 | -13.804 | -11.397 |
+| `perf-code-4096-01` | -15.585 | -14.051 | -15.195 | -15.195 |
+| `perf-code-4096-02` | -14.677 | -12.657 | -18.022 | -14.677 |
+| `perf-extract-4096-01` | -11.870 | -14.239 | -14.906 | -14.239 |
+| `perf-extract-4096-02` | -14.115 | -13.861 | -16.582 | -14.115 |
+
+By input kind, total seconds with 4,096 input tokens, median [raw minimum–maximum] of the 6 conversations of a kind (2
+inputs × 3 rounds); computed by #761 from the records, not by the tool:
+
+| Kind | `w8`, s | `w8-mtp7`, s | Difference of the medians, s |
+|---|---|---|---|
+| `free-ja` | 50.049 [49.379–52.918] | 46.087 [45.101–47.505] | -3.962 |
+| `reading-ja` | 49.895 [48.300–50.475] | 39.421 [36.671–41.427] | -10.474 |
+| `code` | 49.909 [49.725–52.749] | 35.440 [34.530–37.152] | -14.469 |
+| `extract` | 49.830 [49.673–50.989] | 35.788 [34.406–37.803] | -14.042 |
+
+### Speculation and steps
+
+`w8-mtp7`, the measured conversations of each record. The rounds, drafts and accepted drafts are sums computed by #761
+from the loop records of the rows; the other columns are the medians of the tool.
+
+| Record | Conversations | Rounds | Drafts | Accepted | Accepted ÷ drafts | Tokens per round, median | Drafter, ms per round | Verification, ms per round | Copies, ms per round |
+|---|---|---|---|---|---|---|---|---|---|
+| `greedy-512` | 24 | 1,302 | 9,015 | 4,833 | 0.536 | 5.457 | 22.95 | 167.87 | 0.95 |
+| `greedy-4096` | 24 | 1,311 | 9,087 | 4,827 | 0.531 | 6.005 | 25.97 | 188.22 | 3.12 |
+| `greedy-16384` | 24 | 1,230 | 8,523 | 4,908 | 0.576 | 5.122 | 32.93 | 214.28 | 8.74 |
+| `sampling` | 8 | 465 | 3,227 | 1,581 | 0.490 | 5.185 | 25.75 | 193.17 | 2.93 |
+| `cold` | 1 | 89 | 623 | 166 | 0.266 | 2.876 | 26.17 | 192.17 | 3.16 |
+
+`w8`, the median time per `step` of the tool, in milliseconds:
+
+| Record | `step`, ms, median |
+|---|---|
+| `greedy-512` | 87.27 |
+| `greedy-4096` | 94.64 |
+| `greedy-16384` | 106.16 |
+| `sampling` | 96.43 |
+| `cold` | 90.12 |
+
+### First stop token
+
+Stop tokens (1, 106 and 50) do not end a conversation (plan §4). For each record, the conversations whose 256 tokens
+include one, the median seconds to the first and the median tokens confirmed after it, and with speculation the share of
+accepted drafts in the rounds before and after it:
+
+| Record | Configuration | With a stop token | Seconds to it, median | Tokens after it, median | Accepted ÷ drafts before it | after it |
+|---|---|---|---|---|---|---|
+| `greedy-512` | `w8` | 24 of 24 | 8.135 | 198.5 | – | – |
+| `greedy-512` | `w8-mtp7` | 24 of 24 | 5.299 | 198.5 | 0.711 | 0.485 |
+| `greedy-4096` | `w8` | 12 of 24 | 27.763 | 234 | – | – |
+| `greedy-4096` | `w8-mtp7` | 12 of 24 | 27.877 | 234 | 0.837 | 0.629 |
+| `greedy-16384` | `w8` | 21 of 24 | 117.626 | 216 | – | – |
+| `greedy-16384` | `w8-mtp7` | 21 of 24 | 122.783 | 216 | 0.648 | 0.535 |
+| `sampling` | `w8` | 4 of 8 | 28.441 | 234 | – | – |
+| `sampling` | `w8-mtp7` | 4 of 8 | 30.510 | 234 | 0.837 | 0.516 |
+| `cold` | `w8` | 0 of 1 | – | – | – | – |
+| `cold` | `w8-mtp7` | 0 of 1 | – | – | – | – |
+
+### Memory
+
+After the last conversation of each process (resident size and `phys_footprint`) and the maximum resident size of
+`getrusage`; the lifetime peak footprint is in [Processes](#processes).
+
+| Process | RSS, GiB | Footprint, GiB | Maximum RSS, GiB |
+|---|---|---|---|
+| cold, `w8` | 39.89 | 8.99 | 65.35 |
+| cold, `w8-mtp7` | 44.28 | 14.36 | 71.38 |
+| round 1, `w8` | 49.94 | 18.62 | 66.69 |
+| round 1, `w8-mtp7` | 53.48 | 55.95 | 71.08 |
+| round 2, `w8-mtp7` | 54.39 | 55.43 | 71.08 |
+| round 2, `w8` | 49.99 | 18.59 | 66.69 |
+| round 3 (before the rerun), `w8` | 49.99 | 18.59 | 66.69 |
+| round 3 (rerun), `w8` | 49.99 | 18.62 | 66.69 |
+| round 3 (rerun), `w8-mtp7` | 53.72 | 53.52 | 71.08 |
+| sampling, `w8` | 39.67 | 9.17 | 66.69 |
+| sampling, `w8-mtp7` | 44.08 | 25.87 | 71.08 |
+
+### Round 3 before the rerun
+
+The first round 3 `w8` and its rerun, median [raw minimum–maximum] of the 8 measured conversations of each length,
+computed by #761 from the records in the same way:
+
+| Records | Input tokens | Prefill, s | Decode, ms/token | Total, s |
+|---|---|---|---|---|
+| `w8-r3.jsonl` | 512 | 3.377 [3.347–3.418] | 83.38 [83.10–86.04] | 24.625 [24.577–25.304] |
+| `w8-r3.jsonl` | 4,096 | 25.279 [24.668–25.753] | 93.57 [88.16–94.32] | 48.863 [47.741–49.707] |
+| `w8-r3.jsonl` | 16,384 | 111.316 [110.022–113.863] | 105.54 [104.86–106.99] | 138.373 [136.838–140.771] |
+| `w8-r3-retry1.jsonl` | 512 | 3.511 [3.350–3.715] | 87.30 [85.41–90.91] | 25.750 [25.192–26.608] |
+| `w8-r3-retry1.jsonl` | 4,096 | 25.990 [25.671–27.499] | 95.21 [94.17–100.33] | 50.406 [49.725–52.918] |
+| `w8-r3-retry1.jsonl` | 16,384 | 113.975 [111.714–117.211] | 107.39 [106.21–112.30] | 141.232 [139.054–145.823] |
+
+### Limits
+
+- Preliminary values: the 8-bit asset only, on one Mac. They are not used for the selection, and FP16 and DFlash2 were
+  not run.
+- Power: the processes ran on AC power, but the 68 W adapter did not cover the load, and the battery fell while they ran
+  ([Processes](#processes)). Whether the charge of the battery or the shortfall of power changed the times was not
+  examined. The rerun of round 3 and the sampling stage ran after the battery had been charged.
+- Round 3 is a rerun for the reason above, decided before any value was read.
+- Three rounds show the variation between rounds of one session; they do not estimate variation over longer periods
+  (plan §6).
+- In the first six layers, round 1 `w8` right after the cold stage was slower than the later rounds (#758). Here the
+  note above gives the ratios for all 60 layers.
+
+### Sources
+
+| File | SHA-256 |
+|---|---|
+| `w8-cold.jsonl` (2 rows) | `4874412245f10bf7d8b102d72ae8b8d62487e78613ebbd5e84e63564eeef7a7b` |
+| `w8-mtp7-cold.jsonl` (2 rows) | `448e46a903c32ddea9864eef3657be8cfe0f5ffdd4e0520edaa2db37785ac5b2` |
+| `w8-r1.jsonl` (28 rows) | `62bb6959c245378eb45ad822479640016805ad4075a3eeca11da6df1e2a1de39` |
+| `w8-mtp7-r1.jsonl` (28 rows) | `20f7e20ef52bf980ec6e0b040b4d81eb32c5aea8862410540b95813497575751` |
+| `w8-mtp7-r2.jsonl` (28 rows) | `637d5bb27cabe24eff5f070f2c255cef2a225c5436b92908de779249e49ef6d2` |
+| `w8-r2.jsonl` (28 rows) | `a93c43632ef592c1b34510f84c77336970b213aad7e5914c173518712c04169f` |
+| `w8-r3-retry1.jsonl` (28 rows) | `e7f0642bc2071a1f08ece1c5e237be7b9937e4ae3d7dea44c77281a5070a5aac` |
+| `w8-mtp7-r3-retry1.jsonl` (28 rows) | `29680bcaab6bd4451e981d695be647f2588a3a74e96d8c2d98218215cd84d54c` |
+| `w8-sampling.jsonl` (10 rows) | `cababcfcbda7b7f17a84b61ee4ae9ac70df5759286421b65fd7a8715502c25d4` |
+| `w8-mtp7-sampling.jsonl` (10 rows) | `18de2c31a9f5b627df371b88ac9cb96b6ddc27a4cdfbc17a247f516a5e8c9a89` |
+| `w8-r3.jsonl` (28 rows, not summarized) | `1c330c7302b2837ca7a00dbae0ad42633cb2fce82f0028e62a48af7fbedcc990` |
+| `configurations.json` | `f910efb78a2c94e9ad61c3397f425b294464b9d5eb4eb0be5aca0051054bd18f` |
+| `inputs.jsonl` | `03bb405a99e00cf06824c97078785021a9194eabfc5271494a7bbd69a6524c34` |
+| Output of `performance-summary` | `04e38961f01426628c9bd454466d22a97e89d58c441e650e986cc6775f0677fb` |
+
+The test is `PerformanceTests.oneProcessOfThePlan` of #758; [Performance
+plan](../../gemma4-31b-engine-checks.md#performance-plan) describes how to run it and its records. A script made
+[`performance-w8-20261201.json`](performance-w8-20261201.json) and this section from the output of
+`performance-summary`, the records and the log of the runs, and another script recomputed the values from the records
+and the log and checked the numbers of the JSON and of this section against them.
+
+~~~sh
+python3 -m Tools.LLMEvaluation performance-inputs --check --datasets <data> --tokenizer <tokenizer.json> \
+  --output <new folder>
+swift build --package-path CoreAISamplesKit --force-resolved-versions -c release --build-tests -Xswiftc -enable-testing
+COREAI_PERFORMANCE_INPUTS=<inputs.jsonl> COREAI_PERFORMANCE_BUNDLE=<the 8-bit bundle of all 60 layers> \
+  COREAI_PERFORMANCE_DRAFTER=<distribution.aimodel of #713, w8-mtp7 only> COREAI_PERFORMANCE_REPOSITORY=<checkout> \
+  COREAI_PERFORMANCE_ROUND=<1, 2 or 3> COREAI_PERFORMANCE_RECORDS=<new records file> \
+  COREAI_PERFORMANCE_COMMIT=<commit> COREAI_PERFORMANCE_MODEL_REVISION=<revision> \
+  swift test --package-path CoreAISamplesKit --force-resolved-versions -c release --skip-build \
+  -Xswiftc -enable-testing --filter PerformanceTests.oneProcessOfThePlan
+python3 -m Tools.LLMEvaluation performance-summary --records <the 10 record files> \
+  --configurations configurations.json --output <new summary.json> --markdown <new summary.md>
+~~~
+
+The cold processes set `COREAI_PERFORMANCE_COLD=1` instead of the round, and the sampling processes add
+`COREAI_PERFORMANCE_MODE=sampling` with round 1.
