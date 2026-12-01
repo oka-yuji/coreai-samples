@@ -140,7 +140,11 @@ def header(schema, args, contract, ready, verified, hashes, records, kinds):
                       "contract_sha256": ready["contract_sha256"], "verified_before_loading": verified},
             "environment": {key: ready["environment"][key] for key in ("python", "packages", "os_build")},
             "device": contract["reference"]["device"], "forced": {**hashes, "items": [record["id"] for record in records]},
-            "items": [], "error": None, "checks": {"loading_clean": False}, "timing": {}}
+            "items": [], "error": None, "checks": {"loading_clean": False, "inputs_unchanged": False}, "timing": {}}
+
+
+def unchanged(args, record):
+    return reference.verify_inputs(args.snapshot, args.contract) == record["model"]["verified_before_loading"]
 
 
 def run(record, args, records):
@@ -158,6 +162,7 @@ def run(record, args, records):
             for item in records:
                 record["items"].append(computed(model, item, weights, device, args.output))
                 print(item["id"], len(item["tokens"]), f"{record['items'][-1]['seconds']:.2f}s", flush=True)
+        record["checks"]["inputs_unchanged"] = unchanged(args, record)
     except BaseException as error:
         record["error"] = type(error).__name__
     record["timing"]["items_s"] = sum(item["seconds"] for item in record["items"])
@@ -227,6 +232,7 @@ def agreement(record, args, records):
                                     "recorded": {" - ".join(pair): difference(pair) for pair in RECORDED},
                                     "non_finite": {name: reference.non_finite(value) for name, value in rows.items()},
                                     "memory": reference.memory(device)})
+        record["checks"]["inputs_unchanged"] = unchanged(args, record)
     except BaseException as error:
         record["error"] = type(error).__name__
     differences = [item["max_abs_difference"] for item in record["items"]]
@@ -310,6 +316,7 @@ def main():
         raise ValueError("Run prepare with this contract first")
     kinds = layers.check_layers(contract["config"], args.layers)
     args.vocabulary, args.window = contract["config"]["vocab_size"], contract["config"]["sliding_window"]
+    args.contract = contract
     hashes, records = forced(args.forced, args.vocabulary)
     records = selected(records, args.items)
     args.restored, quantized = (), None

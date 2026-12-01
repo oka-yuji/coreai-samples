@@ -240,7 +240,8 @@ export with the functions of the restored reference of `layers.py` (`quantized_e
 `load_export` of `native.py` accepts, `quantized_weights` and `restore`), and the other tensors are rounded as with
 `float16`; `weights` then names the SHA-256 of the quantized tensors and of `export.json`, and `run.json` records them
 under `quantized`. Only the scored rows (`rows` rows from `start`) reach the head. `--items` runs only the named items,
-in that order.
+in that order. After the last item the snapshot files are hashed against the contract again, and `inputs_unchanged` in
+`checks` is true only when they still match.
 
 | File | Contents |
 |---|---|
@@ -282,13 +283,15 @@ It launches `coreai-verify logits --model <bundle> --tokens <id>.tokens.json --s
 time. It takes only an export that `load_export` of `native.py` accepts. The role follows the precision of the export,
 `fp16` for `float16` and `w8` for `8bit`, and `weights` is the bundle name with its `main.hash`. `--verifier` is
 resolved to an absolute path against the current folder (symbolic links followed), so a bare name is the file in the
-current folder and not a command of `PATH`, and that file is hashed and started for every item.
+current folder and not a command of `PATH`; that file is hashed once before the first item and started for every item.
+After the last item the export is checked again as `load_export` checks it and `coreai-verify` is hashed again; when
+either differs from the first check, `problems` holds `the export or coreai-verify changed while the items were read`.
 
 | File | Contents |
 |---|---|
 | `<id>.tokens.json`, `<id>.log`, `<id>.f16` | The tokens, the standard error and the logits of each launch |
 | `run.json` | `passed`, `problems`, the export, the size and SHA-256 of `coreai-verify`, `forced` and per item its problems, the record that `coreai-verify` printed (including `load_s`, `specialize_s` and `cached`), the size and SHA-256 of its file and `seconds` |
-| `logits.json` | Always written: role, `weights`, `forced_sha256` and one entry for every item that passed |
+| `logits.json` | Written before `run.json` and removed when a save fails: role, `weights`, `forced_sha256` and one entry for every item that passed, or no entry when the run stopped before the second check of the export and `coreai-verify` or that check found a change |
 
 An item that fails is recorded with its problems and the next item runs; the exit code is 0 only when every item
 passed. `CandidateRunTests` fixes the records, the refusals and the checks on the record of `coreai-verify`. The first

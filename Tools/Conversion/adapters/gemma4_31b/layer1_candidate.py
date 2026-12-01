@@ -75,6 +75,13 @@ def attempted(record, facts, vocabulary, verifier, output):
     return entry
 
 
+def again(export_folder, contract, contract_path, verifier):
+    try:
+        return native.load_export(export_folder, contract, contract_path)[1:], native.regular_file(verifier)[0]
+    except (OSError, ValueError):
+        return None
+
+
 def recorded(output, result, handoff):
     try:
         write_json(output / "logits.json", handoff)
@@ -116,8 +123,7 @@ def run(export_folder, forced_folder, verifier, output, contract_path=CONTRACT):
               "verifier": native.regular_file(verifier)[0],
               "forced": {**hashes, "items": [record["id"] for record in records]}, "chunk": CHUNK,
               "prefill_chunk": native.prefill_chunk(), "items": [], "problems": []}
-    began = time.perf_counter()
-    foreign = False
+    began, foreign, unchanged = time.perf_counter(), False, None
     try:
         with deferred_interrupts():
             try:
@@ -128,12 +134,17 @@ def run(export_folder, forced_folder, verifier, output, contract_path=CONTRACT):
         for record in records:
             result["items"].append(attempted(record, facts, vocabulary, verifier, output))
             print(record["id"], result["items"][-1].get("seconds"), result["items"][-1]["problems"][:1], flush=True)
+        unchanged = again(Path(export_folder), contract, contract_path, verifier) == ((export_hash, facts, []),
+                                                                                    result["verifier"])
     finally:
         if not foreign and output.is_dir():
             with deferred_interrupts():
-                done = [(entry, record) for entry, record in zip(result["items"], records) if not entry["problems"]]
+                done = [(entry, record) for entry, record in zip(result["items"], records)
+                        if unchanged and not entry["problems"]]
                 result["problems"] = [f"{entry['id']}: {problem}" for entry in result["items"]
                                       for problem in entry["problems"]]
+                if unchanged is False:
+                    result["problems"].append("the export or coreai-verify changed while the items were read")
                 result["passed"] = not result["problems"] and len(done) == len(records)
                 result["timing"] = {"items_s": time.perf_counter() - began}
                 handoff = {"schema": LOGITS, "role": role, "weights": weights, "forced_sha256": hashes["sha256"],

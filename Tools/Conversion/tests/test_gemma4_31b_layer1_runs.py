@@ -56,6 +56,9 @@ name = Path(arguments["--output"]).stem
 change = plan["changes"].get(name, {{}})
 with Path(plan["calls"]).open("a") as calls:
     calls.write(name + "\\n")
+if change.get("append"):
+    with open(change["append"], "a") as handle:
+        handle.write(" ")
 rows = len(ids) - start
 if change.get("fifo"):
     os.mkfifo(arguments["--output"])
@@ -443,8 +446,9 @@ class AnchorRunTests(unittest.TestCase):
         out, plain = self.folder / "out", rounded_copy(self.model)
         handoff, record = read_json(out / "logits.json"), read_json(out / "run.json")
         self.assertEqual((code, record["passed"], record["error"]), (0, True, None))
-        self.assertEqual(record["checks"], dict.fromkeys(("loading_clean", "shapes", "dtypes", "finite", "items",
-                                                          "monitor_clean", "resources_recorded"), True))
+        self.assertEqual(record["checks"], dict.fromkeys(("loading_clean", "inputs_unchanged", "shapes", "dtypes",
+                                                          "finite", "items", "monitor_clean", "resources_recorded"),
+                                                         True))
         self.assertEqual({key: handoff[key] for key in ("schema", "role", "forced_sha256")},
                          {"schema": layer1_anchor.LOGITS, "role": "anchor", "forced_sha256": sha256(self.forced / "forced.jsonl")})
         self.assertIn("the first 6 layers", handoff["weights"])
@@ -1107,7 +1111,17 @@ class CandidateRunTests(unittest.TestCase):
             self.run_candidate()
         record, handoff = read_json(self.folder / "out/run.json"), read_json(self.folder / "out/logits.json")
         self.assertEqual((record["passed"], [entry["id"] for entry in record["items"]]), (False, calls[:2]))
-        self.assertEqual([entry["id"] for entry in handoff["items"]], calls[:2])
+        self.assertEqual(handoff["items"], [])
+
+    def test_an_export_or_a_verifier_that_changes_while_the_items_are_read_fails_the_run_and_lists_no_item(self):
+        first = self.records[0]["id"]
+        for label, path in (("verifier", self.verifier), ("bundle", self.export / native.BUNDLE / "metadata.json")):
+            with self.subTest(case=label):
+                result = self.run_candidate({first: {"append": str(path)}}, output=f"changed-{label}")
+                self.assertEqual(result["problems"], ["the export or coreai-verify changed while the items were read"])
+                self.assertEqual((result["passed"], [entry["problems"] for entry in result["items"]]),
+                                 (False, [[]] * len(self.records)))
+                self.assertEqual(read_json(self.folder / f"changed-{label}" / "logits.json")["items"], [])
 
 
 class ReadmeExampleTests(unittest.TestCase):
@@ -1170,7 +1184,7 @@ class RestoredRunTests(unittest.TestCase):
         self.records = made(TEXT["vocab_size"])
         self.forced = write_forced(self.folder / "forced", self.records)
 
-    def main(self, *extra, output="out"):
+    def main(self, *extra, output="out", verify=None):
         argv = ["layer1_anchor", "run", "--model", str(self.contract), "--snapshot", str(self.snapshot), "--prepare",
                 str(self.folder / "prepare"), "--forced", str(self.forced), "--layers", "6",
                 "--output", str(self.folder / output), *extra]
@@ -1179,7 +1193,7 @@ class RestoredRunTests(unittest.TestCase):
         with mock.patch.object(sys, "argv", argv), mock.patch.object(reference, "ReferenceMonitor", observed), \
                 mock.patch.object(layer1_anchor, "checked_contract", side_effect=placed), \
                 mock.patch.object(reference, "memory", return_value=dict(MEMORY)), \
-                mock.patch.object(reference, "verify_inputs", return_value={}), \
+                mock.patch.object(reference, "verify_inputs", side_effect=verify, return_value={}), \
                 mock.patch.object(layer1_anchor, "swap_used", return_value=5), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             return layer1_anchor.main()
@@ -1338,6 +1352,24 @@ class RestoredRunTests(unittest.TestCase):
                     self.main(*extra, output=label)
             model_for.assert_not_called()
         self.assertEqual(sorted(path.name for path in self.folder.iterdir() if (path / "run.json").exists()), [])
+
+    def test_a_snapshot_file_that_changes_while_the_items_are_computed_fails_the_run_without_a_handoff(self):
+        real, computed = reference.verify_inputs, layer1_anchor.computed
+
+        def changing(*arguments):
+            write_json(self.snapshot / "generation_config.json",
+                       {"bos_token_id": TEXT["bos_token_id"], "changed": True})
+            return computed(*arguments)
+
+        self.assertEqual(self.main("--weights", "float16", output="same", verify=real), 0)
+        self.assertTrue(read_json(self.folder / "same/run.json")["checks"]["inputs_unchanged"])
+        with mock.patch.object(layer1_anchor, "computed", side_effect=changing):
+            code = self.main("--weights", "float16", verify=real)
+        record = read_json(self.folder / "out/run.json")
+        self.assertEqual((code, record["passed"], record["error"], record["checks"]["inputs_unchanged"]),
+                         (1, False, "ValueError", False))
+        self.assertEqual(len(record["items"]), len(self.records))
+        self.assertFalse((self.folder / "out/logits.json").exists())
 
 
 if __name__ == "__main__":
