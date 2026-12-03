@@ -1,10 +1,11 @@
 {
  "issue": 766,
  "parent": 658,
- "result": "stopped in the export stage by the swap limit; no asset was written; the later stages were not run",
+ "result": "stopped by the swap limit before it completed a usable bundle, leaving an unfinished bundle folder, with the later stages not run",
  "attempt": {
   "count": 1,
   "run_again": false,
+  "time_zone": "JST (UTC+09:00)",
   "started": "2026-12-03T17:49:19",
   "marker_written": "17:49:24",
   "stop_sample": "17:57:53",
@@ -20,7 +21,7 @@
   "swap_at_start_bytes": 11272915517,
   "swap_at_stop_bytes": 13911919165,
   "swap_increase_bytes": 2639003648,
-  "scope": "system swap in use (sysctl vm.swapusage), not one process"
+  "scope": "system swap in use (sysctl vm.swapusage), counted from the start of the conversion pipeline with its prepare step"
  },
  "plan": {
   "layers": 60,
@@ -28,7 +29,7 @@
   "tap_layers": [1, 17, 29, 47, 59],
   "precision": "float16",
   "context": 16896,
-  "context_source": "the recipe default; the run script does not set it",
+  "context_source": "the recipe default, not set by the run script",
   "stages_after_export": ["inspect", "cold", "warm", "item", "anchor", "candidate", "compare"]
  },
  "conditions": {
@@ -69,7 +70,7 @@
    "bytes_per_element": 4,
    "elements": 30697345340,
    "margin_gib": 60,
-   "kind": "computed from the formula of the export tool and the element count of the model on the meta device; checked by the run script before the launch"
+   "kind": "computed from the formula of the export tool and the element count of the model on the meta device, and checked by the run script before the launch"
   }
  },
  "smoke6": {
@@ -85,16 +86,17 @@
   "evaluate_output_tokens": 8,
   "counted_in_layer1_or_quality": false
  },
- "export_stage": {
+ "conversion_pipeline": {
+  "scope": "the stage export of the run script, which ran the whole conversion pipeline of the runner (prepare, then export)",
   "wall_s": 517.505,
-  "wall_scope": "run script: from the launch of the runner (its prepare stage included) to its end",
+  "wall_scope": "run script, from the start of the conversion pipeline (prepare included) to its end",
   "exit": 130,
   "started": "2026-12-03T17:49:19+0900",
   "ended": "2026-12-03T17:57:57+0900",
   "time_l": {
    "real_s": 516.88,
    "max_rss_bytes": 98872983552,
-   "scope": "printed by time -l for the launched command (kernel resource accounting)"
+   "scope": "printed by time -l for the launched pipeline (kernel resource accounting)"
   },
   "runner": {
    "status": "cancelled",
@@ -112,7 +114,7 @@
      "status": "cancelled"
     }
    ],
-   "export_stage_time": "not recorded: the runner records no time for a cancelled stage"
+   "export_step_time": "not recorded, because the runner keeps no time for a cancelled stage"
   },
   "samples": {
    "count": 103,
@@ -123,7 +125,7 @@
    "largest_resident_sum_bytes": 98850816000,
    "largest_footprint_sum_bytes": 65284303736,
    "largest_lifetime_peak_footprint_one_process_bytes": 65226745688,
-   "scope": "observed in the samples over the process tree of the launched command; not a kernel maximum"
+   "scope": "observed in the samples over the process tree of the launched pipeline, not a kernel maximum"
   },
   "system": {
    "lowest_free_disk_bytes": 143340154880,
@@ -132,20 +134,22 @@
   },
   "non_finite": {
    "files_checked": 0,
-   "why": "the export wrote no logits file"
+   "why": "the pipeline wrote no logits file"
   },
   "left_in_the_work_folder": {
    "export_json_files": 0,
    "main_hash_files": 0,
    "bundle_incomplete_folder": true,
+   "bundle_incomplete_file_names": ["main.mlirb", "metadata.json"],
+   "complete_usable_bundle": false,
    "used": false
   }
  },
  "predictions": [
   {
-   "item": "the export of the FP16 asset of all 60 layers",
+   "item": "export of all 60 layers",
    "predicted": "completes",
-   "observed": "stopped by the swap limit before it wrote export.json",
+   "observed": "stopped by the swap limit before it completed a usable bundle or wrote export.json",
    "result": "differs"
   },
   {
@@ -153,14 +157,14 @@
    "predicted_approx_gb": 65,
    "observed": null,
    "result": "not measured",
-   "why": "no bundle was written"
+   "why": "no complete bundle was made"
   },
   {
    "item": "free disk the export needs at its start",
    "predicted_approx_gib": 260,
    "predicted_basis": "the formula of the 8-bit export",
    "observed_bytes": 187213890800,
-   "observed_kind": "computed (FP16 formula of the export tool), not measured",
+   "observed_kind": "computed by the FP16 formula of the export tool",
    "result": "differs"
   },
   {
@@ -191,9 +195,27 @@
    "observed": null,
    "result": "not measured",
    "why": "layer 1 did not run"
+  },
+  {
+   "item": "task quality, reference to fp16",
+   "predicted": "0 to a few items change correctness",
+   "predicted_changed_items_from": 0,
+   "observed": null,
+   "result": "not measured",
+   "why": "it needs a complete asset and a later child issue"
+  },
+  {
+   "item": "time per token",
+   "predicted": "about 1.5 times the 8-bit 94.7 ms, extrapolated to about 145 ms in #691",
+   "predicted_ratio_to_8bit": 1.5,
+   "eight_bit_ms": 94.7,
+   "extrapolated_ms": 145,
+   "observed": null,
+   "result": "not measured",
+   "why": "it needs a complete asset and a later performance run"
   }
  ],
- "not_measured": ["the time of the export stage alone: the runner records no time for a cancelled stage, and the wall time includes the prepare stage", "the asset: its size, files, main hash and export checks; no export.json was written", "the asset inspection (load_export)", "the first load with specialization: its time, cache size, RSS and footprint", "the second load in another process", "the finiteness of the short item", "layer 1: the FP32 anchor, the candidate and the comparison", "whether the loads of this asset fit in the memory of this Mac", "the task quality and the time per token of FP16, which belong to later child issues"],
+ "not_measured": ["the time of the export step alone, because the runner keeps no time for a cancelled stage", "the asset inspection (load_export)", "the first load with specialization (time, RSS and footprint)", "the second load in another process", "the finiteness of the short item"],
  "options_for_the_parent": {
   "decided": false,
   "options": ["Take this stop under the conditions fixed before the run as the result for the FP16 asset of all 60 layers, and carry it into the adoption report.", "Prepare the environment or the storage for a separate attempt, fixed and recorded before it starts, as a new one-time attempt."]

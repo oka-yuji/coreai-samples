@@ -2187,7 +2187,7 @@ above the limit 0.03. The other three checks passed: no non-finite value, no top
 the mean of the per-position maximum error at or below 0.01 in every band. The check ran once and was not run again
 with other conditions. This section does not examine why the error is larger; #709 and #712 record that work.
 The task quality outputs of this asset and their provisional comparison (#707): [record](quality-w8-20261124.md).
-The FP16 export of all 60 layers stopped by the swap limit before it wrote an asset (#766): [record](fp16-all-layers-20261203.md).
+The FP16 export of all 60 layers stopped by the swap limit before it completed a usable bundle (#766): [record](fp16-all-layers-20261203.md).
 
 [`8bit-all-layers-20261201.json`](8bit-all-layers-20261201.json) holds the conditions, the facts of the export and of
 the loads as recorded on 2026-11-23 (`export`, `loads`), the output of the comparison with every item and the positions
