@@ -1,0 +1,215 @@
+{
+ "issue": 766,
+ "parent": 658,
+ "result": "stopped in the export stage by the swap limit; no asset was written; the later stages were not run",
+ "attempt": {
+  "count": 1,
+  "run_again": false,
+  "started": "2026-12-03T17:49:19",
+  "marker_written": "17:49:24",
+  "stop_sample": "17:57:53",
+  "ended": "17:57:57",
+  "chain_exit": 1
+ },
+ "stop": {
+  "stage": "export",
+  "class": "swap",
+  "reason": "swap rose by 2639003648 B, above 2000000000 B",
+  "signal": 15,
+  "swap_limit_bytes": 2000000000,
+  "swap_at_start_bytes": 11272915517,
+  "swap_at_stop_bytes": 13911919165,
+  "swap_increase_bytes": 2639003648,
+  "scope": "system swap in use (sysctl vm.swapusage), not one process"
+ },
+ "plan": {
+  "layers": 60,
+  "functions": ["main"],
+  "tap_layers": [1, 17, 29, 47, 59],
+  "precision": "float16",
+  "context": 16896,
+  "context_source": "the recipe default; the run script does not set it",
+  "stages_after_export": ["inspect", "cold", "warm", "item", "anchor", "candidate", "compare"]
+ },
+ "conditions": {
+  "machine": {
+   "model": "Mac16,6",
+   "memory_bytes": 137438953472,
+   "memory_gib": 128,
+   "os": "27.0",
+   "os_build": "26A428"
+  },
+  "tree": "af2f954937aa48aa99f27a04a8640f0f025121b2",
+  "upstream_checkout": "c8e00c01800ba6ad324707007f7af358efc980a4",
+  "sha256": {
+   "coreai-verify": "1e88dc0eed54ace50f6f8574e1090921abbe519ebf0692aaeabf225d474db927",
+   "forced.jsonl": "cea990b3126f6ca995196c4a0ad6d381eec4d726c1be6b0238c8c9f2b765dd22",
+   "forced.json": "36cfc72b081124fa77d450b4bff8b742e409ec2bb097fdae303c59ab6c90fa94"
+  },
+  "power": {
+   "readings": 3,
+   "ac_always": true,
+   "watts_seen": [68],
+   "battery_percent_seen": [100]
+  },
+  "stop_rules": {
+   "swap_increase_bytes": 2000000000,
+   "free_disk_floor_bytes": 107374182400,
+   "free_disk_floor_gib": 100,
+   "adapter_watts_min": 68,
+   "battery_floor_percent": 25,
+   "stage_battery_min_percent": 40,
+   "sample_s": 5,
+   "export_limit_s": 10800
+  },
+  "free_disk_at_start_bytes": 329457868800,
+  "export_free_disk_condition": {
+   "bytes": 187213890800,
+   "gib": 174.36,
+   "bytes_per_element": 4,
+   "elements": 30697345340,
+   "margin_gib": 60,
+   "kind": "computed from the formula of the export tool and the element count of the model on the meta device; checked by the run script before the launch"
+  }
+ },
+ "smoke6": {
+  "result": "done",
+  "date": "2026-12-03",
+  "layers": 6,
+  "functions": ["main"],
+  "main_hash": "aca31adaf9bd963754624734df916b93a7883b15d5915790d98b64d12ab3d31e",
+  "candidate_item": "free-ja-0001",
+  "candidate_prefix_calls": 1,
+  "evaluate_item": "ja-choice-0001",
+  "evaluate_stop": "limit",
+  "evaluate_output_tokens": 8,
+  "counted_in_layer1_or_quality": false
+ },
+ "export_stage": {
+  "wall_s": 517.505,
+  "wall_scope": "run script: from the launch of the runner (its prepare stage included) to its end",
+  "exit": 130,
+  "started": "2026-12-03T17:49:19+0900",
+  "ended": "2026-12-03T17:57:57+0900",
+  "time_l": {
+   "real_s": 516.88,
+   "max_rss_bytes": 98872983552,
+   "scope": "printed by time -l for the launched command (kernel resource accounting)"
+  },
+  "runner": {
+   "status": "cancelled",
+   "verification": "not_run",
+   "elapsed_s": 516.835,
+   "error": "KeyboardInterrupt: Termination requested",
+   "stages": [
+    {
+     "id": "prepare",
+     "status": "executed",
+     "execute_s": 26.196
+    },
+    {
+     "id": "export",
+     "status": "cancelled"
+    }
+   ],
+   "export_stage_time": "not recorded: the runner records no time for a cancelled stage"
+  },
+  "samples": {
+   "count": 103,
+   "interval_s": 5,
+   "power_problem_samples": 0,
+   "watts_seen": [68],
+   "lowest_battery_percent": 100,
+   "largest_resident_sum_bytes": 98850816000,
+   "largest_footprint_sum_bytes": 65284303736,
+   "largest_lifetime_peak_footprint_one_process_bytes": 65226745688,
+   "scope": "observed in the samples over the process tree of the launched command; not a kernel maximum"
+  },
+  "system": {
+   "lowest_free_disk_bytes": 143340154880,
+   "lowest_memory_status_level_percent": 38,
+   "scope": "free space of the work volume and kern.memorystatus_level, both for the whole system, in the same samples"
+  },
+  "non_finite": {
+   "files_checked": 0,
+   "why": "the export wrote no logits file"
+  },
+  "left_in_the_work_folder": {
+   "export_json_files": 0,
+   "main_hash_files": 0,
+   "bundle_incomplete_folder": true,
+   "used": false
+  }
+ },
+ "predictions": [
+  {
+   "item": "the export of the FP16 asset of all 60 layers",
+   "predicted": "completes",
+   "observed": "stopped by the swap limit before it wrote export.json",
+   "result": "differs"
+  },
+  {
+   "item": "bundle size",
+   "predicted_approx_gb": 65,
+   "observed": null,
+   "result": "not measured",
+   "why": "no bundle was written"
+  },
+  {
+   "item": "free disk the export needs at its start",
+   "predicted_approx_gib": 260,
+   "predicted_basis": "the formula of the 8-bit export",
+   "observed_bytes": 187213890800,
+   "observed_kind": "computed (FP16 formula of the export tool), not measured",
+   "result": "differs"
+  },
+  {
+   "item": "specialization cache",
+   "predicted_times_bundle": [1, 2],
+   "predicted_approx_gb": [65, 130],
+   "observed": null,
+   "result": "not measured",
+   "why": "no load ran"
+  },
+  {
+   "item": "loads within the memory of this Mac",
+   "predicted": "unknown",
+   "observed": null,
+   "result": "not measured",
+   "why": "no load ran"
+  },
+  {
+   "item": "non-finite values",
+   "predicted_count": 0,
+   "observed": null,
+   "result": "not measured",
+   "why": "no logits were computed"
+  },
+  {
+   "item": "layer 1",
+   "predicted": "fails only on the maximum probability error",
+   "observed": null,
+   "result": "not measured",
+   "why": "layer 1 did not run"
+  }
+ ],
+ "not_measured": ["the time of the export stage alone: the runner records no time for a cancelled stage, and the wall time includes the prepare stage", "the asset: its size, files, main hash and export checks; no export.json was written", "the asset inspection (load_export)", "the first load with specialization: its time, cache size, RSS and footprint", "the second load in another process", "the finiteness of the short item", "layer 1: the FP32 anchor, the candidate and the comparison", "whether the loads of this asset fit in the memory of this Mac", "the task quality and the time per token of FP16, which belong to later child issues"],
+ "options_for_the_parent": {
+  "decided": false,
+  "options": ["Take this stop under the conditions fixed before the run as the result for the FP16 asset of all 60 layers, and carry it into the adoption report.", "Prepare the environment or the storage for a separate attempt, fixed and recorded before it starts, as a new one-time attempt."]
+ },
+ "sources_sha256": {
+  "official60.json": "f8a4bc01a2325a07e88bb1c891170b2b2025e91d91943eed1a747075088c96a7",
+  "official60-final.log": "f1ba04b8b43e3dad422b80e56e926733c0e795ac933ee9580757fcd293215056",
+  "official60-units.json": "39500706bb7976e2bf742296fe7704d0b39d89614dbcd813014973034206fa95",
+  "official60-export.watch.json": "499cb8c83d53a1fcb24bb8fc3df113e70d683052fc448a7769d40eaa997240ba",
+  "official60-export.watch.tsv": "fafc9874079c9f437bce506f85cdcae6d6ebf5798be61c918cc0eaf2c3e77961",
+  "official60-export.stderr.log": "8b253c02394ae486853728a469304d7dc4b6b5bdc41bd998f469e88a20bc57b0",
+  "runner report.json": "7c1985e67079d3fd22c9310fe2db9fc1c065f8c04a874735727a6a3ce4d4518b",
+  "prep-elements.txt": "96a1be196d187eb701070617c12721932f1d955bbcfaabc277833e7c76d8661b",
+  "smoke6-final.log": "b9da32ef9a73729c2fb0460149ab5a6a0e771275be9d158004368eac66ef138b",
+  "scripts/chain.py": "e234f24cb1aa5a9edabbb727abb1212bfd04217f91e560059e73bbb95a4bac70",
+  "scripts/launch.py": "f1c83b48e8d0fee47838ed85298d6577c356b9396e9a0197e5235d4062d8bb69",
+  "scripts/load_check.py": "8620826b2fd1cac01e73951c2ac154f0972667fc2bd7b0a59207c6178e5015c6"
+ }
+}
