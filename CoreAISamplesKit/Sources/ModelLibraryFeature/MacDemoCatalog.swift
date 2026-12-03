@@ -1,8 +1,8 @@
 public enum MacDemoCatalog {
     public static func make(
         searchTerms: [String: [String]] = [:], speechArtifact: ModelArtifact, voxcpmArtifact: ModelArtifact,
-        ocrArtifact: ModelArtifact, qwenArtifact: ModelArtifact, clefArtifact: ModelArtifact,
-        jevArtifact: ModelArtifact, chronosArtifact: ModelArtifact
+        voxcpmReferenceArtifact: ModelArtifact? = nil, ocrArtifact: ModelArtifact, qwenArtifact: ModelArtifact,
+        clefArtifact: ModelArtifact, jevArtifact: ModelArtifact, chronosArtifact: ModelArtifact
     ) throws -> ModelCatalog {
         let mac: Set<LibraryPlatform> = [.macOS]
         let demos = [
@@ -14,7 +14,8 @@ public enum MacDemoCatalog {
             ("comparison", "Compare product specifications from official descriptions", "text.magnifyingglass"),
             ("speech", "Generate and play speech from text with Irodori", "waveform"),
             (
-                "voice-design", "Generate and play speech from text and a voice description with VoxCPM2",
+                "voice-design",
+                "Generate and play speech from text with VoxCPM2, using a voice description or a reference voice",
                 "person.wave.2"
             ),
             (TeleOCRDemoCatalog.selection.demoID, "Read text and tables from a document image", "doc.viewfinder"),
@@ -49,7 +50,9 @@ public enum MacDemoCatalog {
                     "gliner2.5-multi", "GLiNER2.5-multi", "Information Extraction",
                     [PublishedModelArtifacts.glinerFP32(platforms: mac)], ["comparison"]),
                 model("irodori", "Irodori", "Speech Synthesis", [speechArtifact], ["speech"]),
-                model("voxcpm2", "VoxCPM2", "Speech Synthesis", [voxcpmArtifact], ["voice-design"]),
+                model(
+                    "voxcpm2", "VoxCPM2", "Speech Synthesis",
+                    [voxcpmArtifact, voxcpmReferenceArtifact].compactMap { $0 }, ["voice-design"]),
                 TeleOCRDemoCatalog.model(artifact: ocrArtifact),
                 ReceiptDemoCatalog.model(artifact: jevArtifact),
                 ChronosDemoCatalog.model(artifact: chronosArtifact, platforms: mac, searchTerms: searchTerms),
