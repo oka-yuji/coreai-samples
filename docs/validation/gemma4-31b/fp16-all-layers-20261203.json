@@ -66,7 +66,7 @@
    "export_limit_s": 10800,
    "meaning": {
     "launch_battery_min_percent": "checked once before the launch, with AC and the adapter watts",
-    "stage_battery_min_percent": "checked at the start of each stage, with AC and the adapter watts",
+    "stage_battery_min_percent": "checked at the start of the observed export, with AC and the adapter watts",
     "battery_floor_percent": "a stage stops on any sample below it",
     "power_problem_samples_in_a_row": "a stage stops after this many samples in a row off AC, below the adapter watts or with an unreadable adapter or battery"
    },
