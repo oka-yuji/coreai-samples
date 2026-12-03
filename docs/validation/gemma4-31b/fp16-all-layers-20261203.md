@@ -10,7 +10,7 @@ The stop came from a resource limit of the run, so it is neither a layer 1 failu
 
 - Before the attempt, the existing FP16 asset of the first 6 layers (`main` only, main hash `aca31adaf9bd963754624734df916b93a7883b15d5915790d98b64d12ab3d31e`) ran each path once. The layer 1 candidate side read `free-ja-0001` with 1 prefix call, and `coreai-verify evaluate` finished `ja-choice-0001` at its limit of 8 output tokens. Both passed their checks and count toward neither layer 1 nor task quality.
 - The attempt started at 17:49:19 JST and wrote its one-time marker at 17:49:24 JST, when the runner held the shared lock. It ended at 17:57:57 JST with exit 1 of the run script.
-- The runner's `report.json` has status `cancelled` and verification `not_run`. Its prepare stage is `executed` (26.196 s) and its export stage `cancelled` with no recorded time.
+- The runner's `report.json` has status `cancelled` and verification `not_run`. Its prepare stage is `executed`. The command of that stage ran for 26.196 s (`execute_s`), and the whole stage took 73.929 s (`total_s`, from its input checks through the command and its output checks). The export stage is `cancelled` after 21.377 s of input checks before its command (`prepare_s`), with no command time or total. All of these fall within the 517.505 s wall time of the pipeline.
 - The unfinished files stay in the work folder and gave no value to this page.
 - The later stages `inspect`, `cold`, `warm`, `item`, `anchor`, `candidate`, `compare` did not run.
 
@@ -19,8 +19,9 @@ The stop came from a resource limit of the run, so it is neither a layer 1 failu
 - Mac16,6 with 128 GiB of memory, macOS 27.0 (26A428), source tree `af2f954937aa48aa99f27a04a8640f0f025121b2` and upstream converter checkout `c8e00c01800ba6ad324707007f7af358efc980a4`.
 - The export used 60 layers, the function `main`, tap layers 1, 17, 29, 47, 59, precision `float16` and the recipe's default context of 16,896.
 - `coreai-verify` had SHA-256 `1e88dc0eed54ace50f6f8574e1090921abbe519ebf0692aaeabf225d474db927` and the forced input `cea990b3126f6ca995196c4a0ad6d381eec4d726c1be6b0238c8c9f2b765dd22`.
-- The Mac was on AC with the adapter at 68 W and the battery at 100 % in the 3 readings of the final log. In the 103 samples of the pipeline, 0 had a power problem, the adapter read 68 W and the lowest battery was 100 %.
-- The stop rules fixed before the run were a system swap increase above 2,000,000,000 B, free disk below 100 GiB, an adapter below 68 W or off AC, a battery below 25 %, non-finite values and a limit of 10,800 s for this stage.
+- Before the launch, the run script required AC, an adapter of at least 68 W and a battery of at least 80 %. Each stage required the same power and a battery of at least 40 % at its start. During a stage it stopped after 3 samples in a row, taken every 5 s, off AC, below 68 W or with an unreadable adapter or battery, and on any sample with the battery below 25 %.
+- The other stop rules during a stage were a system swap increase above 2,000,000,000 B, free disk below 100 GiB, non-finite values and a limit of 10,800 s for this stage.
+- During the attempt the Mac was on AC with the adapter at 68 W and the battery at 100 % in the 3 readings of the final log. In the 103 samples of the pipeline, 0 had a power problem, the adapter read 68 W and the lowest battery was 100 %.
 - Free disk was 329,457,868,800 B at the start. The run script required 187,213,890,800 B (174.36 GiB), computed as 4 B × 30,697,345,340 elements + 60 GiB by the FP16 formula of the export tool.
 
 ## Resources of the conversion pipeline
@@ -59,7 +60,7 @@ The approximate predictions carry no added tolerance.
 
 ## Not measured besides the predictions
 
-- The time of the export step alone, because the runner keeps no time for a cancelled stage.
+- The time of the export command, because the runner keeps no command time or total for a cancelled stage.
 - The asset inspection (load_export).
 - The first load with specialization (time, RSS and footprint).
 - The second load in another process.

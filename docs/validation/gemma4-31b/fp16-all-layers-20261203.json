@@ -58,10 +58,19 @@
    "free_disk_floor_bytes": 107374182400,
    "free_disk_floor_gib": 100,
    "adapter_watts_min": 68,
-   "battery_floor_percent": 25,
+   "launch_battery_min_percent": 80,
    "stage_battery_min_percent": 40,
+   "battery_floor_percent": 25,
+   "power_problem_samples_in_a_row": 3,
    "sample_s": 5,
-   "export_limit_s": 10800
+   "export_limit_s": 10800,
+   "meaning": {
+    "launch_battery_min_percent": "checked once before the launch, with AC and the adapter watts",
+    "stage_battery_min_percent": "checked at the start of each stage, with AC and the adapter watts",
+    "battery_floor_percent": "a stage stops on any sample below it",
+    "power_problem_samples_in_a_row": "a stage stops after this many samples in a row off AC, below the adapter watts or with an unreadable adapter or battery"
+   },
+   "source": "official60.json, applied by scripts/chain.py"
   },
   "free_disk_at_start_bytes": 329457868800,
   "export_free_disk_condition": {
@@ -107,14 +116,23 @@
     {
      "id": "prepare",
      "status": "executed",
-     "execute_s": 26.196
+     "prepare_s": 22.932,
+     "execute_s": 26.196,
+     "total_s": 73.929
     },
     {
      "id": "export",
-     "status": "cancelled"
+     "status": "cancelled",
+     "prepare_s": 21.377
     }
    ],
-   "export_step_time": "not recorded, because the runner keeps no time for a cancelled stage"
+   "timing_meaning": {
+    "prepare_s": "from the start of the stage through its input inventory, lock and cache check, before its command",
+    "execute_s": "the command of the stage alone",
+    "total_s": "from the start of the stage to its end, including prepare_s, the command and the output checks",
+    "source": "Tools/Conversion/runner.py in the source tree of the run"
+   },
+   "export_step_time": "not recorded, because the runner keeps no command time or total for a cancelled stage"
   },
   "samples": {
    "count": 103,
@@ -215,7 +233,7 @@
    "why": "it needs a complete asset and a later performance run"
   }
  ],
- "not_measured": ["the time of the export step alone, because the runner keeps no time for a cancelled stage", "the asset inspection (load_export)", "the first load with specialization (time, RSS and footprint)", "the second load in another process", "the finiteness of the short item"],
+ "not_measured": ["the time of the export command, because the runner keeps no command time or total for a cancelled stage", "the asset inspection (load_export)", "the first load with specialization (time, RSS and footprint)", "the second load in another process", "the finiteness of the short item"],
  "options_for_the_parent": {
   "decided": false,
   "options": ["Take this stop under the conditions fixed before the run as the result for the FP16 asset of all 60 layers, and carry it into the adoption report.", "Prepare the environment or the storage for a separate attempt, fixed and recorded before it starts, as a new one-time attempt."]
