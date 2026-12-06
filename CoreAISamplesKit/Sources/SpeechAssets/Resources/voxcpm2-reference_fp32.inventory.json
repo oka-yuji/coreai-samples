@@ -75,17 +75,17 @@
     {
       "bytes": 32,
       "path": "artifacts/refenc-fp32.aimodel/main.hash",
-      "sha256": "41c1dd11f5a8e50c5ddc0b9917f124c78791c4931496dd0e3a249d71f264984b"
+      "sha256": "9576a9bc88883bb3393dffa6d3b352ce43ecd3f2d081df6e0a4ab401a1142aa2"
     },
     {
       "bytes": 192193679,
       "path": "artifacts/refenc-fp32.aimodel/main.mlirb",
-      "sha256": "53229a6f12e7268e44cca553ca950ee52a48601346d65c111774e1b1ed386308"
+      "sha256": "6954d3222d4dd550a5e8debfaacc8336873ab0b9b94a8e2a110b5005d846f063"
     },
     {
       "bytes": 448,
       "path": "artifacts/refenc-fp32.aimodel/metadata.json",
-      "sha256": "d2f795622ebbffe114ab9cc537827dc90057f974bc17fdd81acaecb4c24eed44"
+      "sha256": "7f3cc428ff3e1600e2faba0f9c9c855efb57692386a432bb0f73e1c348524186"
     },
     {
       "bytes": 32,
