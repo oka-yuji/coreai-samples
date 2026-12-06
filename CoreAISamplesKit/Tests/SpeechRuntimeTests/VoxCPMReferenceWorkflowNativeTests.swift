@@ -80,6 +80,13 @@
         private static let enabled = ProcessInfo.processInfo.environment[prefix + "BUNDLE"] != nil
         private static let planSHA = "a3ceb70f768f6a3ecd0829574ec4876d9ad41219964df80946980fe5bf759ba9"
         private static let ids = ["none", "0a67-5", "0a67-10", "1410-5", "1410-10"]
+        private static let rebuiltManifestSHA = "db20558697b2f84c4b1d9075b79e0919310a1598a756d68ed74bda54e76ea2b6"
+        private static let canonicalPCM: KeyValuePairs<String, (samples: Int, sha256: String)> = [
+            "0a67-5": (samples: 80_000, sha256: "39a131b173006629c050512cf0821bdef47e1514f1b916667b766f7860ba2ee3"),
+            "0a67-10": (samples: 160_000, sha256: "8fb8eed29872b4ae894694e0c6d2cbd03cef6dc24f4ea82f3c479f642a982ab6"),
+            "1410-5": (samples: 80_000, sha256: "89a770aefa2cb04c80484ab0c20888e4f21fd57696c3f79af83943b05e963027"),
+            "1410-10": (samples: 160_000, sha256: "a3fc94cbbdc3eb071e239e2016d51d3c8298a36196bf03cdf7e7412f08218b87"),
+        ]
 
         @Test(
             "VRN-01 The Swift runtime generates five comparison WAVs and recovers after two post-encoder faults",
@@ -105,8 +112,8 @@
             do {
                 let plan = try Self.plan()
                 try Self.identity(of: source, report: &report)
-                let voices = try await Self.readVoices(at: fixture, plan: plan)
-                report.referenceManifestSHA256 = plan.referenceWAVManifestSHA256
+                let (voices, referenceManifestSHA256) = try await Self.readVoices(at: fixture, plan: plan)
+                report.referenceManifestSHA256 = referenceManifestSHA256
                 report.upstreamReportSHA256 = plan.pytorchGoldenReportSHA256
                 let opened = try await api.open(source)
                 try #require(opened.supportsReferenceAudio && capture.created == 0)
@@ -195,14 +202,18 @@
             report.inventorySHA256 = inventoryHash
         }
 
-        private static func readVoices(at root: URL, plan: Plan) async throws -> [String: SpeechReferenceAudio] {
+        private static func readVoices(
+            at root: URL, plan: Plan
+        ) async throws -> (voices: [String: SpeechReferenceAudio], manifestSHA256: String) {
             let manifest = try Data(contentsOf: root.appending(path: "manifest.json"))
-            try #require(digest(manifest) == plan.referenceWAVManifestSHA256)
+            let observed = digest(manifest)
+            let rebuilt = observed == rebuiltManifestSHA
+            try #require(rebuilt || observed == plan.referenceWAVManifestSHA256)
             let cases = try JSONDecoder().decode(Voices.self, from: manifest)
             try #require(cases.format == 1 && cases.cases.map(\.id) == Array(ids.dropFirst()))
             let reader = SpeechReferenceReader(format: .voxcpm2)
             var voices: [String: SpeechReferenceAudio] = [:]
-            for entry in cases.cases {
+            for (entry, canonical) in zip(cases.cases, canonicalPCM) {
                 try #require(entry.file == entry.id + ".wav" && entry.rate == 16_000)
                 let url = root.appending(path: entry.file)
                 let data = try Data(contentsOf: url)
@@ -211,9 +222,13 @@
                 let pcmHash = voice.samples.withUnsafeBytes { digest(Data($0)) }
                 try #require(
                     voice.format == .voxcpm2 && voice.samples.count == entry.samples && pcmHash == entry.pcmSHA256)
+                if rebuilt {
+                    try #require(canonical.key == entry.id && canonical.value.samples == voice.samples.count)
+                    try #require(canonical.value.sha256 == pcmHash)
+                }
                 voices[entry.id] = voice
             }
-            return voices
+            return (voices, observed)
         }
 
         private static func take(

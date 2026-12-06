@@ -230,6 +230,47 @@ seconds against the original PyTorch features, the manifest and inventory handed
 must be checked against the 25 files, and the model release must be audited. Swift,
 normal-UI and listening acceptance are separate.
 
+### Recreate the fixed Swift comparison inputs
+
+The encoder recipe records the 16 kHz Float32 input and the original PyTorch features for each case.
+The following command exports those arrays in the format read by
+`VoxCPMReferenceNativeTests.packagedEncoder`. Run it from the repository root with the conversion Python environment and a new output folder.
+It verifies each array against the original [case index](reference-array-cases.json) before writing the index.
+
+```sh
+python - /path/to/encoder /new/reference-arrays <<'PYTHON'
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+encoder, output = map(Path, sys.argv[1:])
+index = Path("Tools/Conversion/recipes/voxcpm2/reference-array-cases.json").read_bytes()
+output.mkdir()
+for case in json.loads(index)["cases"]:
+    source = encoder / "cases" / (case["id"] + "s")
+    for kind in ("pcm", "original"):
+        entry = case[kind]
+        array = np.load(source / (kind + ".npy"), allow_pickle=False)
+        if array.dtype != np.float32:
+            raise ValueError(f"Unexpected dtype for {entry['file']}")
+        data = array.astype("<f4", copy=False).tobytes(order="C")
+        if len(data) != entry["bytes"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            raise ValueError(f"Array differs from the fixed input: {entry['file']}")
+        (output / entry["file"]).write_bytes(data)
+(output / "cases.json").write_bytes(index)
+PYTHON
+python -m Tools.Conversion.adapters.voxcpm2.reference_wavs --arrays /new/reference-arrays --output /new/reference-wavs
+```
+
+Use the array directory for `COREAI_VOXCPM2_REFENC_FIXTURES` and the WAV directory for
+`COREAI_VOXCPM2_REFGEN_WAVS`. The WAV writer preserves the four fixed PCM byte sequences in
+16 kHz mono IEEE Float32 files. The workflow test records the manifest SHA-256 it actually reads.
+The historical WAV manifest starts with `a50c6b70` and the reproducible one with `db205586`.
+Neither the recordings nor the generated audio are part of the distribution.
+
 ## Stages
 
 1. `reference` generates the five sentences in `fixtures.json` with the original
