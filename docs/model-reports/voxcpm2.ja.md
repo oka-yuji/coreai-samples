@@ -35,6 +35,7 @@ FP16 の資産を含む構成は、FP32 と別の軌道の音声になります�
 | バンドル・資産容量 | 9,349,325,520 B | single; n=1 | [E1](../validation/voxcpm2-conversion-20261117.md) · fp32のbundle。manifest・tokenizer・license・noticeを含む22ファイル。 |
 | バンドル・資産容量 | 4,677,413,664 B | single; n=1 | [E1](../validation/voxcpm2-conversion-20261117.md) · fp16のbundle。22ファイル。FP16の結果は記録だけ。 |
 | バンドル・資産容量 | 4,715,188,166 B | single; n=1 | [E1](../validation/voxcpm2-conversion-20261117.md) · fp16_proj32のbundle(projだけFP32)。22ファイル。FP16の結果は記録だけ。 |
+| バンドル・資産容量 | 9,541,520,509 B | single; n=1 | [E10](../validation/voxcpm2-reference-rebuild-20261206.json) · 再構築した参照FP32の全25ファイル。 |
 | 特殊化キャッシュ容量 | 未計測 | — | 未計測。特殊化のcacheの大きさは記録していない。 |
 | 初回ロード（特殊化を含む） | 未計測 | — | 定義どおりには未計測。メモリの計測のロード時間(fp32 7.07秒、fp16 3.40秒)は特殊化のcacheの状態を制御していない。 |
 | 特殊化済みキャッシュからのロード | 未計測 | — | 定義どおりには未計測。メモリの計測のロード時間は特殊化のcacheの状態を制御していない。 |
@@ -50,6 +51,7 @@ FP16 の資産を含む構成は、FP32 と別の軌道の音声になります�
 | 解放後メモリの基準との差 | 533,831,024 B | single; n=1 | [E3](../validation/voxcpm2-conversion-20261117.md) · fp16。部品を閉じた後のphysical footprintからロード前を引いた値。その時点でシステムのwiredは減っていない(根拠を参照)。 |
 | 課題達成率 | 未計測 | — | 未計測。用途の品質の評価セットはない。 |
 | 参照との誤差（定義は根拠参照） | 4.62576051e-06 error | max; n=2151 | [E1](../validation/voxcpm2-conversion-20261117.md) · FP32の部品の最大誤差(最大絶対誤差/参照の最大絶対値)、dit.main。proj.fuseは分類で判定(一致233・境界整合1・不合格0)。nはdit.mainの呼び出し数。 |
+| 参照との誤差（定義は根拠参照） | 3.04334664e-06 error | max; n=4 | [E10](../validation/voxcpm2-reference-rebuild-20261206.json) · 各条件の最大絶対誤差を元の特徴量の絶対値の最大で正規化し、4条件の最大値を記録。 |
 | 停止受付から完了までの時間 | 未計測 | — | 定義どおりには未計測。生成の後の待機中の停止を1回だけ測った(ダウンロードの確認)。生成の途中の停止は測っていない。 |
 | 再生可能な最初の音声までの時間 | 未計測 | — | 未計測。Pythonのホストもアプリも逐次に再生せず、アプリは生成の全体が終わってから音声を返す。 |
 | RTF（生成時間／音声長） | 0.455897562 ratio | median; n=15 | [E2](../validation/voxcpm2-conversion-20261117.md) · fp32。音声1秒あたりの生成秒数。warm-up 1回の後。ロードと保存を除く。 |
@@ -62,10 +64,10 @@ FP16 の資産を含む構成は、FP32 と別の軌道の音声になります�
 
 | 確認項目 | 状態 | 対象範囲・残る確認 | 根拠 |
 |---|---|---|---|
-| 変換・参照との一致 | 合格（記載範囲） | FP32の部品、置き換え3パッチでの5文のFP32の生成、FP32のbundleの再照合が合格。FP16は記録だけ。2026-11-18の本人のアプリでの試聴の報告は、参照との照合の記録ではない。 | [E1](../validation/voxcpm2-conversion-20261117.md) |
+| 変換・参照との一致 | 合格（記載範囲） | FP32の部品、置き換え3パッチでの5文のFP32の生成、FP32のbundleの再照合が合格。FP16は記録だけ。2026-11-18の本人のアプリでの試聴の報告は、参照との照合の記録ではない。 | [E1](../validation/voxcpm2-conversion-20261117.md) · [E10](../validation/voxcpm2-reference-rebuild-20261206.json) |
 | 用途の品質 | 未計測 | 採点した品質の評価の記録は無い。2026-11-18に本人が、アプリで音声に問題が無いと報告し、既定の構成を全部品FP16のままにした。報告に点数は無い。 | — |
-| 連続利用・資源解放 | 未計測 | 実モデルでの解放と読み直しは実行部で確認した(#590)。Modelsのサービスの通し(#592)は、生成の後に利用を終えてleaseを返しただけ。アプリでの連続利用は未計測。 | — |
-| 停止・再試行・回復 | 未計測 | 取消と再試行は偽の部品のCPUの試験で確認(#590)。実モデルでは、生成の後の停止とleaseの返却を確認した(#592)。2026-11-18に報告された本人のアプリでの確認に案内した手順には停止が含まれるが、本人の回答は停止を個別には挙げていない。実行中の生成の取消は、記録した確認がない。 | — |
+| 連続利用・資源解放 | 未計測 | 実モデルでの解放と読み直しは実行部で確認した(#590)。Modelsのサービスの通し(#592)は、生成の後に利用を終えてleaseを返しただけ。アプリでの連続利用は未計測。 | [E10](../validation/voxcpm2-reference-rebuild-20261206.json) |
+| 停止・再試行・回復 | 未計測 | 取消と再試行は偽の部品のCPUの試験で確認(#590)。実モデルでは、生成の後の停止とleaseの返却を確認した(#592)。2026-11-18に報告された本人のアプリでの確認に案内した手順には停止が含まれるが、本人の回答は停止を個別には挙げていない。実行中の生成の取消は、記録した確認がない。 | [E10](../validation/voxcpm2-reference-rebuild-20261206.json) |
 
 ### 根拠と測定条件
 
@@ -80,6 +82,7 @@ FP16 の資産を含む構成は、FP32 と別の軌道の音声になります�
 | [E7](https://github.com/oka-yuji/coreai-samples/pull/592) | 2026-11-17 / legacy / diagnostic | M5 Max / 未記録 / 未記録 | 22ファイル・4,677,413,664 Bの取込は3.62秒、全hashの検査を含む開くは1.83秒。例文3つで、資産の読み込みを含む6.42秒で2.40秒の音声、1.51秒で5.44秒、1.49秒で5.28秒。WAVは48 kHz・mono・Float32。leaseは0→1→1→0。元のhashは不変。releaseのSwiftのパッケージの試験で、アプリの画面ではなく、再生も試聴もしていない。 · variant=All-FP16 bundle; route=VoxCPMMacIntegrationTests: import into a temporary Models area -> usage lease -> open through the same store path as the screen -> three examples -> stop -> lease return; 未記録: os, toolchain, backend, source_revision, artifact_revision, code_revision, batch_size, concurrency, warmups, power, thermal, plan_sha256 |
 | [E8](../validation/voxcpm2-download-20261118/README.md) | 2026-11-18 / legacy / diagnostic | Apple M5 Max / 137438953472 B RAM / macOS 27.2.1 (26B131) / Xcode 27.2 (27B52); Swift 6.4.2; release package tests | okayuji/voxcpm2-coreaiのfp16/へのheaderの無い22件の取得がすべてHTTP 200で、4,677,413,664 Bを移行候補の無い新しい一時のモデルの領域へ取得。ダウンロード145.8秒・検査1.52秒(通信に依存し、性能の計測ではない)。例文1つで、資産の読み込みを含む5.40秒で2.40秒の音声。leaseは0→1→1→0、その後に削除。アプリの画面・再生・試聴はしていない。 · variant=fp16; backend=Swift Core AI, GPU preference; actual delegate not profiled; route=Fresh Models download without credentials from the pinned revision into a temporary model library -> full inspection -> usage lease -> production speech store and service -> one example -> stop -> lease release -> deletion; source_revision=7936080b41163874f38610f46f438e2c0757f9fd; artifact_revision=afe11d61de9dd7c3609140aa040b777ef77b2555; batch_size=1; concurrency=1; warmups=0; 未記録: code_revision, power, thermal, plan_sha256 |
 | [E9](../validation/voxcpm2-mac-acceptance-20261118.md) | 2026-11-18 / legacy / native_app | Apple M5 Max (Mac17,6) / macOS 27.2.1 (26B131) / 未記録 | 2026-11-18の本人の報告(通常のMacのアプリでの手動の確認): ダウンロード・生成・再生・保存ができた。Irodoriはこれまでどおり。声に問題なし。既定は全部品FP16のまま。事前に案内した手順には声の説明つきの例文と停止も含まれるが、回答はそれらを個別には挙げていない。後から観測したこと: Macのアプリのモデルの領域は、FP16の資産(VoxCPM2では唯一の行)を、ここに記した上流の版とともに04:54 UTCに記録した。この行はダウンロードと取込で同じで、その時刻は確認の時刻として記録されたものではない(確認の時刻は記録が無い)。モデルの領域が資産を記録した時点で、リポジトリの作業ツリーはmainのc90a4aaだった。アプリのビルドと起動の方法は観測していない。機種とOSはそのMacのもの。確認がそのMacで、この構成(その版のアプリが使う唯一の構成)で行われたことは、この行からの推定。その版のアプリの設定は、公開先okayuji/voxcpm2-coreaiの固定のrevision afe11d61de9dd7c3609140aa040b777ef77b2555のfp16/を指す。モデルの領域が記録する版はmanifestのSHA-256で、配布元のコミットは記録しない。本人の取得に使われた配布元のコミットは観測していない。文・seed・回数・時間は記録していない。報告に試聴の点数や性能の計測は無い。 · variant=fp16; route=Normal Mac app, as reported by the owner: download -> generation -> playback -> save; Irodori as before; source_revision=7936080b41163874f38610f46f438e2c0757f9fd; 未記録: toolchain, backend, artifact_revision, code_revision, batch_size, concurrency, warmups, power, thermal, plan_sha256 |
+| [E10](../validation/voxcpm2-reference-rebuild-20261206.json) | 2026-12-06 / standard / diagnostic | Apple M5 Max / 137438953472 B RAM / macOS 27.2.1 (26B131) / Xcode 27.2; Swift 6.4.2; Python 3.11.9; torch 2.9.0; coreai-core 1.0.0b3; coreai-torch 0.4.3 | 公開CC0の2話者を各5秒・10秒で比較。元のPyTorchエンコーダー48,640値を照合し、seed 1708で参照なしを含む5条件の48 kHz WAVを生成。空のModelsで全25ファイルの取込と検査を実施。 · variant=reference_fp32, 7 assets; backend=Swift Core AI runtime, requested GPU-preferred specialization; actual compute units unprofiled; route=VoxCPMReferenceNativeTests.packagedEncoder, VoxCPMReferenceMacImportNativeTests.realLocalImport and VoxCPMReferenceWorkflowNativeTests.generateAndRecover; source_revision=7936080b41163874f38610f46f438e2c0757f9fd; artifact_revision=d60f77283fb4d9f00d1f3f2aa249b389e76e02548c76f6af340502dfe8af6a9d; code_revision=451b00992f145918d85806d4e902af60632d9257; batch_size=1; concurrency=1; warmups=0; power=AC power on the host; power draw not sampled; thermal=Thermal state was not sampled during the model run |
 
 ### 導入・制限・進捗
 

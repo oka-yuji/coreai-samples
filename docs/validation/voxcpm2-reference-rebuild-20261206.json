@@ -1,0 +1,133 @@
+{
+  "date": "2026-12-06",
+  "source_revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+  "upstream_revision": "300e4260b509066151d623dc9c0aa922cf82232b",
+  "inventory_sha256": "d60f77283fb4d9f00d1f3f2aa249b389e76e02548c76f6af340502dfe8af6a9d",
+  "manifest_sha256": "5beadfe31f8b37667f3e4ef42a8451b29dca1814a4cb53a253e96d9a2fdd1b51",
+  "bytes": 9541520509,
+  "files": 25,
+  "base_files_reused": 20,
+  "changed_from_prior": [
+    "artifacts/refenc-fp32.aimodel/main.hash",
+    "artifacts/refenc-fp32.aimodel/main.mlirb",
+    "artifacts/refenc-fp32.aimodel/metadata.json"
+  ],
+  "encoder": {
+    "cases": [
+      {
+        "id": "0a67-5",
+        "samples": 80000,
+        "patches": 32,
+        "compared": 8192,
+        "nonfinite": 0,
+        "normalizedMax": 1.987566028453009e-06
+      },
+      {
+        "id": "0a67-10",
+        "samples": 160000,
+        "patches": 63,
+        "compared": 16128,
+        "nonfinite": 0,
+        "normalizedMax": 1.8902899699100118e-06
+      },
+      {
+        "id": "1410-5",
+        "samples": 80000,
+        "patches": 32,
+        "compared": 8192,
+        "nonfinite": 0,
+        "normalizedMax": 2.9516795753453427e-06
+      },
+      {
+        "id": "1410-10",
+        "samples": 160000,
+        "patches": 63,
+        "compared": 16128,
+        "nonfinite": 0,
+        "normalizedMax": 3.043346642902652e-06
+      }
+    ],
+    "normalized_max": 3.043346642902652e-06,
+    "nonfinite": 0,
+    "compared": 48640,
+    "criterion": 0.001,
+    "fixture_sha256": "91bae4da12ca98bc583bd5a365114fd9ce8e2ff8bed543ec317e545ccfacf20e"
+  },
+  "model_import": {
+    "managed_hashes_matched": true,
+    "source_unchanged": true,
+    "active_leases_after_stop": 0
+  },
+  "runtime": {
+    "seed": 1708,
+    "fixture_sha256": "db20558697b2f84c4b1d9075b79e0919310a1598a756d68ed74bda54e76ea2b6",
+    "waves": [
+      {
+        "id": "none",
+        "upstreamPatches": 15,
+        "stoppedPatch": 14,
+        "patches": 15,
+        "audioSeconds": 2.4,
+        "sampleRate": 48000,
+        "samples": 115200,
+        "stopReason": "head",
+        "modelSerial": 1
+      },
+      {
+        "id": "0a67-5",
+        "upstreamPatches": 22,
+        "stoppedPatch": 21,
+        "patches": 22,
+        "audioSeconds": 3.52,
+        "sampleRate": 48000,
+        "samples": 168960,
+        "stopReason": "head",
+        "modelSerial": 1
+      },
+      {
+        "id": "0a67-10",
+        "upstreamPatches": 16,
+        "stoppedPatch": 15,
+        "patches": 16,
+        "audioSeconds": 2.56,
+        "sampleRate": 48000,
+        "samples": 122880,
+        "stopReason": "head",
+        "modelSerial": 1
+      },
+      {
+        "id": "1410-5",
+        "upstreamPatches": 14,
+        "stoppedPatch": 13,
+        "patches": 14,
+        "audioSeconds": 2.24,
+        "sampleRate": 48000,
+        "samples": 107520,
+        "stopReason": "head",
+        "modelSerial": 1
+      },
+      {
+        "id": "1410-10",
+        "upstreamPatches": 18,
+        "stoppedPatch": 17,
+        "patches": 18,
+        "audioSeconds": 2.88,
+        "sampleRate": 48000,
+        "samples": 138240,
+        "stopReason": "head",
+        "modelSerial": 1
+      }
+    ],
+    "faults": [
+      "injected_failure_after_refenc",
+      "cancelled_after_refenc"
+    ],
+    "released_generations": [
+      1,
+      2,
+      3
+    ]
+  },
+  "owner_listening": "pending",
+  "public_download": "pending"
+}
