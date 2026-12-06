@@ -21,7 +21,9 @@ Configurations with FP16 assets produce audio on a different trajectory from FP3
 stop patch equaled FP32 in 10 of 15 generations. No score for their audio quality has
 been recorded; the owner reported no problem with the voice in the app.
 
-Not verified: iPhone, other Macs, reference audio (voice cloning), streaming playback,
+On 2026-12-06 the rebuilt reference FP32 bundle generated speech on an M5 Max from two public voices at five and ten seconds each. The 48 kHz WAVs stopped at the same patch counts as the upstream reference. Speaker similarity and naturalness are pending a listening check. [Rebuild results](../validation/voxcpm2-reference-rebuild-20261206.json)
+
+Remaining evaluation includes iPhone, additional Mac configurations, streaming playback,
 the Neural Engine, 8-bit and 4-bit quantization, behavior for general sentences and
 seeds, and quantitative audio quality.
 
@@ -79,8 +81,8 @@ Results below retain their original dates and workloads. Different rows may use 
 |---|---|---|---|
 | Conversion / reference fidelity | Passed (stated scope) | FP32 components, FP32 generation from text of five sentences with three replaced patches, and the FP32 bundle re-check pass. FP16 is recorded only; the owner's report of listening in the app on 2026-11-18 is not a record of a reference comparison. | [E1](../validation/voxcpm2-conversion-20261117.md) · [E10](../validation/voxcpm2-reference-rebuild-20261206.json) |
 | Task quality | Not measured | No scored quality evaluation has been recorded. On 2026-11-18 the owner reported no problem with the audio in the app and kept the all-FP16 configuration as the default; the report gives no score. | — |
-| Repeated use / resource release | Not measured | Release and reload with the real model were checked in the runtime (#590). The Models service check (#592) only ended use after generating and returned the lease. Continuous use in the app is not measured. | [E10](../validation/voxcpm2-reference-rebuild-20261206.json) |
-| Stop / retry / recovery | Not measured | Cancellation and retry are covered by CPU fakes (#590). With the real model, a stop after generation and the lease return were checked (#592). The steps given for the owner's app check, reported on 2026-11-18, included Stop, but the owner's answer does not list it separately. Cancelling a running generation has no recorded check. | [E10](../validation/voxcpm2-reference-rebuild-20261206.json) |
+| Repeated use / resource release | Not measured | Release and reload with the real model were checked in the runtime (#590). The Models service check (#592) only ended use after generating and returned the lease. Continuous use in the app is not measured. The rebuilt reference FP32 runtime also recovered after both injected faults. | [E10](../validation/voxcpm2-reference-rebuild-20261206.json) |
+| Stop / retry / recovery | Passed (stated scope) | The rebuilt reference FP32 runtime returned an error on failure and cancellation injected immediately after the reference encoder. Each was followed by a successful generation after reloading. The run released generations 1, 2 and 3. CPU and idle-stop checks for the earlier version are recorded in #590 and #592. Cancellation latency, interruption inside a GPU kernel and the Stop control in the reference UI remain unmeasured. | [E10](../validation/voxcpm2-reference-rebuild-20261206.json) |
 
 ### Evidence and conditions
 

@@ -748,18 +748,18 @@
         "reference-rebuild-20261206"
       ],
       "note": {
-        "en": "Release and reload with the real model were checked in the runtime (#590). The Models service check (#592) only ended use after generating and returned the lease. Continuous use in the app is not measured.",
-        "ja": "実モデルでの解放と読み直しは実行部で確認した(#590)。Modelsのサービスの通し(#592)は、生成の後に利用を終えてleaseを返しただけ。アプリでの連続利用は未計測。"
+        "en": "Release and reload with the real model were checked in the runtime (#590). The Models service check (#592) only ended use after generating and returned the lease. Continuous use in the app is not measured. The rebuilt reference FP32 runtime also recovered after both injected faults.",
+        "ja": "実モデルでの解放と読み直しは実行部で確認した(#590)。Modelsのサービスの通し(#592)は、生成の後に利用を終えてleaseを返しただけ。アプリでの連続利用は未計測。 再構築した参照FP32の実行部では、失敗と取消を注入した後の再生成も成功した。"
       }
     },
     "cancellation": {
-      "state": "not_measured",
+      "state": "passed",
       "evidence": [
         "reference-rebuild-20261206"
       ],
       "note": {
-        "en": "Cancellation and retry are covered by CPU fakes (#590). With the real model, a stop after generation and the lease return were checked (#592). The steps given for the owner's app check, reported on 2026-11-18, included Stop, but the owner's answer does not list it separately. Cancelling a running generation has no recorded check.",
-        "ja": "取消と再試行は偽の部品のCPUの試験で確認(#590)。実モデルでは、生成の後の停止とleaseの返却を確認した(#592)。2026-11-18に報告された本人のアプリでの確認に案内した手順には停止が含まれるが、本人の回答は停止を個別には挙げていない。実行中の生成の取消は、記録した確認がない。"
+        "en": "The rebuilt reference FP32 runtime returned an error on failure and cancellation injected immediately after the reference encoder. Each was followed by a successful generation after reloading. The run released generations 1, 2 and 3. CPU and idle-stop checks for the earlier version are recorded in #590 and #592. Cancellation latency, interruption inside a GPU kernel and the Stop control in the reference UI remain unmeasured.",
+        "ja": "参照FP32の実Runtimeで、参照エンコーダー完了直後に失敗と取消を各1回注入した。どちらも音声を返さず終了し、モデルを読み直した次の生成は成功した。3世代すべての解放を確認。旧版のCPU試験と待機中の停止は #590・#592 に記録した。取消の所要時間、GPU演算中の割込み、参照版の画面からの停止は未計測。"
       }
     }
   }
