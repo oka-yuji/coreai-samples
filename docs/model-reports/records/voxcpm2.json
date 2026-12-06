@@ -328,6 +328,34 @@
       "thermal": null,
       "model_executed": true,
       "plan_sha256": null
+    },
+    "reference-rebuild-20261206": {
+      "url": "docs/validation/voxcpm2-reference-rebuild-20261206.json",
+      "level": "diagnostic",
+      "outcome": "passed",
+      "record_type": "standard",
+      "date": "2026-12-06",
+      "platform": "macos",
+      "device": "Apple M5 Max / 137438953472 B RAM",
+      "os": "macOS 27.2.1 (26B131)",
+      "toolchain": "Xcode 27.2; Swift 6.4.2; Python 3.11.9; torch 2.9.0; coreai-core 1.0.0b3; coreai-torch 0.4.3",
+      "variant": "reference_fp32, 7 assets",
+      "backend": "Swift Core AI runtime, requested GPU-preferred specialization; actual compute units unprofiled",
+      "route": "VoxCPMReferenceNativeTests.packagedEncoder, VoxCPMReferenceMacImportNativeTests.realLocalImport and VoxCPMReferenceWorkflowNativeTests.generateAndRecover",
+      "source_revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+      "artifact_revision": "d60f77283fb4d9f00d1f3f2aa249b389e76e02548c76f6af340502dfe8af6a9d",
+      "code_revision": "451b00992f145918d85806d4e902af60632d9257",
+      "workload": {
+        "en": "Two public CC0 voices at 5 s and 10 s. Compared 48,640 original PyTorch encoder values, then generated five 48 kHz WAVs with seed 1708, including the no-reference control. Imported and inspected all 25 files in a fresh Models store.",
+        "ja": "公開CC0の2話者を各5秒・10秒で比較。元のPyTorchエンコーダー48,640値を照合し、seed 1708で参照なしを含む5条件の48 kHz WAVを生成。空のModelsで全25ファイルの取込と検査を実施。"
+      },
+      "batch_size": 1,
+      "concurrency": 1,
+      "warmups": 0,
+      "power": "AC power on the host; power draw not sampled",
+      "thermal": "Thermal state was not sampled during the model run",
+      "plan_sha256": "a3ceb70f768f6a3ecd0829574ec4876d9ad41219964df80946980fe5bf759ba9",
+      "model_executed": true
     }
   },
   "measurements": [
@@ -602,6 +630,38 @@
         "path": "docs/validation/voxcpm2-conversion-20261117.json",
         "pointer": "/memory/fp16/residual_footprint_bytes"
       }
+    },
+    {
+      "metric": "bundle_bytes",
+      "value": 9541520509,
+      "unit": "B",
+      "statistic": "single",
+      "n": 1,
+      "evidence": "reference-rebuild-20261206",
+      "note": {
+        "en": "Whole rebuilt reference bundle, including all 25 files.",
+        "ja": "再構築した参照FP32の全25ファイル。"
+      },
+      "source_value": {
+        "path": "docs/validation/voxcpm2-reference-rebuild-20261206.json",
+        "pointer": "/bytes"
+      }
+    },
+    {
+      "metric": "reference_error",
+      "value": 3.043346642902652e-06,
+      "unit": "error",
+      "statistic": "max",
+      "n": 4,
+      "evidence": "reference-rebuild-20261206",
+      "note": {
+        "en": "Largest of four max-absolute errors normalized by the peak absolute original feature in each case.",
+        "ja": "各条件の最大絶対誤差を元の特徴量の絶対値の最大で正規化し、4条件の最大値を記録。"
+      },
+      "source_value": {
+        "path": "docs/validation/voxcpm2-reference-rebuild-20261206.json",
+        "pointer": "/encoder/normalized_max"
+      }
     }
   ],
   "omissions": {
@@ -666,7 +726,8 @@
     "fidelity": {
       "state": "passed",
       "evidence": [
-        "conversion-20261117"
+        "conversion-20261117",
+        "reference-rebuild-20261206"
       ],
       "note": {
         "en": "FP32 components, FP32 generation from text of five sentences with three replaced patches, and the FP32 bundle re-check pass. FP16 is recorded only; the owner's report of listening in the app on 2026-11-18 is not a record of a reference comparison.",
@@ -683,18 +744,22 @@
     },
     "stability": {
       "state": "not_measured",
-      "evidence": [],
+      "evidence": [
+        "reference-rebuild-20261206"
+      ],
       "note": {
-        "en": "Release and reload with the real model were checked in the runtime (#590). The Models service check (#592) only ended use after generating and returned the lease. Continuous use in the app is not measured.",
-        "ja": "実モデルでの解放と読み直しは実行部で確認した(#590)。Modelsのサービスの通し(#592)は、生成の後に利用を終えてleaseを返しただけ。アプリでの連続利用は未計測。"
+        "en": "Release and reload with the real model were checked in the runtime (#590). The Models service check (#592) only ended use after generating and returned the lease. Continuous use in the app is not measured. The rebuilt reference FP32 runtime also recovered after both injected faults.",
+        "ja": "実モデルでの解放と読み直しは実行部で確認した(#590)。Modelsのサービスの通し(#592)は、生成の後に利用を終えてleaseを返しただけ。アプリでの連続利用は未計測。 再構築した参照FP32の実行部では、失敗と取消を注入した後の再生成も成功した。"
       }
     },
     "cancellation": {
-      "state": "not_measured",
-      "evidence": [],
+      "state": "passed",
+      "evidence": [
+        "reference-rebuild-20261206"
+      ],
       "note": {
-        "en": "Cancellation and retry are covered by CPU fakes (#590). With the real model, a stop after generation and the lease return were checked (#592). The steps given for the owner's app check, reported on 2026-11-18, included Stop, but the owner's answer does not list it separately. Cancelling a running generation has no recorded check.",
-        "ja": "取消と再試行は偽の部品のCPUの試験で確認(#590)。実モデルでは、生成の後の停止とleaseの返却を確認した(#592)。2026-11-18に報告された本人のアプリでの確認に案内した手順には停止が含まれるが、本人の回答は停止を個別には挙げていない。実行中の生成の取消は、記録した確認がない。"
+        "en": "The rebuilt reference FP32 runtime returned an error on failure and cancellation injected immediately after the reference encoder. Each was followed by a successful generation after reloading. The run released generations 1, 2 and 3. CPU and idle-stop checks for the earlier version are recorded in #590 and #592. Cancellation latency, interruption inside a GPU kernel and the Stop control in the reference UI remain unmeasured.",
+        "ja": "参照FP32の実Runtimeで、参照エンコーダー完了直後に失敗と取消を各1回注入した。どちらも音声を返さず終了し、モデルを読み直した次の生成は成功した。3世代すべての解放を確認。旧版のCPU試験と待機中の停止は #590・#592 に記録した。取消の所要時間、GPU演算中の割込み、参照版の画面からの停止は未計測。"
       }
     }
   }
