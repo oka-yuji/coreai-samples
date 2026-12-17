@@ -7,7 +7,8 @@ import Testing
 struct LocalToolServiceTests {
     @Test("RT1 Only complete responses with valid user text can become a draft")
     func truncation() throws {
-        for reason in ["maxTokens", "other", nil] {
+        #expect(try LiveTools.completedDraft("partial", reason: "maxTokens") == .failure(.invalid))
+        for reason in ["other", nil] {
             #expect(throws: LocalToolFailure.failed) { try LiveTools.completedDraft("partial", reason: reason) }
         }
         let draft = "a\u{200D}b"

@@ -1,3 +1,5 @@
+import CoreAIBackend
+import EmbeddingCore
 import Foundation
 import ModelLibraryFeature
 import Testing
@@ -19,6 +21,34 @@ struct ExternalUseTests {
             try await fixture.store().openForInference(model: sample.model, artifact: sample.artifact)
         }
         _ = try await owner.delete(identity: resource.identity)
+    }
+
+    @Test("RT1 Length errors keep the resident resource available for a shorter request")
+    func modelLimits() async throws {
+        let fixture = StoreFixture()
+        defer { fixture.remove() }
+        let sample = try Sample.gliner()
+        let owner = fixture.store()
+        let resource = try await fixture.install(sample, into: owner)
+        let service = LocalToolService { _ in
+            let use = try await owner.openForInference(model: sample.model, artifact: sample.artifact)
+            return LiveTools.holding(use) { text in
+                switch text {
+                case "input": throw EmbeddingError.tooManyTokens(129)
+                case "choice": throw TypedDecisionError.tooManyTokens(count: 129, limit: 128)
+                case "output": return try LiveTools.completedDraft("partial", reason: "maxTokens")
+                default: return .text(text)
+                }
+            }
+        }
+        for text in ["input", "choice", "output"] {
+            #expect(await service.handle(.rewrite, text: text) == .failure(.invalid))
+            #expect(await service.resident == .rewrite)
+            await #expect(throws: ManagedModelStoreError.inUse) { try await owner.delete(identity: resource.identity) }
+            #expect(await service.handle(.rewrite, text: "retry") == .text("retry"))
+        }
+        await service.unload()
+        #expect(try await owner.delete(identity: resource.identity) > 0)
     }
 
     @Test("RT2 Live inference keeps its folder locked until a switch or expiry")

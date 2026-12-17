@@ -239,6 +239,7 @@ let package = Package(
         .testTarget(
             name: "ModelLibraryStorageTests",
             dependencies: [
+                "CoreAIBackend",
                 "LocalToolsRuntime",
                 "ModelLibraryStorage", "ModelLibraryFeature", "GLiNERRuntime", "EmbeddingCore", "SpeechAssets",
                 "ModelLibraryTestSupport",

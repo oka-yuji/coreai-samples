@@ -73,6 +73,7 @@ enum LiveTools {
     }
 
     static func completedDraft(_ draft: String, reason: String?) throws -> LocalToolResult {
+        if reason == "maxTokens" { return .failure(.invalid) }
         guard reason == "stopToken", LocalToolService.valid(draft) else { throw LocalToolFailure.failed }
         return .text(draft)
     }
