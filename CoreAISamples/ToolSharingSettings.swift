@@ -36,7 +36,7 @@ struct ToolSharingSettings: View {
                 LabeledContent("Embed text", value: "EmbeddingGemma 2")
             } footer: {
                 Text(
-                    "Prepare models in the Models view. Only one service model stays loaded, for up to 90 seconds after use."
+                    "Prepare models in the Models view. Only one service model stays loaded, for about 90 seconds after use."
                 )
             }
         }
@@ -76,6 +76,7 @@ struct ToolSharingSettings: View {
     }
 }
 
+@MainActor
 private enum ToolRegistration {
     static func run(_ action: ToolSharing.Effect, send: (ToolSharing.Action) -> Void) async {
         guard ToolSignature.requirement() != nil else {

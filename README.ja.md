@@ -1,6 +1,8 @@
-# Core AI Samples
+# Core AI Tools
 
 [English](README.md)
+
+**Mac** ではモデル管理や既存のデモに加え、[署名したアプリから使うローカル推論](docs/local-tools.md)を利用できます。Xcode のプロジェクトとスキーム名は `CoreAISamples`、iOS の表示名は Core AI Demos のままです。
 
 AppleのCore AIとFoundation Modelsでオープンモデルを動かすSwiftサンプル集です。ローカルでの**会話と調査**、**文書の判断と抽出**、**画像検索**、**音声**を、変換手順や検証記録とともに試せます。
 

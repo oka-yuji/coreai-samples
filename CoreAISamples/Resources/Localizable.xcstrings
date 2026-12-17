@@ -131,7 +131,7 @@
         }
       }
     },
-    "Prepare models in the Models view. Only one service model stays loaded, for up to 90 seconds after use." : {
+    "Prepare models in the Models view. Only one service model stays loaded, for about 90 seconds after use." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {

@@ -17,6 +17,7 @@ let package = Package(
     ],
     products: [
         .library(name: "ToolSharingHost", targets: ["ToolSharingHost"]),
+        .library(name: "LocalToolsRuntime", targets: ["LocalToolsRuntime"]),
         .library(name: "ForecastFeature", targets: ["ForecastFeature"]),
         .library(name: "ForecastRuntime", targets: ["ForecastRuntime"]),
         .library(name: "ForecastUI", targets: ["ForecastUI"]),
@@ -96,6 +97,13 @@ let package = Package(
     targets: [
         .target(name: "ToolSharingHost", swiftSettings: speechSettings),
         .testTarget(name: "ToolSharingHostTests", dependencies: ["ToolSharingHost"], swiftSettings: speechSettings),
+        .target(
+            name: "LocalToolsRuntime",
+            dependencies: [
+                "CoreAIBackend", "EmbeddingCore", "EmbeddingRuntime", "ModelLibraryFeature", "ModelLibraryStorage",
+            ],
+            swiftSettings: speechSettings),
+        .testTarget(name: "LocalToolsRuntimeTests", dependencies: ["LocalToolsRuntime"], swiftSettings: speechSettings),
         .target(name: "ForecastFeature", dependencies: ["ChronosCore", "FeatureStore"], swiftSettings: speechSettings),
         .target(
             name: "ForecastRuntime",
@@ -234,6 +242,8 @@ let package = Package(
         .testTarget(
             name: "ModelLibraryStorageTests",
             dependencies: [
+                "CoreAIBackend",
+                "LocalToolsRuntime",
                 "ModelLibraryStorage", "ModelLibraryFeature", "GLiNERRuntime", "EmbeddingCore", "SpeechAssets",
                 "ModelLibraryTestSupport",
             ],

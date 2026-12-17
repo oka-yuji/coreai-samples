@@ -52,6 +52,8 @@ targets:
       - package: CoreAISamplesKit
         product: ToolSharingHost
       - package: CoreAISamplesKit
+        product: LocalToolsRuntime
+      - package: CoreAISamplesKit
         product: ChronosUI
       - package: CoreAISamplesKit
         product: ForecastUI
