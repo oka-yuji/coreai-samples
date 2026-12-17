@@ -2,6 +2,8 @@
 
 [日本語](README.ja.md)
 
+[CATKit](docs/catkit.md) is the standalone Swift package for Mac clients. Use an embedded XPC service or connect to Core AI Tools.
+
 **Mac** · Manage your models, try the demos, and [enable local inference for signed apps](docs/local-tools.md). The Xcode project and scheme remain `CoreAISamples`. The iOS app is still Core AI Demos.
 
 Swift samples for running open models with Apple's Core AI and Foundation Models. Explore local **chat and research**, **document decisions and extraction**, **image search**, and **speech**, with conversion recipes and recorded verification results.
