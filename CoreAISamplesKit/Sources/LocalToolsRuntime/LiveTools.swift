@@ -1,4 +1,5 @@
 import CoreAIBackend
+import EmbeddingCore
 import EmbeddingRuntime
 import Foundation
 import FoundationModels
@@ -9,9 +10,17 @@ enum LiveTools {
     static func load(_ tool: LocalTool, library: URL) async throws -> LocalToolService.Run {
         let use = try await acquire(tool, in: library)
         let run = try await prepare(tool, at: use.directory)
+        return holding(use, run: run)
+    }
+
+    static func holding(_ use: ModelDirectoryUse, run: @escaping LocalToolService.Run) -> LocalToolService.Run {
         return { text in
             defer { withExtendedLifetime(use) {} }
-            return try await run(text)
+            do { return try await run(text) } catch TypedDecisionError.tooManyTokens {
+                return .failure(.invalid)
+            } catch EmbeddingError.tooManyTokens {
+                return .failure(.invalid)
+            }
         }
     }
 
@@ -58,8 +67,14 @@ enum LiveTools {
             samplingMode: .greedy, maximumResponseTokens: 1024, toolCallingMode: .disallowed)
         let response = try await session.respond(
             to: text, options: options, contextOptions: ContextOptions(reasoningLevel: .custom("off")))
-        guard LocalToolService.valid(response.content) else { throw LocalToolFailure.failed }
-        return .text(response.content)
+        guard case .response(let last) = session.transcript.last else { throw LocalToolFailure.failed }
+        let reason = try last.metadata["stopReason"]?.value(String.self)
+        return try completedDraft(response.content, reason: reason)
+    }
+
+    static func completedDraft(_ draft: String, reason: String?) throws -> LocalToolResult {
+        guard reason == "stopToken", LocalToolService.valid(draft) else { throw LocalToolFailure.failed }
+        return .text(draft)
     }
 
     private static func classify(_ text: String, with model: TypedDecisionModel) async throws -> LocalToolResult {

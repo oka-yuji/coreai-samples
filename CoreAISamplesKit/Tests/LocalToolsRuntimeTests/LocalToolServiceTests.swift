@@ -3,7 +3,31 @@ import Testing
 
 @testable import LocalToolsRuntime
 
+@Suite(.timeLimit(.minutes(1)))
 struct LocalToolServiceTests {
+    @Test("RT1 Only complete responses with valid user text can become a draft")
+    func truncation() throws {
+        for reason in ["maxTokens", "other", nil] {
+            #expect(throws: LocalToolFailure.failed) { try LiveTools.completedDraft("partial", reason: reason) }
+        }
+        let draft = "a\u{200D}b"
+        #expect(try LiveTools.completedDraft(draft, reason: "stopToken") == .text(draft))
+        #expect(!LocalToolService.valid("a\u{202E}b"))
+    }
+
+    @Test("RT3 A failed generation releases the model before the next request")
+    func retry() async {
+        let service = LocalToolService { _ in
+            { text in
+                if text == "fail" { throw LocalToolFailure.failed }
+                return .text(text)
+            }
+        }
+        #expect(await service.handle(.rewrite, text: "fail") == .failure(.failed))
+        #expect(await service.resident == nil)
+        #expect(await service.handle(.rewrite, text: "retry") == .text("retry"))
+    }
+
     @Test("RT1 Input checks run before loading any model")
     func input() async {
         let service = LocalToolService { _ in throw LocalToolFailure.unavailable }

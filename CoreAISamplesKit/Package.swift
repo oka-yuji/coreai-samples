@@ -96,7 +96,9 @@ let package = Package(
     targets: [
         .target(
             name: "LocalToolsRuntime",
-            dependencies: ["CoreAIBackend", "EmbeddingRuntime", "ModelLibraryFeature", "ModelLibraryStorage"],
+            dependencies: [
+                "CoreAIBackend", "EmbeddingCore", "EmbeddingRuntime", "ModelLibraryFeature", "ModelLibraryStorage",
+            ],
             swiftSettings: speechSettings),
         .testTarget(name: "LocalToolsRuntimeTests", dependencies: ["LocalToolsRuntime"], swiftSettings: speechSettings),
         .target(name: "ForecastFeature", dependencies: ["ChronosCore", "FeatureStore"], swiftSettings: speechSettings),
@@ -237,6 +239,7 @@ let package = Package(
         .testTarget(
             name: "ModelLibraryStorageTests",
             dependencies: [
+                "LocalToolsRuntime",
                 "ModelLibraryStorage", "ModelLibraryFeature", "GLiNERRuntime", "EmbeddingCore", "SpeechAssets",
                 "ModelLibraryTestSupport",
             ],

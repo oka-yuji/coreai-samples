@@ -77,7 +77,7 @@ public actor LocalToolService {
     }
 
     func unload() {
-        guard !busy, !Task.isCancelled else { return }
+        guard !busy else { return }
         expiry = nil
         loaded = nil
     }
@@ -85,7 +85,8 @@ public actor LocalToolService {
     static func valid(_ text: String) -> Bool {
         text.utf8.count <= 8192 && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !text.unicodeScalars.contains {
-                CharacterSet.controlCharacters.contains($0) && ![9, 10, 13].contains($0.value)
+                ($0.properties.generalCategory == .control && ![9, 10, 13].contains($0.value))
+                    || $0.properties.isBidiControl
             }
     }
 }
