@@ -16,6 +16,7 @@ let package = Package(
         .iOS("27.0"),
     ],
     products: [
+        .library(name: "LocalToolsRuntime", targets: ["LocalToolsRuntime"]),
         .library(name: "ForecastFeature", targets: ["ForecastFeature"]),
         .library(name: "ForecastRuntime", targets: ["ForecastRuntime"]),
         .library(name: "ForecastUI", targets: ["ForecastUI"]),
@@ -93,6 +94,11 @@ let package = Package(
         .package(url: "https://github.com/swiftlang/swift-markdown.git", exact: "0.9.0"),
     ],
     targets: [
+        .target(
+            name: "LocalToolsRuntime",
+            dependencies: ["CoreAIBackend", "EmbeddingRuntime", "ModelLibraryFeature", "ModelLibraryStorage"],
+            swiftSettings: speechSettings),
+        .testTarget(name: "LocalToolsRuntimeTests", dependencies: ["LocalToolsRuntime"], swiftSettings: speechSettings),
         .target(name: "ForecastFeature", dependencies: ["ChronosCore", "FeatureStore"], swiftSettings: speechSettings),
         .target(
             name: "ForecastRuntime",

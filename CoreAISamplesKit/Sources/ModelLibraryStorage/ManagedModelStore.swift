@@ -254,6 +254,8 @@ public actor ManagedModelStore {
         let target = resource.directory
         let trash = try trashItem()
         try manager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let mutation = try ModelDirectoryUse(directory: target, exclusive: true)
+        defer { mutation.close() }
         let replacing = itemType(target) != nil
         if replacing { try manager.moveItem(at: target, to: trash) }
         do {
@@ -333,6 +335,21 @@ public actor ManagedModelStore {
         return .inspected(inspection)
     }
 
+    public func openForInference(model: LibraryModel, artifact: ModelArtifact) throws -> ModelDirectoryUse {
+        let resource = try definition(model, artifact)
+        let use = try ModelDirectoryUse(directory: resource.directory, exclusive: false)
+        do {
+            guard try readLedger()?.entries.contains(where: { $0.records(resource) }) == true else {
+                throw ManagedModelStoreError.notInstalled
+            }
+            try verify(resource.directory, artifact)
+            return use
+        } catch {
+            use.close()
+            throw error
+        }
+    }
+
     public func delete(identity: ModelArtifactIdentity) throws -> Int64 {
         guard activeLeases(identity: identity) == 0 else { throw ManagedModelStoreError.inUse }
         guard var ledger = try readLedger() else { throw ManagedModelStoreError.ledgerCorrupted }
@@ -341,6 +358,10 @@ public actor ManagedModelStore {
         }
         let target = try location("artifacts", identity.artifactID, identity.revision)
         let staging = try location("staging", identity.artifactID, identity.revision)
+        let mutation =
+            try itemType(target.deletingLastPathComponent()) == nil
+            ? nil : ModelDirectoryUse(directory: target, exclusive: true)
+        defer { mutation?.close() }
         let bytes = size(of: target) + size(of: staging)
         ledger.entries.removeAll { $0.matches(identity) }
         try writeLedger(JSONEncoder().encode(ledger), ledgerURL)
