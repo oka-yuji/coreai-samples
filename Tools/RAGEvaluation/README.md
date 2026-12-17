@@ -32,7 +32,7 @@ After freezing the verified model hash, use a new output directory:
 
 ```sh
 python3 -m Tools.RAGEvaluation \
-  --app /path/to/CoreAISamples.app/Contents/MacOS/CoreAISamples \
+  --app "/path/to/Core AI Tools.app/Contents/MacOS/CoreAISamples" \
   --manifest Tools/RAGEvaluation/corpus.json \
   --model /path/to/approved-qwen38-4bit \
   --strategy flat --mode work --split development \

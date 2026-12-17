@@ -8,7 +8,7 @@ struct DemoApp: App {
     static let defaultSize = CGSize(width: 1040, height: 720)
     @NSApplicationDelegateAdaptor(ConversationLifetime.self) private var lifetime
     var body: some Scene {
-        WindowGroup("Core AI Demos") {
+        WindowGroup("Core AI Tools") {
             if LaunchArguments.flag("--product-preview") {
                 ProductPreviewRoot()
             } else {
@@ -16,6 +16,7 @@ struct DemoApp: App {
             }
         }
         .defaultSize(Self.defaultSize)
+        Settings { ToolSharingSettings() }
     }
 }
 
