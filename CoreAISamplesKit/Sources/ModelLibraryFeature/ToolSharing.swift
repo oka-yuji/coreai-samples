@@ -1,26 +1,10 @@
 import FeatureStore
 
 public enum ToolSharing: Feature {
-    public enum Status: Sendable {
-        case off, on, approval, unsigned, unavailable
-    }
-
-    public struct State: Sendable, Equatable {
-        public fileprivate(set) var status: Status?
-        public fileprivate(set) var pending: Effect?
-        public fileprivate(set) var failed = false
-        public init() {}
-    }
-
-    public enum Action: Sendable {
-        case request(Effect)
-        case finished(Effect, Status, Bool)
-    }
-
-    public enum Effect: Sendable, Equatable {
-        case inspect, enable, disable, settings
-    }
-
+    public typealias State = ToolSharingState
+    public typealias Action = ToolSharingAction
+    public typealias Effect = ToolSharingEffect
+    public typealias Status = ToolSharingStatus
     public typealias EffectID = Never
 
     public static func reduce(_ state: inout State, _ action: Action) -> [Command<Effect, Never>] {

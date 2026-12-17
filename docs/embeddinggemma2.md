@@ -89,7 +89,7 @@ While the screen is shown, the heading cannot delete the model. Leaving the scre
 To try a local bundle instead, such as the one prepared below, pass it at launch. The screen then uses that folder without the library or a lease, and indexing loads it:
 
 ```sh
-CoreAISamples.app/Contents/MacOS/CoreAISamples --image-search --embedding-bundle /path/to/bundle
+"Core AI Tools.app/Contents/MacOS/CoreAISamples" --image-search --embedding-bundle /path/to/bundle
 ```
 
 For iPhone, use the `CoreAISamples-iOS` scheme and your local signing configuration. The device must run iOS 27 or later, have Developer Mode enabled, and be unlocked for installation. The simulator cannot run Core AI. For the diagnostic launch with `--image-search` or `--legacy-demos`, copy the bundle to the app's Documents directory as `embeddinggemma2`; the model menu then offers **Reload selected model**. File Sharing is enabled so the folder can also be transferred through Finder. Model detection does not automatically load or execute it.
@@ -131,7 +131,7 @@ You can choose up to 50 images. The index is held in memory and discarded when t
 Find moments in a video with your own words, then play the video from the moment you select (#129). The demo samples still frames, embeds each frame with the same image encoder and preprocessing as image search, and ranks the frames against the query. Audio, motion between frames and captions are not used.
 
 - **iPhone:** in **Models**, open **Video search demo** under **EmbeddingGemma 2**. **Choose video…** opens the Photos picker, which runs outside the app, so the demo asks for no photo library permission. The chosen video is copied to the app's temporary folder; the next choice replaces the copy. Indexing loads the selected variant when needed. Going back, moving to the background and switching the variant stop the demo and release the model and its index as in image search; the video, the query, the results and the threshold stay, and **Index again** rebuilds the index.
-- **Mac:** download EmbeddingGemma 2 from its heading in the sidebar, select the **Find moments in a video with your own words** row, then choose a movie file. The screen uses the downloaded variant through a usage lease, as image search does, and has no model folder choice. To use a local bundle instead, without the library or a lease: `CoreAISamples.app/Contents/MacOS/CoreAISamples --embedding-bundle /path/to/bundle --video-search`. Keep `--video-search` last: AppKit reads the arguments as option-value pairs, so a flag placed before `--embedding-bundle` leaves the path on its own, AppKit opens it as a document, and SwiftUI then opens no window.
+- **Mac:** download EmbeddingGemma 2 from its heading in the sidebar, select the **Find moments in a video with your own words** row, then choose a movie file. The screen uses the downloaded variant through a usage lease, as image search does, and has no model folder choice. To use a local bundle instead, without the library or a lease: `"Core AI Tools.app/Contents/MacOS/CoreAISamples" --embedding-bundle /path/to/bundle --video-search`. Keep `--video-search` last: AppKit reads the arguments as option-value pairs, so a flag placed before `--embedding-bundle` leaves the path on its own, AppKit opens it as a document, and SwiftUI then opens no window.
 
 One frame is taken at the center of each one-second interval, up to 300 frames; a longer video is sampled at 300 evenly spaced times. Frames are decoded with the video's orientation applied, at most 640 pixels on the long side, within 0.5 seconds of the requested time, and a result shows the time of the decoded frame. Frames are requested a few at a time so that decoded frames do not pile up while the model is busy. A time whose frame cannot be decoded is skipped, and a video with no decodable frame is rejected. The index is held in memory only.
 
@@ -207,7 +207,7 @@ The current evidence and acceptance mapping are in [the device and search report
 The application integration check uses a new output directory and the original FP32 reference fixtures:
 
 ```sh
-CoreAISamples.app/Contents/MacOS/CoreAISamples --image-search-eval /path/to/new-report --embedding-bundle /path/to/bundle
+"Core AI Tools.app/Contents/MacOS/CoreAISamples" --image-search-eval /path/to/new-report --embedding-bundle /path/to/bundle
 ```
 
 Run it under the shared heavy-job lock. On an unlocked iPhone, `Tools/Embedding/verify_device.py` installs the signed app, copies the bundle, launches the same application check, and retrieves the results. It uses a unique remote run directory to prevent an old success report from being reused.

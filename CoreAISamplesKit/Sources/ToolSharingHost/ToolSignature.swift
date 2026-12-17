@@ -1,11 +1,6 @@
 import Foundation
 import Security
 
-@objc(CoreAIToolsV1)
-protocol LocalToolEndpoint {
-    func perform(_ request: Data, withReply reply: @escaping @Sendable (Data) -> Void)
-}
-
 public enum ToolSignature {
     public static let service = "com.coreai-samples.DemoApp.LocalTools"
 

@@ -9,7 +9,7 @@ public enum ToolServer {
     ) async -> Int32 {
         guard let requirement = ToolSignature.requirement() else { return 1 }
         let inbox = ToolInbox()
-        let delegate = ListenerDelegate(inbox: inbox)
+        let delegate = ToolListenerDelegate(inbox: inbox)
         let listener = NSXPCListener(machServiceName: ToolSignature.service)
         listener.setConnectionCodeSigningRequirement(requirement)
         listener.delegate = delegate
@@ -31,22 +31,5 @@ public enum ToolServer {
             group.cancelAll()
         }
         return 0
-    }
-}
-
-private final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
-    let inbox: ToolInbox
-
-    init(inbox: ToolInbox) { self.inbox = inbox }
-
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        guard connection.effectiveUserIdentifier == geteuid() else { return false }
-        let peer = ToolPeer(inbox: inbox)
-        connection.exportedInterface = NSXPCInterface(with: LocalToolEndpoint.self)
-        connection.exportedObject = peer
-        connection.invalidationHandler = { peer.end() }
-        connection.interruptionHandler = { peer.end() }
-        connection.activate()
-        return true
     }
 }

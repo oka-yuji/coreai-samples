@@ -5,7 +5,7 @@ The explicit `--image-generation-check <request.json>` entry executes the same n
 On macOS, pass an absolute request path to the Release app executable. On iPhone, the request path is relative to the app's Documents directory. Install the signed CoreAISamples-iOS target with its increased-memory-limit entitlement and preserve the app's existing data container. Model jobs still require the repository's shared heavy-job lock.
 
 ```sh
-CoreAISamples.app/Contents/MacOS/CoreAISamples --image-generation-check /path/to/request.json
+"Core AI Tools.app/Contents/MacOS/CoreAISamples" --image-generation-check /path/to/request.json
 ```
 
 ## Request and output contract

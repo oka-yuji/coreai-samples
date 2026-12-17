@@ -56,7 +56,7 @@ Set `DECIDE_APP` to the built app executable and `COREAI_DECISION_BUNDLE` to the
 
 ```sh
 export COREAI_DECISION_BUNDLE=/path/to/clef-flash-9b-decide-v1
-DECIDE_APP=/path/to/CoreAISamples.app/Contents/MacOS/CoreAISamples
+DECIDE_APP="/path/to/Core AI Tools.app/Contents/MacOS/CoreAISamples"
 "$DECIDE_APP" --decide-json request.json response.json
 "$DECIDE_APP" --decide-json request.json reused-response.json --reuse-document
 "$DECIDE_APP" --decide-e2e /tmp/decide-check
