@@ -1,4 +1,6 @@
 included:
+  - Sources
+  - Tests
   - CoreAISamples
   - CoreAISamplesImageTests
   - SpeechPhone
@@ -67,6 +69,7 @@ custom_rules:
     excluded:
       - ".*/CoreAISamplesKit/Sources/FeatureStore/Store\\.swift"
       - ".*/CoreAISamplesKit/Tests/.*"
+      - ".*/Tests/CATKitTests/.*"
     regex: '\bTask\s*(<[^>]*>\s*)?(\.detached\s*)?[\{\(]'
     match_kinds: [identifier, typeidentifier]
     message: "Create tasks only in the shared Store or explicitly recorded existing entry points (A4)."

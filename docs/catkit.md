@@ -1,0 +1,69 @@
+# CATKit
+
+[Core AI Tools](../README.md) と同じエンジンを使う macOS 27 以降の Swift パッケージです。リポジトリのルートに独自のマニフェストと依存の固定版があります。アプリのターゲット、画面、変換用 Python、音声用 Rust、別のチェックアウトは不要です。重みは配布物に含みません。
+
+## 取り込み
+
+Xcode の Add Package Dependencies に `https://github.com/oka-yuji/coreai-samples.git` を指定し、検証したコミットの Revision を固定します。SwiftPM では依存の識別子が `coreai-samples` です。アプリ内の旧パッケージを同じビルドへ重ねて追加しないでください。両パッケージは複数のソースモジュールを共有します。
+
+| Product | Target | 主な役割 |
+| --- | --- | --- |
+| `CATKit` | アプリ | 操作の送信、署名と応答の検査、取消 |
+| `CATKitModels` | モデル管理を行うアプリ | 選んだローカルフォルダの検査、取り込み、登録と削除。画面の状態と非同期操作を管理する FeatureStore も利用可能 |
+| `CATKitRuntime` | 同梱する XPC Service | 自分のライブラリで Core AI を実行 |
+
+共有だけを使う場合は `CATKit` を選びます。CAT をインストールして [アプリ連携](local-tools.md) を有効にします。内蔵方式では同じチームで署名したサービスをアプリの Contents/XPCServices に入れます。CAT アプリのインストールや登録は不要です。
+
+## 組み込み例
+
+同梱 XPC の起動時には、実際のホストの署名識別子を固定し、アプリと同じモデル保存先を指定してください。サービスの Info.plist は XPCService の ServiceType を Application、RunLoopType を dispatch_main にします。次はサンドボックスを使用しない署名済み Mac アプリの例です。サンドボックスや App Groups での動作は未検証です。
+
+```swift
+import CATKitRuntime
+import Foundation
+
+@main
+enum InferenceService {
+    @MainActor static func main() async {
+        let library = URL.applicationSupportDirectory.appending(path: "org.example.editor/Models")
+        exit(await CATRuntime.serve(hostID: "org.example.editor", library: library))
+    }
+}
+```
+
+アプリ側は、自分の保存先に対して一つの `CATModelLibrary` を保持します。管理用フォルダはアプリ専用の固定パスにします。入力から受け取ったパスや別アプリのライブラリを管理用に指定しないでください。
+
+```swift
+import CATKitModels
+import Foundation
+
+let models = CATModelLibrary(directory: URL.applicationSupportDirectory.appending(path: "org.example.editor/Models"))
+```
+
+- `await models.status(.qwen)` は登録の状態を返します。実行部はロード前にもファイル一覧・ハッシュを検査します。
+- `try await models.install(.qwen, from: selectedFolder)` は配布されたモデルのフォルダを取り込みます。共有サービスの有効化は不要です。`try await models.importFromTools(.qwen)` は既存の CAT の資産から取り込む操作です。どちらも元を保持し、既に導入済みなら上書きしません。
+- `try await models.remove(.qwen)` は自分の管理する登録を消します。利用中なら失敗します。保持期限を過ぎてから再試行してください。対象は Qwen3.8 27B、JEV-27B、EmbeddingGemma 2 の既定の FP16 版です。対応する版は [モデルの一覧](../README.md) とリポジトリの固定カタログに従います。
+
+アプリで依頼する際はサービスの署名識別子を指定します。
+
+```swift
+import CATKit
+
+@MainActor
+func editDraft(_ text: String, receive: @escaping CATClient.Completion) -> CATClient.Cancel {
+    CATClient.start(.rewrite, text: text, using: .embedded(service: "org.example.editor.inference"), completion: receive)
+}
+```
+
+- `.shared` を選択すると、同じ Mac 上で有効な共有サービスに接続します。接続失敗時に他の実行先へ切り替えません。
+- `.rewrite` は `.text`、`.classify` は `.category`、`.embed` は `.vector` を返します。入力制限は [v1 仕様](local-tools.md) を参照してください。下書きの送信・採用は呼び出し側が管理します。
+- 完了はメインアクターで最大 1 回です。入力や署名の問題は同期的に返ることがあります。返り値を保持して中止時に呼ぶと、未完了の依頼を無効にし、以降の応答を破棄します。待機上限は 120 秒です。
+- 各サービスは同時に 1 件を処理し、約 90 秒だけモデルを再利用します。内蔵サービスと共有サービスの間でモデルの常駐状態は共有しません。
+
+## 検証
+
+ルートで `swift test --force-resolved-versions` と `swift build -c release --force-resolved-versions` を実行します。重みがなくても実行可能です。別のアプリで検査する際は、最初に未導入時のエラーを確かめます。重いジョブのロックを取って試験専用の保存先に各モデルを取り込み、合成文で分類・編集・埋め込みを照合します。終了後は利用アプリの試験用の登録だけを削除し、元のモデルを保持します。
+
+## English quick start
+
+Pin a reviewed revision of this repository in SwiftPM. Link CATKit into the client. Choose the shared service to use the existing installation, or link CATKitModels into the app and CATKitRuntime into its own signed XPC service. The examples above show the entry point and the client call. Use the same dedicated library directory for both app and service. Model installation is explicit. Nothing is downloaded by these APIs.
