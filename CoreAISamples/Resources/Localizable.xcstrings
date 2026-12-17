@@ -1,6 +1,186 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "App Integration" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリ連携"
+          }
+        }
+      }
+    },
+    "Local inference" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカル推論"
+          }
+        }
+      }
+    },
+    "Allow apps signed by the same development team to use verified models on this Mac." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同じ開発チームが署名したアプリに、この Mac の検証済みモデルの利用を許可します。"
+          }
+        }
+      }
+    },
+    "Requests stay on this Mac. The background service can run after you quit Core AI Tools." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "依頼はこの Mac 内で処理します。Core AI Tools を終了してもバックグラウンドで利用できます。"
+          }
+        }
+      }
+    },
+    "Enable Integration" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連携を有効にする"
+          }
+        }
+      }
+    },
+    "Disable Integration" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連携を解除"
+          }
+        }
+      }
+    },
+    "Review Login Items" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログイン項目を確認"
+          }
+        }
+      }
+    },
+    "Requires approval in System Settings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システム設定で許可が必要です"
+          }
+        }
+      }
+    },
+    "Use a team-signed app to enable integration." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連携にはチーム署名付きのアプリが必要です。"
+          }
+        }
+      }
+    },
+    "Integration is unavailable. Check the installation and try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連携を利用できません。インストール状況を確認して再試行してください。"
+          }
+        }
+      }
+    },
+    "Preparing the service…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サービスを準備中…"
+          }
+        }
+      }
+    },
+    "Integration is on" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連携は有効です"
+          }
+        }
+      }
+    },
+    "Integration is off" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連携は無効です"
+          }
+        }
+      }
+    },
+    "Prepare models in the Models view. Only one service model stays loaded, for about 90 seconds after use." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「モデル」で使うモデルを準備してください。連携用に保持するモデルは一度に 1 つで、使用後約 90 秒で解放します。"
+          }
+        }
+      }
+    },
+    "Rewrite drafts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文章の整形"
+          }
+        }
+      }
+    },
+    "Classify requests" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "依頼の分類"
+          }
+        }
+      }
+    },
+    "Embed text" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テキストの埋め込み"
+          }
+        }
+      }
+    },
+    "Check Again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再確認"
+          }
+        }
+      }
+    },
     "The prepared copy could not be repaired. If the model is loaded, unload it. In Model information, choose Clear Prepared Copy, then load the model again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3096,7 +3276,7 @@
         }
       }
     },
-    "Core AI Demos" : {
+    "Core AI Tools" : {
       "shouldTranslate" : false
     },
     "Correction cue (rule)" : {

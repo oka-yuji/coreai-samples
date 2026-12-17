@@ -16,6 +16,7 @@ let package = Package(
         .iOS("27.0"),
     ],
     products: [
+        .library(name: "ToolSharingHost", targets: ["ToolSharingHost"]),
         .library(name: "LocalToolsRuntime", targets: ["LocalToolsRuntime"]),
         .library(name: "ForecastFeature", targets: ["ForecastFeature"]),
         .library(name: "ForecastRuntime", targets: ["ForecastRuntime"]),
@@ -94,6 +95,8 @@ let package = Package(
         .package(url: "https://github.com/swiftlang/swift-markdown.git", exact: "0.9.0"),
     ],
     targets: [
+        .target(name: "ToolSharingHost", swiftSettings: speechSettings),
+        .testTarget(name: "ToolSharingHostTests", dependencies: ["ToolSharingHost"], swiftSettings: speechSettings),
         .target(
             name: "LocalToolsRuntime",
             dependencies: [

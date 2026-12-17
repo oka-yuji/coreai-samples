@@ -66,7 +66,7 @@ The original Japanese recipe remains visible with its source link. Model scores 
 First acquire the repository's GPU lock and make sure no other model job or demo app is running, as described in `CLAUDE.md`. Then run the built executable:
 
 ```sh
-COREAI_DECISION_BUNDLE=/path/to/clef-flash-9b-decide-v1 /path/to/CoreAISamples.app/Contents/MacOS/CoreAISamples --recipe-e2e /tmp/recipe-results
+COREAI_DECISION_BUNDLE=/path/to/clef-flash-9b-decide-v1 "/path/to/Core AI Tools.app/Contents/MacOS/CoreAISamples" --recipe-e2e /tmp/recipe-results
 ```
 
 This uses the same Store, runner and live services as the screen. `five-store-cases.json` keeps raw photo suggestions separate from the explicitly scripted reviewed inventory. `toaster-store-case.json` records the changed appliance condition. These scripted inventories are test inputs, not automatic recognition claims.

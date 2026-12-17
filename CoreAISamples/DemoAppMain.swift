@@ -1,14 +1,16 @@
 import Foundation
+import LocalToolsRuntime
 import ModelLibraryFeature
 import ModelLibraryRuntime
 import ModelLibraryStorage
 import SwiftUI
+import ToolSharingHost
 
 struct DemoApp: App {
     static let defaultSize = CGSize(width: 1040, height: 720)
     @NSApplicationDelegateAdaptor(ConversationLifetime.self) private var lifetime
     var body: some Scene {
-        WindowGroup("Core AI Demos") {
+        WindowGroup("Core AI Tools") {
             if LaunchArguments.flag("--product-preview") {
                 ProductPreviewRoot()
             } else {
@@ -16,12 +18,25 @@ struct DemoApp: App {
             }
         }
         .defaultSize(Self.defaultSize)
+        Settings { ToolSharingSettings() }
     }
 }
 
 @main
 enum DemoAppMain {
     static func main() async {
+        if LaunchArguments.flag("--local-tools-service") {
+            let service = LocalToolService(library: MacModelLibraryServices.root)
+            let handle: ToolServer.Handler = { operation, text in
+                guard let tool = LocalTool(rawValue: operation) else { return ToolMessage.error("invalid") }
+                switch await service.handle(tool, text: text) {
+                case .text(let draft), .category(let draft): return ToolMessage.success(draft)
+                case .vector(let values): return ToolMessage.embedding(values)
+                case .failure(let error): return ToolMessage.error(error.rawValue)
+                }
+            }
+            exit(await ToolServer.run(expire: { await service.expireIdle() }, perform: handle))
+        }
         if let strategy = LaunchArguments.value("--rag-strategy"),
             !["flat", "structure-bm25", "structure-llm"].contains(strategy)
         {

@@ -30,16 +30,29 @@ packages:
 targets:
   CoreAISamples:
     type: application
+    productName: Core AI Tools
     platform: macOS
     deploymentTarget: "27.0"
     sources:
       - path: CoreAISamples
+        excludes:
+          - Resources/InfoPlist.xcstrings
+      - path: Config/Mac/InfoPlist.xcstrings
+      - path: Config/Mac/com.coreai-samples.DemoApp.LocalTools.plist
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Library/LaunchAgents
     preBuildScripts:
       - name: Build Irodori input library
         script: '"$SRCROOT/Tools/Irodori/build-inputs.sh"'
         shell: /bin/bash
         basedOnDependencyAnalysis: false
     dependencies:
+      - package: CoreAISamplesKit
+        product: ToolSharingHost
+      - package: CoreAISamplesKit
+        product: LocalToolsRuntime
       - package: CoreAISamplesKit
         product: ChronosUI
       - package: CoreAISamplesKit
@@ -130,14 +143,15 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.coreai-samples.DemoApp
-        PRODUCT_NAME: CoreAISamples
+        PRODUCT_NAME: Core AI Tools
+        EXECUTABLE_NAME: CoreAISamples
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "6.0"
         SWIFT_EMIT_LOC_STRINGS: "YES"
         MACOSX_DEPLOYMENT_TARGET: "27.0"
         GENERATE_INFOPLIST_FILE: "YES"
-        INFOPLIST_KEY_CFBundleDisplayName: Core AI Demos
+        INFOPLIST_KEY_CFBundleDisplayName: Core AI Tools
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
         INFOPLIST_KEY_NSHumanReadableCopyright: ""
         ENABLE_HARDENED_RUNTIME: "YES"

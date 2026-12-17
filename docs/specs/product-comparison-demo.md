@@ -59,10 +59,10 @@ Code snapshot: A `0153016`; B `9b8a542`, accessibility fix `ccf505a`. Xcode 27.0
 The source-only and model paths are explicit:
 
 ```sh
-APP=/path/to/CoreAISamples.app/Contents/MacOS/CoreAISamples
+APP="/path/to/Core AI Tools.app/Contents/MacOS/CoreAISamples"
 "$APP" --product-source-check /path/to/private/source-output
 "$APP" --product-e2e /path/to/private/model-output --extract /path/to/gliner-bundle
-open /path/to/CoreAISamples.app --args --product-preview
+open "/path/to/Core AI Tools.app" --args --product-preview
 ```
 
 The second command reads the model and requires the process check and heavy-job lock in `CLAUDE.md`. It drives the real Store/Runner/Service through two URLs and pasted text, then checks that a rejected URL preserves prior cards and allows retry. The diagnostic output includes text hashes, sources and raw candidates. It is an integration check, not an independently labeled quality benchmark. Keep complete third-party descriptions in private/local evidence, not in distributed fixtures. `--product-preview` is explicitly fictional and performs no model inference.

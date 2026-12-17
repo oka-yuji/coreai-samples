@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.coreai-samples.DemoApp.LocalTools</string>
+    <key>BundleProgram</key>
+    <string>Contents/MacOS/CoreAISamples</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>CoreAISamples</string>
+        <string>--local-tools-service</string>
+    </array>
+    <key>MachServices</key>
+    <dict>
+        <key>com.coreai-samples.DemoApp.LocalTools</key>
+        <true/>
+    </dict>
+    <key>ProcessType</key>
+    <string>Adaptive</string>
+</dict>
+</plist>

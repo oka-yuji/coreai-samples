@@ -14,7 +14,7 @@ Use an Apple silicon Mac with macOS 27, Xcode 27 and Rust/Cargo. Xcode invokes `
 xcodebuild -project CoreAISamples.xcodeproj -scheme CoreAISamples \
   -configuration Release -destination 'platform=macOS' \
   -derivedDataPath .build/SpeechDemo build
-open .build/SpeechDemo/Build/Products/Release/CoreAISamples.app
+open ".build/SpeechDemo/Build/Products/Release/Core AI Tools.app"
 ```
 
 Quit an older running copy of Core AI Samples before opening this build, so the shared bundle identifier does not bring the older process forward.
