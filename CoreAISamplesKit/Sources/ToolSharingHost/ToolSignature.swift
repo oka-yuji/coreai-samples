@@ -4,13 +4,15 @@ import Security
 public enum ToolSignature {
     public static let service = "com.coreai-samples.DemoApp.LocalTools"
 
-    package static func requirement(for identifier: String) -> String? {
-        guard !identifier.isEmpty, identifier.utf8.count <= 255,
-            identifier.utf8.allSatisfy({
+    package static func isValidIdentifier(_ identifier: String) -> Bool {
+        !identifier.isEmpty && identifier.utf8.count <= 255
+            && identifier.utf8.allSatisfy({
                 (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 46 || $0 == 45
-            }),
-            let team = requirement()
-        else { return nil }
+            })
+    }
+
+    package static func requirement(for identifier: String) -> String? {
+        guard isValidIdentifier(identifier), let team = requirement() else { return nil }
         return team + " and identifier \"\(identifier)\""
     }
 

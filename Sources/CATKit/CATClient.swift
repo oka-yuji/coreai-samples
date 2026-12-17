@@ -9,7 +9,10 @@ public final class CATClient {
     private let connection: NSXPCConnection
     private var completion: Completion?
 
-    private init(_ connection: NSXPCConnection, _ completion: @escaping Completion) {
+    private let timer: CATDeadline
+
+    init(_ connection: NSXPCConnection, timer: CATDeadline, _ completion: @escaping Completion) {
+        self.timer = timer
         self.connection = connection
         self.completion = completion
     }
@@ -18,11 +21,14 @@ public final class CATClient {
         _ operation: CATOperation, text: String, using destination: CATDestination,
         completion: @escaping Completion
     ) -> Cancel {
-        let server: String
-        switch destination {
-        case .shared: server = "com.coreai-samples.DemoApp"
-        case .embedded(let service): server = service
-        }
+        start(operation, text: text, using: destination, timeout: 120, completion: completion)
+    }
+
+    public static func start(
+        _ operation: CATOperation, text: String, using destination: CATDestination, timeout: Int,
+        completion: @escaping Completion
+    ) -> Cancel {
+        let server = destination.identifier
         guard let requirement = ToolSignature.requirement(for: server) else {
             completion(.failure(.disconnected))
             return {}
@@ -33,11 +39,12 @@ public final class CATClient {
         case .embedded: connection = NSXPCConnection(serviceName: server)
         }
         connection.setCodeSigningRequirement(requirement)
-        return send(operation, text: text, connection: connection, completion: completion)
+        return send(operation, text: text, connection: connection, timeout: timeout, completion: completion)
     }
 
     static func send(
-        _ operation: CATOperation, text: String, connection: NSXPCConnection,
+        _ operation: CATOperation, text: String, connection: NSXPCConnection, timeout: Int = 120,
+        timer: CATDeadline = CATDeadline(),
         completion: @escaping Completion
     ) -> Cancel {
         guard let data = CATWire.encode(operation, text: text) else {
@@ -45,12 +52,13 @@ public final class CATClient {
             completion(.failure(.invalid))
             return {}
         }
-        let client = CATClient(connection, completion)
-        client.begin(operation, data: data)
-        return { client.end(nil) }
+        let client = CATClient(connection, timer: timer, completion)
+        client.begin(operation, data: data, timeout: timeout)
+        return { [weak client] in client?.end(nil) }
     }
 
-    private func begin(_ operation: CATOperation, data: Data) {
+    func begin(_ operation: CATOperation, data: Data, timeout: Int) {
+        timer.schedule(timeout: timeout) { [self] in end(.failure(.timeout)) }
         let failed: @Sendable () -> Void = { [weak self] in
             DispatchQueue.main.async { [weak self] in self?.end(.failure(.disconnected)) }
         }
@@ -67,14 +75,12 @@ public final class CATClient {
             let result = CATWire.decode(reply, for: operation)
             DispatchQueue.main.async { self.end(result) }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
-            self?.end(.failure(.timeout))
-        }
     }
 
-    private func end(_ result: CATResult?) {
+    func end(_ result: CATResult?) {
         guard let completion else { return }
         self.completion = nil
+        timer.disable()
         connection.invalidate()
         if let result { completion(result) }
     }

@@ -24,6 +24,12 @@ struct CATKitTests {
     @Test("SDK3 Invalid embedded destinations fail before any XPC call")
     @MainActor
     func rejectsUnknownService() {
+        #expect(ToolSignature.isValidIdentifier("org.example.Editor.Local-1"))
+        for bad in ["", "bad name", "a\n", "b\"c", "a/b", String(repeating: "b", count: 256)] {
+            #expect(!ToolSignature.isValidIdentifier(bad))
+        }
+        #expect(CATDestination.shared.identifier == "com.coreai-samples.DemoApp")
+        #expect(CATDestination.embedded(service: "app.xpc").identifier == "app.xpc")
         var result: CATResult?
         let cancel = CATClient.start(.rewrite, text: "test", using: .embedded(service: "bad name")) { result = $0 }
         #expect(result == .failure(.disconnected))
@@ -36,11 +42,10 @@ struct CATKitTests {
         let name = "com.coreai-samples.tests." + UUID().uuidString
         let connection = NSXPCConnection(machServiceName: name)
         let (stream, signal) = AsyncStream.makeStream(of: CATResult.self)
-        let cancel = CATClient.send(.classify, text: "Test", connection: connection) { result in
+        _ = CATClient.send(.classify, text: "Test", connection: connection) { result in
             signal.yield(result)
             signal.finish()
         }
-        defer { cancel() }
         var iterator = stream.makeAsyncIterator()
         #expect(await iterator.next() == .failure(.disconnected))
     }
@@ -50,15 +55,45 @@ struct CATKitTests {
     func cancelRequest() async {
         var results: [CATResult] = []
         let unavailable = NSXPCConnection(machServiceName: "com.coreai-samples.tests." + UUID().uuidString)
-        let stop = CATClient.send(.rewrite, text: "Test", connection: unavailable) { results.append($0) }
+        let timer = CATDeadline()
+        let stop = CATClient.send(.rewrite, text: "Test", connection: unavailable, timer: timer) { results.append($0) }
+        #expect(timer.isArmed)
         stop()
         stop()
+        #expect(!timer.isArmed)
+        timer.fire()
+        #expect(results.isEmpty)
         let second = NSXPCConnection(machServiceName: "com.coreai-samples.tests." + UUID().uuidString)
         let finish = CATClient.send(.embed, text: "", connection: second) { results.append($0) }
         finish()
         #expect(results == [.failure(.invalid)])
         #expect(CATWire.encode(.rewrite, text: "a\u{202E}b") == nil)
         #expect(CATWire.encode(.classify, text: String(repeating: "a", count: 8193)) == nil)
+    }
+
+    @Test("SDK3 A late reply, a timeout and a cancellation can deliver only one result")
+    @MainActor
+    func terminalEvents() {
+        let timer = CATDeadline()
+        var results: [CATResult] = []
+        let connection = NSXPCConnection(machServiceName: "com.coreai-samples.tests." + UUID().uuidString)
+        let client = CATClient(connection, timer: timer) { results.append($0) }
+        client.begin(.rewrite, data: Data(), timeout: 360)
+        #expect(timer.seconds == 360)
+        timer.fire()
+        client.end(.text("late"))
+        client.end(nil)
+        #expect(results == [.failure(.timeout)])
+        let cancelled = CATClient(
+            NSXPCConnection(machServiceName: "com.coreai-samples.tests." + UUID().uuidString), timer: timer
+        ) {
+            results.append($0)
+        }
+        cancelled.begin(.classify, data: Data(), timeout: 120)
+        cancelled.end(nil)
+        cancelled.end(.category(.other))
+        timer.fire()
+        #expect(results == [.failure(.timeout)])
     }
 
     @Test("SDK4 Missing and corrupt bundles cannot be used or remove their source")

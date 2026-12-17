@@ -42,7 +42,7 @@ let models = CATModelLibrary(directory: URL.applicationSupportDirectory.appendin
 
 - `await models.status(.qwen)` は登録の状態を返します。実行部はロード前にもファイル一覧・ハッシュを検査します。
 - `try await models.install(.qwen, from: selectedFolder)` は配布されたモデルのフォルダを取り込みます。共有サービスの有効化は不要です。`try await models.importFromTools(.qwen)` は既存の CAT の資産から取り込む操作です。どちらも元を保持し、既に導入済みなら上書きしません。
-- `try await models.remove(.qwen)` は自分の管理する登録を消します。利用中なら失敗します。保持期限を過ぎてから再試行してください。対象は Qwen3.8 27B、JEV-27B、EmbeddingGemma 2 の既定の FP16 版です。対応する版は [モデルの一覧](../README.md) とリポジトリの固定カタログに従います。
+- `try await models.remove(.qwen)` は自分の管理する登録を消します。利用中なら失敗します。保持期限を過ぎてから再試行してください。対象は Qwen3.8 27B（4bit）、JEV-27B（uint4、ヘッドは FP32）、EmbeddingGemma 2（FP16）です。対応する版は [モデルの一覧](../README.md) とリポジトリの固定カタログに従います。
 
 アプリで依頼する際はサービスの署名識別子を指定します。
 
@@ -57,7 +57,7 @@ func editDraft(_ text: String, receive: @escaping CATClient.Completion) -> CATCl
 
 - `.shared` を選択すると、同じ Mac 上で有効な共有サービスに接続します。接続失敗時に他の実行先へ切り替えません。
 - `.rewrite` は `.text`、`.classify` は `.category`、`.embed` は `.vector` を返します。入力制限は [v1 仕様](local-tools.md) を参照してください。下書きの送信・採用は呼び出し側が管理します。
-- 完了はメインアクターで最大 1 回です。入力や署名の問題は同期的に返ることがあります。返り値を保持して中止時に呼ぶと、未完了の依頼を無効にし、以降の応答を破棄します。待機上限は 120 秒です。
+- 完了はメインアクターで最大 1 回です。入力や署名の問題は同期的に返ることがあります。返り値を保持して中止時に呼ぶと、未完了の依頼を無効にし、以降の応答を破棄します。待機上限は既定で 120 秒です。モデルの初期化に時間がかかる環境では、開始時の `timeout` 引数に秒数を指定します（1〜1,800 秒）。
 - 各サービスは同時に 1 件を処理し、約 90 秒だけモデルを再利用します。内蔵サービスと共有サービスの間でモデルの常駐状態は共有しません。
 
 ## 検証
