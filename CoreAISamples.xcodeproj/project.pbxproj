@@ -295,6 +295,7 @@
 		DCE66D2FAF6D9FA2A497652B /* ExtractionAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EA2799CC1E5E8999D2B1BF2 /* ExtractionAdapter.swift */; };
 		DCFC98E4D9AFD1434315C992 /* VideoSearchAssembly.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF81F5162AD3FDAA09A43D62 /* VideoSearchAssembly.swift */; };
 		DDBA6425E2C0E209563E3601 /* SpeechReferenceControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E8F067D0636EEF40E2268B3 /* SpeechReferenceControls.swift */; };
+		DDC56F8AB9D45A0EF71E0E95 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 002263F19853C66D47D63C6E /* Assets.xcassets */; };
 		DE30B496A41682B5CCA409F2 /* RAGSectionSelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26DF7E916EAD5535CC6F685 /* RAGSectionSelfTest.swift */; };
 		DE74F68D70A837AF63249EF6 /* TruckInspectionContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C42B3AF5F404AB36CA20D168 /* TruckInspectionContent.swift */; };
 		DFA0F3D009B4DB8BDD3F7377 /* ChronosUI in Frameworks */ = {isa = PBXBuildFile; productRef = 447A9B74F290BBBC5DEEAEE1 /* ChronosUI */; };
@@ -363,6 +364,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		002263F19853C66D47D63C6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		014DF817A58FB0A498F44C89 /* RAGStructuredRetrieval.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RAGStructuredRetrieval.swift; sourceTree = "<group>"; };
 		034C5FE3E899E783BF49E7CC /* Resources */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Resources; path = CoreAISamplesKit/Tests/ImageGenerationTests/Resources; sourceTree = SOURCE_ROOT; };
 		0477EBADA2061C5A4A49EFE4 /* LaunchArguments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchArguments.swift; sourceTree = "<group>"; };
@@ -1076,6 +1078,7 @@
 		E1FF09FDCFF94F36D65C1B48 /* iOS */ = {
 			isa = PBXGroup;
 			children = (
+				002263F19853C66D47D63C6E /* Assets.xcassets */,
 				148BF4ADF94AA3ECAAB30DB9 /* InspectionAudioCapture.swift */,
 				5752BFE3276EAB49C2ADF091 /* InspectionRecognition.swift */,
 				9042E52315E369A6C16890CE /* InspectionSpeaker.swift */,
@@ -1394,6 +1397,7 @@
 				91D6B7DDBEB329E6182572EB /* 03-omelette.png in Resources */,
 				12A056B3B5254C62FDED1BB3 /* 04-gratin.png in Resources */,
 				F1101368EE7D54AD1319058F /* 05-caprese.png in Resources */,
+				DDC56F8AB9D45A0EF71E0E95 /* Assets.xcassets in Resources */,
 				C4FD85E4241E785445844537 /* InfoPlist.xcstrings in Resources */,
 				54B5909D79374D80C9ED8EED /* Localizable.xcstrings in Resources */,
 				471225D89CAE5C851F105AE8 /* correction_words.json in Resources */,
@@ -1811,16 +1815,18 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "Config/CoreAISamples-iOS.entitlements";
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(COREAI_IOS_BUILD_NUMBER:default=1)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Info-iOS.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Core AI Demos";
+				INFOPLIST_KEY_CFBundleDisplayName = "Core AI Tools";
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Find the objects you name using on-device image analysis.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record reference voices and enter inspection answers by voice.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Recognize Japanese inspection answers on this device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1830,7 +1836,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "com.coreai-samples.DemoApp.ios";
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
@@ -1931,16 +1937,18 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "Config/CoreAISamples-iOS.entitlements";
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(COREAI_IOS_BUILD_NUMBER:default=1)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Info-iOS.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Core AI Demos";
+				INFOPLIST_KEY_CFBundleDisplayName = "Core AI Tools";
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Find the objects you name using on-device image analysis.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record reference voices and enter inspection answers by voice.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Recognize Japanese inspection answers on this device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1950,7 +1958,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "com.coreai-samples.DemoApp.ios";
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
