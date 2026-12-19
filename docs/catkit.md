@@ -17,7 +17,7 @@ Xcode の Add Package Dependencies に `https://github.com/oka-yuji/coreai-sampl
 
 ## 依頼する前に確認する
 
-`CATInput.byteLimit` は UTF-8 で 8,192 バイトです。`CATInput.isValid(_:)` は上限を超える文、空白・改行だけの文、双方向制御文字、タブ・改行・復帰以外の制御文字を含む文を拒否します。送信後も、受付時と推論の開始前に同じ検査を行います。モデルごとのトークン制限は別に適用されます。
+`CATInput.byteLimit` は UTF-8 で 8,192 バイトです。`CATInput.isValid(_:)` は上限を超える文、空白・改行だけの文、双方向制御文字、タブ・改行・復帰以外の制御文字を含む文を拒否します。`CATInput.containsInvalidCharacters(_:)` は長さや空白の条件を含めずに禁止文字だけを調べるため、入力欄で理由を分けて案内できます。送信後も、受付時と推論の開始前に同じ検査を行います。モデルごとのトークン制限は別に適用されます。
 
 ```swift
 import CATKit

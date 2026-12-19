@@ -2,7 +2,7 @@
   "version": 1,
   "rules": [
     {
-      "paths": ["CoreAISamples", "CoreAISamplesImageTests"],
+      "paths": ["CoreAISamples"],
       "packages": ["CoreAISamplesKit"],
       "build": {
         "project": "CoreAISamples.xcodeproj",
@@ -12,7 +12,12 @@
     },
     {
       "paths": ["CoreAISamplesKit/Sources"],
-      "packages": [".", "CoreAISamplesKit"]
+      "packages": [".", "CoreAISamplesKit"],
+      "build": {
+        "project": "CoreAISamples.xcodeproj",
+        "scheme": "CoreAISamples",
+        "destination": "platform=macOS"
+      }
     }
   ]
 }
