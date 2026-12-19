@@ -33,6 +33,6 @@ Use a user-domain `NSXPCConnection` to `com.coreai-samples.DemoApp.LocalTools`. 
 {"version":1,"operation":"rewrite","text":"Check the instructions. Do not modify files."}
 ```
 
-Require version 1 and status `ok` before using a result. Other statuses are `busy`, `unavailable`, `invalid`, `failed`, and `cancelled`. Input and draft output are limited to 8,192 UTF-8 bytes. The models have additional token limits. A rewrite that exhausts the output limit is rejected. A formatted draft still needs human review.
+Require version 1 and status `ok` before using a result. Other statuses are `busy`, `unavailable`, `invalid`, `failed`, and `cancelled`. Input and draft output are limited to 8,192 UTF-8 bytes. The client, listener and runtime use the same [input rules](catkit.md#依頼する前に確認する). The models have additional token limits. A rewrite that exhausts the output limit is rejected. A formatted draft still needs human review.
 
 For repeatable checks, run `swift test --package-path CoreAISamplesKit --force-resolved-versions --filter 'ToolSharingTests|ToolServerTests|LocalToolServiceTests|ExternalUseTests'`. For signed integration, pair the installed app with a signed client, check an unsupported operation and a mismatched server requirement, then use a synthetic draft for each prepared operation. Confirm that disconnection cancels the request and that the client handles an unavailable service after disabling integration.

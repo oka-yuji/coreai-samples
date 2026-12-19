@@ -5,6 +5,7 @@ import Foundation
 import FoundationModels
 import ModelLibraryFeature
 import ModelLibraryStorage
+import ToolContract
 
 enum LiveTools {
     static func load(_ tool: LocalTool, library: URL) async throws -> LocalToolService.Run {
@@ -79,12 +80,12 @@ enum LiveTools {
     }
 
     private static func classify(_ text: String, with model: TypedDecisionModel) async throws -> LocalToolResult {
-        let categories = ["question", "research", "implementation", "review", "other"]
+        let categories = ToolCategory.allCases
         let request = TypedDecisionRequest(
             state: text, question: "Which option best describes the user's main request?", kind: .choice,
-            options: ["Question or advice", "Research", "Implement or change", "Review", "Other or ambiguous"])
+            options: categories.map(\.option))
         let result = try await model.decide(request)
         guard categories.indices.contains(result.top) else { throw LocalToolFailure.failed }
-        return .category(categories[result.top])
+        return .category(categories[result.top].rawValue)
     }
 }

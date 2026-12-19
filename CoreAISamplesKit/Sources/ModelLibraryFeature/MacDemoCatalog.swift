@@ -1,3 +1,5 @@
+import ToolContract
+
 public enum MacDemoCatalog {
     public static func make(
         searchTerms: [String: [String]] = [:], speechArtifact: ModelArtifact, voxcpmArtifact: ModelArtifact,
@@ -37,13 +39,13 @@ public enum MacDemoCatalog {
         return try ModelCatalog(
             models: [
                 model(
-                    "qwen3.8-27b", "Qwen3.8 27B", "Language Model", [qwenArtifact],
+                    ToolModel.qwen.rawValue, ToolModel.qwen.name, "Language Model", [qwenArtifact],
                     ["chat"]),
                 model(
                     "clef-flash-9b", "Clef-Flash 9B", "Document Classification",
                     [clefArtifact], ["decide", "recipes"]),
                 model(
-                    "embeddinggemma2", "EmbeddingGemma 2", "Multimodal Embedding", embedding,
+                    ToolModel.embedding.rawValue, ToolModel.embedding.name, "Multimodal Embedding", embedding,
                     ["image-search", "video-search", SpokenSearchCatalog.selection.demoID]),
                 model(
                     "gliner2.5-multi", "GLiNER2.5-multi", "Information Extraction",
