@@ -22,6 +22,17 @@ struct ToolServerTests {
         #expect(reply["value"] as? String == "draft")
     }
 
+    @Test("SDK-1 Direct requests obey the UTF-8 and character limits before they enter the queue")
+    func requestText() throws {
+        let full = String(repeating: "\u{1F34E}", count: 2048)
+        for (text, accepted) in [
+            (full, true), (full + "a", false), ("  ", false), ("a\u{2066}b", false), ("a\0b", false),
+        ] {
+            let data = try JSONSerialization.data(withJSONObject: ["version": 1, "operation": "rewrite", "text": text])
+            #expect((ToolMessage.request(data) != nil) == accepted)
+        }
+    }
+
     @Test("UI3 A disconnect cancels a suspended operation and the next connection can work")
     func cancellation() async throws {
         let (started, signal) = AsyncStream.makeStream(of: Bool.self)

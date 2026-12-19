@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "paths": ["CoreAISamples", "CoreAISamplesImageTests"],
+      "packages": ["CoreAISamplesKit"],
+      "build": {
+        "project": "CoreAISamples.xcodeproj",
+        "scheme": "CoreAISamples",
+        "destination": "platform=macOS"
+      }
+    },
+    {
+      "paths": ["CoreAISamplesKit/Sources"],
+      "packages": [".", "CoreAISamplesKit"]
+    }
+  ]
+}

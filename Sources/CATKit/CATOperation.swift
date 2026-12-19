@@ -1,3 +1,3 @@
-public enum CATOperation: String, Sendable {
-    case rewrite, classify, embed
-}
+import ToolContract
+
+public typealias CATOperation = ToolOperation

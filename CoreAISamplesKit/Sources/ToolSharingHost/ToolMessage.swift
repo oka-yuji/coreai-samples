@@ -1,12 +1,11 @@
 import Foundation
+import ToolContract
 
 public enum ToolMessage {
     static func request(_ data: Data) -> ToolInput? {
         guard data.count <= 65_536,
             let request = try? JSONDecoder().decode(ToolInput.self, from: data),
-            request.version == 1, ["rewrite", "classify", "embed"].contains(request.operation),
-            request.text.utf8.count <= 8192,
-            !request.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            request.version == 1, ToolOperation(rawValue: request.operation) != nil, ToolText.isValid(request.text)
         else { return nil }
         return request
     }

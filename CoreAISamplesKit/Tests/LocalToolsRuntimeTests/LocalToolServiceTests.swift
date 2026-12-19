@@ -32,7 +32,9 @@ struct LocalToolServiceTests {
     @Test("RT1 Input checks run before loading any model")
     func input() async {
         let service = LocalToolService { _ in throw LocalToolFailure.unavailable }
-        for text in [" ", "\0", String(repeating: "x", count: 8193)] {
+        let full = String(repeating: "\u{1F34E}", count: 2048)
+        #expect(await service.handle(.rewrite, text: full) == .failure(.unavailable))
+        for text in [" ", "\0", "a\u{202E}b", full + "a", String(repeating: "x", count: 8193)] {
             #expect(await service.handle(.rewrite, text: text) == .failure(.invalid))
         }
         #expect(await service.handle(.classify, text: "hello") == .failure(.unavailable))

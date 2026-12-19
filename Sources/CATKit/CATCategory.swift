@@ -1,3 +1,3 @@
-public enum CATCategory: String, Sendable {
-    case question, research, implementation, review, other
-}
+import ToolContract
+
+public typealias CATCategory = ToolCategory
