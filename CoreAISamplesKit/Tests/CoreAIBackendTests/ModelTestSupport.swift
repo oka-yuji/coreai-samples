@@ -121,7 +121,10 @@ func cancelAfterFirstFragment(
     let base = session.transcript.count
     func finishExecution() async {
         if executionStarted() {
-            await withTaskCancellationShield { await waitUntilFinished() }
+            await withTaskCancellationShield {
+                await waitUntilFinished()
+                await waitForResponseEnd(session)
+            }
         }
     }
     let signal = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingOldest(1))
@@ -152,7 +155,6 @@ func cancelAfterFirstFragment(
             _ = await consumer.result
             await finishExecution()
             finished = true
-            await waitUntil { !session.isResponding }
             observer.cancel()
             await observer.value
             try Task.checkCancellation()
@@ -170,6 +172,24 @@ func cancelAfterFirstFragment(
         observer.cancel()
         signal.continuation.finish()
     }
+}
+
+private func waitForResponseEnd(_ session: LanguageModelSession) async {
+    guard session.isResponding else { return }
+    let deadline = ContinuousClock.now + .seconds(2)
+    let ended = await withTaskGroup(of: Bool.self) { group in
+        group.addTask {
+            await waitUntil { !session.isResponding }
+            return !session.isResponding
+        }
+        group.addTask {
+            try? await ContinuousClock().sleep(until: deadline)
+            return false
+        }
+        defer { group.cancelAll() }
+        return await group.next() == true
+    }
+    #expect(ended, "The session did not finish responding after the executor stopped")
 }
 
 func waitUntil(_ condition: () -> Bool) async {
