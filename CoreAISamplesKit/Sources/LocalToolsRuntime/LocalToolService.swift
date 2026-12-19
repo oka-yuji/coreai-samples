@@ -1,15 +1,14 @@
 import Foundation
+import ToolContract
 
 public enum LocalTool: String, Sendable {
-    case rewrite
-    case classify
-    case embed
+    case rewrite, classify, embed
 
     var modelID: String {
         switch self {
-        case .rewrite: "qwen3.8-27b"
-        case .classify: "jev-27b"
-        case .embed: "embeddinggemma2"
+        case .rewrite: ToolOperation.rewrite.modelID
+        case .classify: ToolOperation.classify.modelID
+        case .embed: ToolOperation.embed.modelID
         }
     }
 }
@@ -82,11 +81,5 @@ public actor LocalToolService {
         loaded = nil
     }
 
-    static func valid(_ text: String) -> Bool {
-        text.utf8.count <= 8192 && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !text.unicodeScalars.contains {
-                ($0.properties.generalCategory == .control && ![9, 10, 13].contains($0.value))
-                    || $0.properties.isBidiControl
-            }
-    }
+    static func valid(_ text: String) -> Bool { ToolText.isValid(text) }
 }

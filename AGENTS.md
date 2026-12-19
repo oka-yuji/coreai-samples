@@ -14,6 +14,9 @@
 
 ## Swift 規約
 
+- `.swift-checks.json` は Mac アプリで使うソースと、両パッケージで共有するソースの検証対象を宣言する。新しいアプリのソースや共有ターゲットを追加する場合は、対象を照合してこの一覧も更新する。
+- `CoreAISamples/iOS/`、`CoreAISamples/Demos/Speech/SpeechReferenceControls.swift`、`CoreAISamplesImageTests/` などの iOS 専用ファイルや共有ファイルの iOS 側に変更があるときは、親の統合検証で該当する iOS のビルド・試験を別途行う。Irodori の入力ライブラリは実機向けに作るため、アプリのビルドには [実機向けの手順](docs/demo-app.md) を使う。Mac のビルド成功を iOS の検証結果に含めない。
+
 - 規約は `~/claude-config/conventions/swift/`(`architecture.md`、`testing.md`)。このリポジトリでの上書きは、下の「規約との差分」に書く。
 - PR の前に、次をすべて通す:
 
