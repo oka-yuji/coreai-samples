@@ -1,8 +1,8 @@
-public enum ToolOperation: String, Sendable {
+package enum ToolOperation: String, Sendable {
     case rewrite, classify, embed
 
-    public var modelID: String { model.rawValue }
-    public var modelName: String { model.name }
+    package var modelID: String { model.rawValue }
+    package var modelName: String { model.name }
 
     private var model: ToolModel {
         switch self {

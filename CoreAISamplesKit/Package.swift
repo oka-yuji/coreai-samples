@@ -105,7 +105,9 @@ let package = Package(
                 "ToolContract",
             ],
             swiftSettings: speechSettings),
-        .testTarget(name: "LocalToolsRuntimeTests", dependencies: ["LocalToolsRuntime"], swiftSettings: speechSettings),
+        .testTarget(
+            name: "LocalToolsRuntimeTests", dependencies: ["LocalToolsRuntime"],
+            swiftSettings: speechSettings + [.enableUpcomingFeature("MemberImportVisibility")]),
         .target(name: "ForecastFeature", dependencies: ["ChronosCore", "FeatureStore"], swiftSettings: speechSettings),
         .target(
             name: "ForecastRuntime",

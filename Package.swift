@@ -41,8 +41,9 @@ let package = Package(
         .target(
             name: "CATKitRuntime", dependencies: ["LocalToolsRuntime", "ToolSharingHost"], swiftSettings: settings),
         .testTarget(
-            name: "CATKitTests", dependencies: ["CATKit", "CATKitModels", "CATKitRuntime", "ToolSharingHost"],
-            swiftSettings: settings),
+            name: "CATKitTests",
+            dependencies: ["CATKit", "CATKitModels", "CATKitRuntime", "ToolSharingHost", "ToolContract"],
+            swiftSettings: settings + [.enableUpcomingFeature("MemberImportVisibility")]),
         .testTarget(
             name: "FeatureStoreTests", dependencies: ["FeatureStore"], path: "CoreAISamplesKit/Tests/FeatureStoreTests",
             swiftSettings: settings),

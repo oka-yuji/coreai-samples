@@ -1,4 +1,4 @@
-public enum ToolCategory: String, Sendable, CaseIterable {
+package enum ToolCategory: String, Sendable, CaseIterable {
     case question, research, implementation, review, other
 
     package var option: String {

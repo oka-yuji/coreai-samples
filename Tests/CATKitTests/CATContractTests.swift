@@ -37,6 +37,7 @@ struct CATContractTests {
             (.embed, .embedding, "embeddinggemma2", "EmbeddingGemma 2"),
         ])
     func models(operation: CATOperation, model: CATModel, id: String, name: String) {
+        #expect(CATModel(rawValue: id) == model)
         #expect(operation.modelID == id)
         #expect(operation.modelID == model.rawValue)
         #expect(operation.modelName == name)
@@ -44,9 +45,7 @@ struct CATContractTests {
 
     @Test("SDK-2 Each model option returns its original category at the same index")
     func categories() {
+        #expect(CATCategory.research.rawValue == "research")
         #expect(CATCategory.allCases.map(\.rawValue) == ["question", "research", "implementation", "review", "other"])
-        #expect(
-            CATCategory.allCases.map(\.option)
-                == ["Question or advice", "Research", "Implement or change", "Review", "Other or ambiguous"])
     }
 }

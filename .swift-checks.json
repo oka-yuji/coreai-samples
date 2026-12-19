@@ -68,6 +68,15 @@
         "scheme": "CoreAISamples",
         "destination": "platform=macOS"
       }
+    },
+    {
+      "paths": [
+        "CoreAISamplesKit/Tests/FeatureStoreTests"
+      ],
+      "packages": [
+        ".",
+        "CoreAISamplesKit"
+      ]
     }
   ]
 }
