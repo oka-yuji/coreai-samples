@@ -37,6 +37,7 @@ targets:
       - path: CoreAISamples
         excludes:
           - Resources/InfoPlist.xcstrings
+          - iOS/Assets.xcassets
       - path: Config/Mac/InfoPlist.xcstrings
       - path: Config/Mac/com.coreai-samples.DemoApp.LocalTools.plist
         buildPhase:
@@ -163,6 +164,9 @@ targets:
     info:
       path: Config/Info-iOS.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
         UIFileSharingEnabled: true
     deploymentTarget: "27.0"
     sources:
@@ -279,15 +283,18 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.coreai-samples.DemoApp.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_ENTITLEMENTS: Config/CoreAISamples-iOS.entitlements
         MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        CURRENT_PROJECT_VERSION: "$(COREAI_IOS_BUILD_NUMBER:default=1)"
         SWIFT_VERSION: "6.0"
         IPHONEOS_DEPLOYMENT_TARGET: "27.0"
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: "YES"
-        INFOPLIST_KEY_CFBundleDisplayName: Core AI Demos
+        INFOPLIST_KEY_CFBundleDisplayName: Core AI Tools
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_NSCameraUsageDescription: "Find the objects you name using on-device image analysis."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Record reference voices and enter inspection answers by voice."
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Recognize Japanese inspection answers on this device."
