@@ -95,15 +95,19 @@ let package = Package(
         .package(url: "https://github.com/swiftlang/swift-markdown.git", exact: "0.9.0"),
     ],
     targets: [
-        .target(name: "ToolSharingHost", swiftSettings: speechSettings),
+        .target(name: "ToolContract", swiftSettings: speechSettings),
+        .target(name: "ToolSharingHost", dependencies: ["ToolContract"], swiftSettings: speechSettings),
         .testTarget(name: "ToolSharingHostTests", dependencies: ["ToolSharingHost"], swiftSettings: speechSettings),
         .target(
             name: "LocalToolsRuntime",
             dependencies: [
                 "CoreAIBackend", "EmbeddingCore", "EmbeddingRuntime", "ModelLibraryFeature", "ModelLibraryStorage",
+                "ToolContract",
             ],
             swiftSettings: speechSettings),
-        .testTarget(name: "LocalToolsRuntimeTests", dependencies: ["LocalToolsRuntime"], swiftSettings: speechSettings),
+        .testTarget(
+            name: "LocalToolsRuntimeTests", dependencies: ["LocalToolsRuntime"],
+            swiftSettings: speechSettings + [.enableUpcomingFeature("MemberImportVisibility")]),
         .target(name: "ForecastFeature", dependencies: ["ChronosCore", "FeatureStore"], swiftSettings: speechSettings),
         .target(
             name: "ForecastRuntime",
@@ -229,7 +233,8 @@ let package = Package(
         .target(
             name: "ModelLibraryUI", dependencies: ["ModelLibraryFeature", "FeatureStore"],
             resources: [.process("Resources")], swiftSettings: speechSettings + [.defaultIsolation(MainActor.self)]),
-        .target(name: "ModelLibraryFeature", dependencies: ["FeatureStore"], swiftSettings: speechSettings),
+        .target(
+            name: "ModelLibraryFeature", dependencies: ["FeatureStore", "ToolContract"], swiftSettings: speechSettings),
         .testTarget(
             name: "ModelLibraryTests", dependencies: ["ModelLibraryFeature", "ModelLibraryUI", "FeatureStore"],
             resources: [.copy("Resources")], swiftSettings: speechSettings),

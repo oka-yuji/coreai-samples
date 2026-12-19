@@ -29,13 +29,18 @@ struct LocalToolServiceTests {
         #expect(await service.handle(.rewrite, text: "retry") == .text("retry"))
     }
 
-    @Test("RT1 Input checks run before loading any model")
-    func input() async {
+    @Test(
+        "RT1 Input checks run before loading any model",
+        arguments: [
+            ("\u{1F34E}", 2048, "", true), ("\u{1F34E}", 2048, "a", false), ("x", 8193, "", false),
+            (" ", 1, "", false), ("\0", 1, "", false), ("a\u{202E}b", 1, "", false), ("hello", 1, "", true),
+        ])
+    func input(symbol: String, count: Int, suffix: String, accepted: Bool) async {
         let service = LocalToolService { _ in throw LocalToolFailure.unavailable }
-        for text in [" ", "\0", String(repeating: "x", count: 8193)] {
-            #expect(await service.handle(.rewrite, text: text) == .failure(.invalid))
-        }
-        #expect(await service.handle(.classify, text: "hello") == .failure(.unavailable))
+        let text = String(repeating: symbol, count: count) + suffix
+        let expected = LocalToolResult.failure(accepted ? .unavailable : .invalid)
+        #expect(await service.handle(.rewrite, text: text) == expected)
+        #expect(await service.handle(.classify, text: text) == expected)
     }
 
     @Test("RT1 The live service requires registered resources for every operation")

@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "paths": [
+        "CoreAISamples/DemoAppMain.swift",
+        "CoreAISamples/DemoNavigator.swift",
+        "CoreAISamples/DemoRootView.swift",
+        "CoreAISamples/Demos/Agent",
+        "CoreAISamples/Demos/Chat",
+        "CoreAISamples/Demos/Conversation",
+        "CoreAISamples/Demos/Decide",
+        "CoreAISamples/Demos/Extract",
+        "CoreAISamples/Demos/ImageGeneration",
+        "CoreAISamples/Demos/ImageSearch",
+        "CoreAISamples/Demos/ModelManager",
+        "CoreAISamples/Demos/OCR",
+        "CoreAISamples/Demos/Products",
+        "CoreAISamples/Demos/Receipts",
+        "CoreAISamples/Demos/Recipes",
+        "CoreAISamples/Demos/Speech/SpeechAssembly.swift",
+        "CoreAISamples/Demos/Speech/SpeechExport.swift",
+        "CoreAISamples/Demos/Speech/SpeechForm.swift",
+        "CoreAISamples/Demos/Speech/SpeechView.swift",
+        "CoreAISamples/Demos/SpokenSearch",
+        "CoreAISamples/Demos/VideoSearch",
+        "CoreAISamples/Diagnostics",
+        "CoreAISamples/GUIDriver+PreparedCopy.swift",
+        "CoreAISamples/GUIDriver.swift",
+        "CoreAISamples/LaunchArguments.swift",
+        "CoreAISamples/Localization",
+        "CoreAISamples/MetricsLog.swift",
+        "CoreAISamples/ToolRegistration.swift",
+        "CoreAISamples/ToolSharingSettings.swift"
+      ],
+      "packages": [
+        "CoreAISamplesKit"
+      ],
+      "build": {
+        "project": "CoreAISamples.xcodeproj",
+        "scheme": "CoreAISamples",
+        "destination": "platform=macOS"
+      }
+    },
+    {
+      "paths": [
+        "CoreAISamplesKit/Sources/CoreAIBackend",
+        "CoreAISamplesKit/Sources/EmbeddingCore",
+        "CoreAISamplesKit/Sources/EmbeddingRuntime",
+        "CoreAISamplesKit/Sources/FeatureStore",
+        "CoreAISamplesKit/Sources/GLiNERCore",
+        "CoreAISamplesKit/Sources/GLiNERRuntime",
+        "CoreAISamplesKit/Sources/ImageGenerationCore",
+        "CoreAISamplesKit/Sources/LocalToolsRuntime",
+        "CoreAISamplesKit/Sources/ModelLibraryFeature",
+        "CoreAISamplesKit/Sources/ModelLibraryStorage",
+        "CoreAISamplesKit/Sources/SpeechAssets",
+        "CoreAISamplesKit/Sources/SpeechCore",
+        "CoreAISamplesKit/Sources/ToolContract",
+        "CoreAISamplesKit/Sources/ToolSharingHost"
+      ],
+      "packages": [
+        ".",
+        "CoreAISamplesKit"
+      ],
+      "build": {
+        "project": "CoreAISamples.xcodeproj",
+        "scheme": "CoreAISamples",
+        "destination": "platform=macOS"
+      }
+    },
+    {
+      "paths": [
+        "CoreAISamplesKit/Tests/FeatureStoreTests"
+      ],
+      "packages": [
+        ".",
+        "CoreAISamplesKit"
+      ]
+    }
+  ]
+}

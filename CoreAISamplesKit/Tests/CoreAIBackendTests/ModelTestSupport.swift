@@ -119,9 +119,11 @@ func cancelAfterFirstFragment(
     waitUntilFinished: @Sendable () async -> Void
 ) async throws -> String {
     let base = session.transcript.count
-    func finishExecution() async {
-        if executionStarted() {
-            await withTaskCancellationShield { await waitUntilFinished() }
+    func finishExecution() async -> Bool {
+        guard executionStarted() else { return true }
+        return await withTaskCancellationShield {
+            await waitUntilFinished()
+            return await waitForResponseEnd(session)
         }
     }
     let signal = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingOldest(1))
@@ -150,18 +152,24 @@ func cancelAfterFirstFragment(
             try await beforeCancellation(fragment)
             consumer.cancel()
             _ = await consumer.result
-            await finishExecution()
+            let ended = await finishExecution()
             finished = true
-            await waitUntil { !session.isResponding }
             observer.cancel()
             await observer.value
-            try Task.checkCancellation()
+            if Task.isCancelled {
+                #expect(ended, "The session remained active after parent cancellation")
+                throw CancellationError()
+            }
+            try #require(ended, "The session did not finish responding after the executor stopped")
             return responseText(in: session.transcript, after: base)
         } catch {
             consumer.cancel()
             observer.cancel()
             _ = await consumer.result
-            if !finished { await finishExecution() }
+            if !finished {
+                let ended = await finishExecution()
+                #expect(ended, "The session remained active after failure")
+            }
             await observer.value
             throw error
         }
@@ -169,6 +177,23 @@ func cancelAfterFirstFragment(
         consumer.cancel()
         observer.cancel()
         signal.continuation.finish()
+    }
+}
+
+private func waitForResponseEnd(_ session: LanguageModelSession) async -> Bool {
+    guard session.isResponding else { return true }
+    let deadline = ContinuousClock.now + .seconds(2)
+    return await withTaskGroup(of: Bool.self) { group in
+        group.addTask {
+            await waitUntil { !session.isResponding }
+            return !session.isResponding
+        }
+        group.addTask {
+            try? await ContinuousClock().sleep(until: deadline)
+            return false
+        }
+        defer { group.cancelAll() }
+        return await group.next() == true
     }
 }
 

@@ -4,10 +4,11 @@
 
 - 統合先: main
 - マージ: AI
-- main 自動公開: あり（本人用内部配信の有効化後）。Xcode Cloud の `Owner - Internal TestFlight` は `main` だけを対象に `CoreAISamples-iOS` を内部テスト専用でアーカイブする。配信先は `Core AI Tools`（`com.coreai-samples.DemoApp.ios`）の本人だけの内部グループ `Core AI Tools Owner`。初回は配信担当者がレビュー済みの準備処理、アプリ、配信先を照合してから有効にする。外部テストや App Store 公開は含まない。
+- main 自動公開: あり（本人用内部配信の設定後）。Mac 版は配布担当 Mac で [非公開配信](docs/mac-owner-distribution.md) を有効にした場合に限り、同一リポジトリのマージ済み PR と照合したアプリの変更を署名・公証して本人専用の非公開リポジトリへ配布する。この変更の取り込みだけでは自動配信は始まらない。Xcode Cloud の `Owner - Internal TestFlight` は `main` だけを対象に `CoreAISamples-iOS` を内部テスト専用でアーカイブする。配信先は `Core AI Tools`（`com.coreai-samples.DemoApp.ios`）の本人だけの内部グループ `Core AI Tools Owner`。初回は配信担当者がレビュー済みの準備処理、アプリ、配信先を照合してから有効にする。外部テストや App Store 公開は含まない。公開リポジトリには署名情報、配布先の設定、本人用のビルドを置かない。
 
-## iOS 内部配信の検査
+## 内部配信の検査
 
+- Mac 版の配信・更新処理を変更したら、PR 前に `/usr/bin/python3 -I -B -m unittest discover -s Tools/OwnerDistribution -p 'test_*.py' -v` を実行する。初回移行時はアプリ本体と共有サービスの署名条件、実際の連携、モデルの引き継ぎを確かめる。
 - プロジェクト構成、アイコン、署名設定、クラウド準備処理を変更したら、PR 前に `/usr/bin/python3 -I -B -m unittest discover -s Tools/CloudArchive -p 'test_*.py' -v` と[アーカイブの検査](docs/ios-internal.md)を行う。アーカイブの成功と、本人用グループでの配信開始を別々に確認する。
 
 ## CATKit
@@ -17,6 +18,9 @@
 - 署名済みの Mac での組み込み検証は [CATKit](docs/catkit.md) を参照する。実モデルを読む場合は下記の重いジョブのロックを取得する。
 
 ## Swift 規約
+
+- `.swift-checks.json` は Mac アプリで使うソースと、両パッケージで共有するソースの検証対象を宣言する。新しいアプリのソースや共有ターゲットを追加する場合は、対象を照合してこの一覧も更新する。
+- `CoreAISamples/iOS/`、`CoreAISamples/Demos/Speech/SpeechReferenceControls.swift`、`CoreAISamplesImageTests/` などの iOS 専用ファイルや共有ファイルの iOS 側に変更があるときは、親の統合検証で該当する iOS のビルド・試験を別途行う。Irodori の入力ライブラリは実機向けに作るため、アプリのビルドには [実機向けの手順](docs/demo-app.md) を使う。Mac のビルド成功を iOS の検証結果に含めない。
 
 - 規約は `~/claude-config/conventions/swift/`(`architecture.md`、`testing.md`)。このリポジトリでの上書きは、下の「規約との差分」に書く。
 - PR の前に、次をすべて通す:

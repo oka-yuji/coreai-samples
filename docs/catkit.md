@@ -1,6 +1,6 @@
 # CATKit
 
-[Core AI Tools](../README.md) と同じエンジンを使う macOS 27 以降の Swift パッケージです。リポジトリのルートに独自のマニフェストと依存の固定版があります。アプリのターゲット、画面、変換用 Python、音声用 Rust、別のチェックアウトは不要です。重みは配布物に含みません。
+[Core AI Tools](../README.md) と同じエンジンを macOS 27 以降で使う Swift パッケージです。状態管理の `FeatureStore` は iOS 27 以降でも利用できます。リポジトリのルートに独自のマニフェストと依存の固定版があります。アプリのターゲット、画面、変換用 Python、音声用 Rust、別のチェックアウトは不要です。重みは配布物に含みません。
 
 ## 取り込み
 
@@ -8,11 +8,30 @@ Xcode の Add Package Dependencies に `https://github.com/oka-yuji/coreai-sampl
 
 | Product | Target | 主な役割 |
 | --- | --- | --- |
-| `CATKit` | アプリ | 操作の送信、署名と応答の検査、取消 |
+| `CATKit` | Mac アプリ | 入力の検査、モデル名の取得、操作の送信、署名と応答の検査、取消 |
 | `CATKitModels` | モデル管理を行うアプリ | 選んだローカルフォルダの検査、取り込み、登録と削除。画面の状態と非同期操作を管理する FeatureStore も利用可能 |
 | `CATKitRuntime` | 同梱する XPC Service | 自分のライブラリで Core AI を実行 |
+| `FeatureStore` | iOS・Mac アプリ | 状態管理の `Feature`、`Command`、`Store` のみ |
 
 共有だけを使う場合は `CATKit` を選びます。CAT をインストールして [アプリ連携](local-tools.md) を有効にします。内蔵方式では同じチームで署名したサービスをアプリの Contents/XPCServices に入れます。CAT アプリのインストールや登録は不要です。
+
+## 依頼する前に確認する
+
+`CATInput.byteLimit` は UTF-8 で 8,192 バイトです。`CATInput.isValid(_:)` は上限を超える文、空白・改行だけの文、双方向制御文字、タブ・改行・復帰以外の制御文字を含む文を拒否します。`CATInput.containsInvalidCharacters(_:)` は長さや空白の条件を含めずに禁止文字だけを調べるため、入力欄で理由を分けて案内できます。送信後も、受付時と推論の開始前に同じ検査を行います。モデルごとのトークン制限は別に適用されます。
+
+```swift
+import CATKit
+
+func draftInfo(_ text: String, for operation: CATOperation) -> (name: String, canSubmit: Bool) {
+    (operation.modelName, CATInput.isValid(text))
+}
+```
+
+`modelName` は案内用の表示名、`modelID` はカタログの識別子です。どちらもモデルの導入状態や接続の可否を問い合わせません。`CATCategory.allCases` で分類の候補を列挙できます。
+
+## 状態管理だけを使う
+
+アプリのターゲットの依存に `.product(name: "FeatureStore", package: "coreai-samples")` を指定し、`import FeatureStore` で使います。この製品のターゲットには他のパッケージへの依存がありません。Mac の推論エンジンや XPC サービスをビルドせずに、既存の [Store](../CoreAISamplesKit/Sources/FeatureStore/Store.swift) を利用できます。
 
 ## 組み込み例
 
@@ -65,5 +84,7 @@ func editDraft(_ text: String, receive: @escaping CATClient.Completion) -> CATCl
 ルートで `swift test --force-resolved-versions` と `swift build -c release --force-resolved-versions` を実行します。重みがなくても実行可能です。別のアプリで検査する際は、最初に未導入時のエラーを確かめます。重いジョブのロックを取って試験専用の保存先に各モデルを取り込み、合成文で分類・編集・埋め込みを照合します。終了後は利用アプリの試験用の登録だけを削除し、元のモデルを保持します。
 
 ## English quick start
+
+On iOS 27 and macOS 27, select the standalone `FeatureStore` product for state management. Its target has no dependencies. The inference products require macOS 27. Use `CATInput.byteLimit` and `CATInput.isValid(_:)` to check drafts before submission. `CATOperation.modelName` and `modelID` describe the expected model without loading it.
 
 Pin a reviewed revision of this repository in SwiftPM. Link CATKit into the client. Choose the shared service to use the existing installation, or link CATKitModels into the app and CATKitRuntime into its own signed XPC service. The examples above show the entry point and the client call. Use the same dedicated library directory for both app and service. Model installation is explicit. Nothing is downloaded by these APIs.

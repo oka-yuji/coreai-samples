@@ -1,5 +1,7 @@
+import ToolContract
+
 public enum ReceiptDemoCatalog {
-    public static let selection = DemoSelection(modelID: "jev-27b", demoID: "receipt-desk")
+    public static let selection = DemoSelection(modelID: ToolModel.jev.rawValue, demoID: "receipt-desk")
 
     public static func make(artifact: ModelArtifact) throws -> ModelCatalog {
         try ModelCatalog(models: [model(artifact: artifact)], demos: [demo])
@@ -13,7 +15,7 @@ public enum ReceiptDemoCatalog {
 
     static func model(artifact: ModelArtifact) -> LibraryModel {
         LibraryModel(
-            id: selection.modelID, name: "JEV-27B", category: "Receipt Classification", architecture: "27B",
+            id: selection.modelID, name: ToolModel.jev.name, category: "Receipt Classification", architecture: "27B",
             searchTerms: ["receipt", "expense", "JEV"], artifacts: [artifact], defaultArtifactID: artifact.id,
             platforms: [.macOS], demos: [ModelDemoLink(demoID: selection.demoID, platforms: [.macOS])])
     }

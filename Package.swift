@@ -22,8 +22,9 @@ func component(
 let package = Package(
     name: "CATKit",
     defaultLocalization: "en",
-    platforms: [.macOS("27.0")],
+    platforms: [.macOS("27.0"), .iOS("27.0")],
     products: [
+        .library(name: "FeatureStore", targets: ["FeatureStore"]),
         .library(name: "CATKit", targets: ["CATKit"]),
         .library(name: "CATKitModels", targets: ["CATKitModels", "FeatureStore"]),
         .library(name: "CATKitRuntime", targets: ["CATKitRuntime"]),
@@ -33,15 +34,21 @@ let package = Package(
         .package(url: "https://github.com/huggingface/swift-jinja.git", exact: "2.5.1"),
     ],
     targets: [
-        .target(name: "CATKit", dependencies: ["ToolSharingHost"], swiftSettings: settings),
+        .target(name: "CATKit", dependencies: ["ToolContract", "ToolSharingHost"], swiftSettings: settings),
         .target(
-            name: "CATKitModels", dependencies: ["ModelLibraryFeature", "ModelLibraryStorage"], swiftSettings: settings),
+            name: "CATKitModels", dependencies: ["ToolContract", "ModelLibraryFeature", "ModelLibraryStorage"],
+            swiftSettings: settings),
         .target(
             name: "CATKitRuntime", dependencies: ["LocalToolsRuntime", "ToolSharingHost"], swiftSettings: settings),
         .testTarget(
-            name: "CATKitTests", dependencies: ["CATKit", "CATKitModels", "CATKitRuntime", "ToolSharingHost"],
+            name: "CATKitTests",
+            dependencies: ["CATKit", "CATKitModels", "CATKitRuntime", "ToolSharingHost", "ToolContract"],
+            swiftSettings: settings + [.enableUpcomingFeature("MemberImportVisibility")]),
+        .testTarget(
+            name: "FeatureStoreTests", dependencies: ["FeatureStore"], path: "CoreAISamplesKit/Tests/FeatureStoreTests",
             swiftSettings: settings),
-        component("ToolSharingHost"),
+        component("ToolContract"),
+        component("ToolSharingHost", ["ToolContract"]),
         .target(
             name: "CoreAIBackend", dependencies: tokenizers + [.product(name: "Jinja", package: "swift-jinja")],
             path: core + "CoreAIBackend", resources: [.process("Resources")]),
@@ -53,13 +60,16 @@ let package = Package(
         component("ImageGenerationCore"),
         component("SpeechCore"),
         component("SpeechAssets", ["SpeechCore"], resources: true),
-        component("ModelLibraryFeature", ["FeatureStore"]),
+        component("ModelLibraryFeature", ["FeatureStore", "ToolContract"]),
         component(
             "ModelLibraryStorage",
             ["ModelLibraryFeature", "GLiNERRuntime", "EmbeddingRuntime", "ImageGenerationCore", "SpeechAssets"],
             resources: true),
         component(
             "LocalToolsRuntime",
-            ["CoreAIBackend", "EmbeddingCore", "EmbeddingRuntime", "ModelLibraryFeature", "ModelLibraryStorage"]),
+            [
+                "CoreAIBackend", "EmbeddingCore", "EmbeddingRuntime", "ModelLibraryFeature", "ModelLibraryStorage",
+                "ToolContract",
+            ]),
     ]
 )
