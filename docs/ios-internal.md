@@ -23,10 +23,10 @@ main に入った iOS 版 Core AI Tools を Xcode Cloud でアーカイブし、
 Xcode Cloud は clone の後に `ci_scripts/ci_post_clone.sh` を実行します。
 
 1. `CI_XCODE_SCHEME` が `CoreAISamples-iOS` でなければ、何も変更せずに終わります。別のスキームのワークフローと手元での実行が該当します。
-2. `CI_BUNDLE_ID` が `com.coreai-samples.DemoApp.ios`、`CI_TEAM_ID` が 10 文字のチーム ID、`CI_BUILD_NUMBER` が 2 以上の整数であることを確かめます。どれかが違えば、取得の前に失敗します。
+2. `CI_BUNDLE_ID` が `com.coreai-samples.DemoApp.ios`、`CI_BUILD_NUMBER` が 2 以上の整数であることを確かめます。どちらかが違えば、取得の前に失敗します。`CI_TEAM_ID` は 10 文字のチーム ID（英大文字と数字）のときだけ、チームとして使います。`CI_XCODE_CLOUD` が `TRUE`（大文字と小文字を区別しません）か `1` の Xcode Cloud の実行で、`CI_TEAM_ID` が無いか 10 文字のチーム ID でなければ、その値を使わずに、チームの選択を Xcode Cloud の自動署名に任せます。それ以外の環境では、従来どおり取得の前に失敗します。
 3. Rust 1.96.0 の `rustc`・`cargo` と、`aarch64-apple-darwin`・`aarch64-apple-ios` の標準ライブラリを、static.rust-lang.org の 2026-05-28 の配布から取得します。`ci_scripts/rust-toolchain.sha256` の SHA-256（1.96.0 のチャンネルマニフェストの `xz_hash`）とすべて一致したときだけ、`~/.cargo` に展開します。1 つでも一致しなければ、何も導入せずに失敗します。
 4. `~/.cargo/config.toml` に `build.rustc` を書き、`cargo fetch --locked` で `Vendor/IrodoriInputKit/rust/Cargo.lock` の固定版と checksum のとおりに依存を取得します。アーカイブの前処理の `Tools/Irodori/build-inputs.sh iphoneos` は、この `~/.cargo/bin/cargo` を `--locked` で使います。
-5. Git が無視する `Config/Local.xcconfig` に、自動署名、`CI_TEAM_ID` のチーム、`COREAI_IOS_BUILD_NUMBER`（`CI_BUILD_NUMBER` の値）を書きます。既にあれば上書きせずに失敗します。ログにチーム ID は出しません。
+5. Git が無視する `Config/Local.xcconfig` に、自動署名と `COREAI_IOS_BUILD_NUMBER`（`CI_BUILD_NUMBER` の値）を書きます。`DEVELOPMENT_TEAM` は `CI_TEAM_ID` が 10 文字のチーム ID のときだけ書き、チームの選択を Xcode Cloud に任せるときは書きません。既にあれば上書きせずに失敗します。ログにはチーム ID も、使わなかった `CI_TEAM_ID` の値も出しません。
 
 Apple silicon の実行環境を前提にしています。`build-inputs.sh` は PATH 上の `cargo` を先に使うので、ワークフローの環境に別の Rust を追加しないでください。Rust を更新するときは、スクリプトの版と配布日、`rust-toolchain.sha256` の 4 つの値をそのチャンネルマニフェストからまとめて更新し、下の試験を実行します。
 
@@ -84,7 +84,7 @@ find "$app" \( -name '*.aimodel*' -o -name '*.mlmodel*' -o -name '*.safetensors'
 
 Xcode Cloud では次を確かめます。
 
-- 前処理のログに 4 つの `Verified …` と `Prepared Rust 1.96.0 for aarch64-apple-ios, automatic signing and build number N.` が出ること。別のスキームでは `Core AI Tools iOS setup skipped …` だけが出ること。
+- 前処理のログに 4 つの `Verified …` と `Prepared Rust 1.96.0 for aarch64-apple-ios, automatic signing and build number N.` が出ること。チームの選択を Xcode Cloud に任せた実行では、その前に `CI_TEAM_ID is missing or not a 10-character team ID; Xcode Cloud automatic signing selects the team.` が 1 回だけ出て、`CI_TEAM_ID` の値は出ないこと。別のスキームでは `Core AI Tools iOS setup skipped …` だけが出ること。
 - Archive と TestFlight の準備が成功し、App Store Connect の TestFlight に 1.0 (N)（N は 2 以上）が内部グループだけに出ること。暗号の質問が出た場合は、そのビルドの申告内容を確認します。
 - iPhone と iPad の TestFlight アプリから入れて、ホーム画面の名前とアイコン、起動後の Models、iPad の回転を確かめること。
 

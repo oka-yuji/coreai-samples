@@ -24,6 +24,26 @@ ARCHIVE_SCOPE = {
     "CI_TEAM_ID": "A1B2C3D4E5",
     "CI_BUILD_NUMBER": "7",
 }
+CLOUD_SCOPE = dict(ARCHIVE_SCOPE, CI_XCODE_CLOUD="TRUE", CI_TEAM_ID=None)
+CLOUD_SIGNING = [
+    "CODE_SIGN_STYLE = Automatic",
+    "CODE_SIGN_IDENTITY = Apple Development",
+    "CODE_SIGNING_ALLOWED[sdk=iphoneos*] = YES",
+    "COREAI_IOS_BUILD_NUMBER = 7",
+]
+CLOUD_TEAM_NOTE = "CI_TEAM_ID is missing or not a 10-character team ID; Xcode Cloud automatic signing selects the team."
+TEAM_MARKER = "q9z8y7x6"
+UNUSABLE_TEAMS = (
+    "Q9Z8Y7X6W",
+    "Q9Z8Y7X6W5V",
+    "q9z8y7x6w5",
+    " Q9Z8Y7X6W5",
+    "Q9Z8Y7X6W5\n",
+    "Q9Z8Y7X6W5\nCODE_SIGNING_ALLOWED[sdk=iphoneos*] = NO",
+    "$(Q9Z8Y7X6W5)",
+    "Q9Z8Y7X6W5$(touch q9z8y7x6-injected)",
+    "q9z8y7x6-w5aa-4c3b-9a7e-2b6c8d0e4f1a",
+)
 CURL = r"""#!/bin/bash
 set -euo pipefail
 output=""
@@ -200,6 +220,93 @@ class PostCloneTests(unittest.TestCase):
         result = self.run_script(ARCHIVE_SCOPE)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.local_config.read_text(encoding="utf-8"), "DEVELOPMENT_TEAM = KEEP\n")
+        self.assertEqual(self.log("curl.log"), [])
+
+    def reset_checkout(self):
+        shutil.rmtree(str(self.home / ".cargo"), ignore_errors=True)
+        for path in [self.local_config] + list(self.logs.iterdir()):
+            if path.exists():
+                path.unlink()
+
+    def assert_prepared_for_cloud_signing(self, result):
+        self.assertEqual(result.returncode, 0, result.stderr)
+        cargo_home = self.home / ".cargo"
+        manifest = self.repo / "Vendor" / "IrodoriInputKit" / "rust" / "Cargo.toml"
+        self.assertEqual(self.log("curl.log"), [DIST + name + ".tar.xz" for name in ARCHIVES])
+        self.assertEqual(self.log("install.log"), ["--prefix=%s --disable-ldconfig" % cargo_home] * len(ARCHIVES))
+        self.assertEqual(self.log("cargo.log"), ["fetch --locked --manifest-path %s" % manifest])
+        self.assertEqual(self.local_config.read_text(encoding="utf-8").splitlines(), CLOUD_SIGNING)
+        self.assertEqual(result.stdout.splitlines().count(CLOUD_TEAM_NOTE), 1)
+        self.assertNotIn("DEVELOPMENT_TEAM", result.stdout + result.stderr)
+
+    def test_xcode_cloud_leaves_a_missing_team_to_automatic_signing(self):
+        for flag in ("TRUE", "true", "True", "1"):
+            for team in (None, ""):
+                with self.subTest(flag=flag, team=team):
+                    self.reset_checkout()
+                    result = self.run_script(dict(CLOUD_SCOPE, CI_XCODE_CLOUD=flag, CI_TEAM_ID=team))
+                    self.assert_prepared_for_cloud_signing(result)
+
+    def test_xcode_cloud_never_writes_or_logs_an_unusable_team(self):
+        for team in UNUSABLE_TEAMS:
+            with self.subTest(team=team):
+                self.reset_checkout()
+                result = self.run_script(dict(CLOUD_SCOPE, CI_TEAM_ID=team))
+                self.assert_prepared_for_cloud_signing(result)
+                self.assertNotIn(TEAM_MARKER, (result.stdout + result.stderr).lower())
+                self.assertNotIn(TEAM_MARKER, self.local_config.read_text(encoding="utf-8").lower())
+                self.assertEqual(list(self.temp.rglob("*injected*")), [])
+
+    def test_xcode_cloud_still_signs_with_a_valid_team(self):
+        result = self.run_script(dict(CLOUD_SCOPE, CI_TEAM_ID="A1B2C3D4E5"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.local_config.read_text(encoding="utf-8").splitlines(),
+            ["DEVELOPMENT_TEAM = A1B2C3D4E5"] + CLOUD_SIGNING,
+        )
+        self.assertNotIn(CLOUD_TEAM_NOTE, result.stdout)
+        self.assertNotIn("A1B2C3D4E5", result.stdout + result.stderr)
+
+    def test_unusable_team_outside_xcode_cloud_fails_before_any_download(self):
+        for flag in (None, "", "FALSE", "0", "yes", "TRUE ", " 1", "TRUE\n"):
+            for team in (None, UNUSABLE_TEAMS[5]):
+                with self.subTest(flag=flag, team=team):
+                    result = self.run_script(dict(ARCHIVE_SCOPE, CI_XCODE_CLOUD=flag, CI_TEAM_ID=team))
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("error: CI_TEAM_ID is not a 10-character team ID.", result.stderr)
+                    self.assertNotIn(CLOUD_TEAM_NOTE, result.stdout)
+                    self.assertNotIn(TEAM_MARKER, (result.stdout + result.stderr).lower())
+                    self.assertEqual(self.log("curl.log"), [])
+                    self.assert_nothing_installed()
+
+    def test_xcode_cloud_team_fallback_keeps_every_other_check(self):
+        for scheme in (None, "CoreAISamples", "SpeechPhone"):
+            with self.subTest(scheme=scheme):
+                result = self.run_script(dict(CLOUD_SCOPE, CI_XCODE_SCHEME=scheme))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn(CLOUD_TEAM_NOTE, result.stdout)
+                self.assertEqual(list(self.logs.iterdir()), [])
+                self.assertEqual(list(self.home.iterdir()), [])
+                self.assertFalse(self.local_config.exists())
+        changes = (
+            {"CI_BUILD_NUMBER": None},
+            {"CI_BUILD_NUMBER": "1"},
+            {"CI_BUILD_NUMBER": "02"},
+            {"CI_BUNDLE_ID": None},
+            {"CI_BUNDLE_ID": "com.coreai-samples.DemoApp"},
+        )
+        for change in changes:
+            with self.subTest(change=change):
+                result = self.run_script(dict(CLOUD_SCOPE, **change))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn(CLOUD_TEAM_NOTE, result.stdout)
+                self.assertEqual(self.log("curl.log"), [])
+                self.assert_nothing_installed()
+        self.local_config.write_text("CODE_SIGN_STYLE = Manual\n", encoding="utf-8")
+        result = self.run_script(CLOUD_SCOPE)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn(CLOUD_TEAM_NOTE, result.stdout)
+        self.assertEqual(self.local_config.read_text(encoding="utf-8"), "CODE_SIGN_STYLE = Manual\n")
         self.assertEqual(self.log("curl.log"), [])
 
 
