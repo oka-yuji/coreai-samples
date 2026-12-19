@@ -4,7 +4,9 @@
 
 Mac アプリには独立した Swift パッケージ [CATKit](docs/catkit.md) を組み込めます。アプリに推論サービスを同梱する方法と、Core AI Tools の共有サービスを使う方法を選べます。
 
-**Mac** ではモデル管理や既存のデモに加え、[署名したアプリから使うローカル推論](docs/local-tools.md)を利用できます。Xcode のプロジェクトとスキーム名は `CoreAISamples`、iOS の表示名は Core AI Demos のままです。
+**Mac** ではモデル管理や既存のデモに加え、[署名したアプリから使うローカル推論](docs/local-tools.md)を利用できます。Xcode のプロジェクトとスキーム名は `CoreAISamples` です。
+
+**iPhone・iPad** ではホーム画面に「Core AI Tools」と表示されます。Xcode で使うスキームは `CoreAISamples-iOS` です。[内部配信の手順](docs/ios-internal.md)も参照してください。
 
 AppleのCore AIとFoundation Modelsでオープンモデルを動かすSwiftサンプル集です。ローカルでの**会話と調査**、**文書の判断と抽出**、**画像検索**、**音声**を、変換手順や検証記録とともに試せます。
 
