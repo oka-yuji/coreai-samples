@@ -4,7 +4,11 @@
 
 - 統合先: main
 - マージ: AI
-- main 自動公開: なし(根拠: 2026-11-03 確認。`.github/workflows` が無く、GitHub Pages・environments・deployments・webhook も無い。Vercel などの連携の設定ファイルも無い)
+- main 自動公開: あり（本人用内部配信の設定後）。Mac 版は配布担当 Mac で [非公開配信](docs/mac-owner-distribution.md) を有効にした場合に限り、同一リポジトリのマージ済み PR と照合したアプリの変更を署名・公証して本人専用の非公開リポジトリへ配布する。この変更の取り込みだけでは自動配信は始まらない。iOS 版の初回内部配信は手動。Xcode Cloud を有効にする前に、対象スキームと本人用の内部グループを照合し、この節を更新する。公開リポジトリには署名情報、配布先の設定、本人用のビルドを置かない。
+
+## 内部配信の検査
+
+- Mac 版の配信・更新処理を変更したら、PR 前に `/usr/bin/python3 -I -B -m unittest discover -s Tools/OwnerDistribution -p 'test_*.py' -v` を実行する。初回移行時はアプリ本体と共有サービスの署名条件、実際の連携、モデルの引き継ぎを確かめる。
 
 ## CATKit
 
