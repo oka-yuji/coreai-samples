@@ -4,7 +4,11 @@
 
 - 統合先: main
 - マージ: AI
-- main 自動公開: なし(根拠: 2026-11-03 確認。`.github/workflows` が無く、GitHub Pages・environments・deployments・webhook も無い。Vercel などの連携の設定ファイルも無い)
+- main 自動公開: あり（本人用内部配信の有効化後）。Xcode Cloud の `Owner - Internal TestFlight` は `main` だけを対象に `CoreAISamples-iOS` を内部テスト専用でアーカイブする。配信先は `Core AI Tools`（`com.coreai-samples.DemoApp.ios`）の本人だけの内部グループ `Core AI Tools Owner`。初回は配信担当者がレビュー済みの準備処理、アプリ、配信先を照合してから有効にする。外部テストや App Store 公開は含まない。
+
+## iOS 内部配信の検査
+
+- プロジェクト構成、アイコン、署名設定、クラウド準備処理を変更したら、PR 前に `/usr/bin/python3 -I -B -m unittest discover -s Tools/CloudArchive -p 'test_*.py' -v` と[アーカイブの検査](docs/ios-internal.md)を行う。アーカイブの成功と、本人用グループでの配信開始を別々に確認する。
 
 ## CATKit
 
