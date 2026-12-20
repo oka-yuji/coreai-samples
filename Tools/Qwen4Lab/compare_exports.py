@@ -57,8 +57,12 @@ def capture(graph, rows, fixture, inventory):
 
 def require_match(baseline, candidate):
     expected = {'source', 'fixture', 'table', 'recipe', 'encoded', 'quantization', 'format', 'language'}
-    if set(baseline['controls']) != expected or baseline['controls'] != candidate['controls']:
-        raise ValueError('Different inputs or weight records')
+    left, right = baseline['controls'], candidate['controls']
+    differences = [key for key in expected if key not in left or key not in right or left[key] != right[key]]
+    if set(left) - expected or set(right) - expected:
+        differences.append('unexpected fields')
+    if differences:
+        raise ValueError('Mismatched comparison controls: ' + ', '.join(sorted(differences)))
 
 
 def run(exe, baseline, candidate, rows, fixture, dest):
