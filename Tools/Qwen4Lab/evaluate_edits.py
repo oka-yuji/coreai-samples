@@ -1,7 +1,9 @@
+import errno
 import json
 import math
 from pathlib import Path
 import os
+import re
 import select
 import signal
 import statistics
@@ -93,33 +95,42 @@ def exchange(proc, message, timeout=390):
     return json.loads(answer)
 
 
-def group_alive(proc):
+def signal_group(proc, action):
     proc.poll()
     try:
-        os.killpg(proc.pid, 0)
+        os.killpg(proc.pid, action)
     except ProcessLookupError:
+        return False
+    except PermissionError as error:
+        if error.errno != errno.EPERM:
+            raise
+        # Darwin can report EPERM when the last member is already a zombie.
+        result = subprocess.run(['/bin/ps', '-ax', '-o', 'pgid=,stat='], capture_output=True,
+                                text=True, check=True, timeout=5)
+        rows = [line.split() for line in result.stdout.splitlines() if line.strip()]
+        if not rows or any(len(row) != 2 or not row[0].isascii() or not row[0].isdigit()
+                           or not re.fullmatch(r'[RSDITZWUX?][A-Za-z+<>=?-]*', row[1]) for row in rows):
+            raise RuntimeError('Could not verify service group') from error
+        if any(int(group) == proc.pid and not state.startswith('Z') for group, state in rows):
+            raise
         return False
     return True
 
 
 def shutdown(proc, grace=10):
     for action in (signal.SIGTERM, signal.SIGKILL):
-        if not group_alive(proc):
-            break
-        try:
-            os.killpg(proc.pid, action)
-        except ProcessLookupError:
+        if not signal_group(proc, 0) or not signal_group(proc, action):
             break
         deadline = time.monotonic() + grace
-        while group_alive(proc) and time.monotonic() < deadline:
+        while signal_group(proc, 0) and time.monotonic() < deadline:
             time.sleep(.025)
     proc.wait(timeout=10)
-    if group_alive(proc):
+    if signal_group(proc, 0):
         raise RuntimeError('Unreaped service group')
 
 
 def require_exit(proc):
-    if proc.wait(timeout=60) or proc.stdout.read(1) != b'' or group_alive(proc):
+    if proc.wait(timeout=60) or proc.stdout.read(1) != b'' or signal_group(proc, 0):
         raise ValueError('Unclean shutdown')
 
 

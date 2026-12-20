@@ -107,3 +107,30 @@ class SpanTests(unittest.TestCase):
         with patch('select.select', side_effect=readiness), patch('os.write', return_value=2),                 patch('os.read', return_value=b'{'):
             with self.assertRaises(TimeoutError):
                 exchange(child, b'{}')
+
+    def test_zombie_only_group_must_be_observed_before_ignoring_eperm(self):
+        import errno
+        from unittest.mock import Mock, patch
+        from evaluate_edits import require_exit, shutdown
+        proc = Mock(pid=3097)
+        proc.wait.return_value = 0
+        proc.stdout.read.return_value = b''
+        denied = PermissionError(errno.EPERM, 'Permission denied')
+        with patch('os.killpg', side_effect=denied) as signal, patch('subprocess.run') as inspect:
+            inspect.return_value.stdout = '3097 Z+\n3098 S\n'
+            require_exit(proc)
+            signal.side_effect = [None, denied, denied]
+            shutdown(proc, grace=0)
+            signal.side_effect = denied
+            inspect.return_value.stdout = '3097 Z\n3097 S\n'
+            with self.assertRaises(PermissionError):
+                require_exit(proc)
+            for output in ('', '3097', '3097 invalid', 'missing Z'):
+                inspect.return_value.stdout = output
+                with self.assertRaisesRegex(RuntimeError, 'verify service group'):
+                    require_exit(proc)
+            inspect.reset_mock()
+            signal.side_effect = PermissionError(errno.EACCES, 'Denied')
+            with self.assertRaises(PermissionError):
+                require_exit(proc)
+            inspect.assert_not_called()
