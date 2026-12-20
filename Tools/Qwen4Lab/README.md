@@ -264,3 +264,20 @@ Use a verified local matrix, not a whole GGUF file. The diagnostic requires
 finite scores in half precision, maximum absolute error below 0.125 and the
 same first maximum as the double reference rounded to half. The two outputs
 are GPU times in microseconds per projection including selection.
+
+## Submission grouping
+
+Compile Bench/Submission.mm using Measure.hpp and the same build flags as Gate.
+Pass the Recurrent Metal library. This uses projected synthetic inputs at three
+positions. Encode nine dispatches in nine, three or one command buffers. Wait for
+all committed work before reusing any resources. Timings are host microseconds,
+reported separately for submission, remaining wait and total. The diagnostic
+limits the number of known steps to simulate EOS. Cancellation stops after the
+first commit, including when the full batch is already in flight. It does not
+cancel device work. Every subsequent output and state must match a clean run.
+
+Build with `bash build-metal.sh Recurrent Submission "$BUILD"`. Under the shared
+lock, run `"$BUILD/bench" "$BUILD/kernel.metallib"`. The three numbers are
+independent medians over 36 trials per configuration. Total includes encoding,
+submission and waiting for completion. Do not add medians. The input is synthetic;
+no runtime is asked to predict an unknown future token.
