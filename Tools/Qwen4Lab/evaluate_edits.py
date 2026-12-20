@@ -93,21 +93,34 @@ def exchange(proc, message, timeout=390):
     return json.loads(answer)
 
 
-def shutdown(proc):
-    if proc.poll() is not None:
-        return
+def group_alive(proc):
+    proc.poll()
     try:
-        os.killpg(proc.pid, signal.SIGTERM)
+        os.killpg(proc.pid, 0)
     except ProcessLookupError:
-        pass
-    try:
-        proc.wait(timeout=10)
-    except subprocess.TimeoutExpired:
+        return False
+    return True
+
+
+def shutdown(proc, grace=10):
+    for action in (signal.SIGTERM, signal.SIGKILL):
+        if not group_alive(proc):
+            break
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
+            os.killpg(proc.pid, action)
         except ProcessLookupError:
-            pass
-        proc.wait(timeout=10)
+            break
+        deadline = time.monotonic() + grace
+        while group_alive(proc) and time.monotonic() < deadline:
+            time.sleep(.025)
+    proc.wait(timeout=10)
+    if group_alive(proc):
+        raise RuntimeError('Unreaped service group')
+
+
+def require_exit(proc):
+    if proc.wait(timeout=60) or proc.stdout.read(1) != b'' or group_alive(proc):
+        raise ValueError('Unclean shutdown')
 
 
 def run(package, inputs, report):
@@ -134,8 +147,7 @@ def run(package, inputs, report):
             raise ValueError('Warmup failed')
         result = assess(cases, lambda s: edit(s, policy, model), normal)
         proc.stdin.close()
-        if proc.wait(timeout=60) or proc.stdout.read(1):
-            raise ValueError('Unclean shutdown')
+        require_exit(proc)
     finally:
         try:
             shutdown(proc)

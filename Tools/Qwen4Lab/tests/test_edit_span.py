@@ -65,21 +65,39 @@ class SpanTests(unittest.TestCase):
         bad = assess(cases, lambda t: 'logcheck', normal)
         self.assertEqual((bad['incorrect'],bad['differing']), (1,1))
 
-    def test_stop_limited_to_the_owned_group(self):
+    def test_group_survivor_after_launcher_exit(self):
         from unittest.mock import Mock, patch, call
         import signal
-        import subprocess
-        from evaluate_edits import shutdown
+        from evaluate_edits import shutdown, require_exit
         child = Mock(pid=3097)
-        child.poll.return_value = None
-        child.wait.side_effect = [subprocess.TimeoutExpired('test', 10), -9]
-        with patch('os.killpg') as stop:
-            shutdown(child)
-            self.assertEqual(stop.call_args_list, [call(3097, signal.SIGTERM), call(3097, signal.SIGKILL)])
-            self.assertEqual(child.wait.call_args_list, [call(timeout=10), call(timeout=10)])
-            child.poll.return_value = -9
-            shutdown(child)
-            self.assertEqual(stop.call_count, 2)
+        child.poll.return_value = 0
+        child.wait.return_value = 0
+        child.stdout.read.return_value = None
+        with self.assertRaisesRegex(ValueError, 'Unclean'):
+            require_exit(child)
+        def signal_group(pid, action):
+            if action == signal.SIGKILL:
+                child.stopped = True
+            if action == 0 and child.stopped:
+                raise ProcessLookupError
+        child.stopped = False
+        with patch('os.killpg', side_effect=signal_group) as stop:
+            shutdown(child, grace=0)
+            signals = [item for item in stop.call_args_list if item.args[1] != 0]
+            self.assertEqual(signals, [call(3097, signal.SIGTERM), call(3097, signal.SIGKILL)])
+            child.stdout.read.return_value = b''
+            require_exit(child)
+            shutdown(child, grace=0)
+            self.assertEqual(len([item for item in stop.call_args_list if item.args[1]]), 2)
+
+    def test_partial_writes_and_reads_on_success(self):
+        from evaluate_edits import exchange
+        from unittest.mock import Mock, patch
+        child = Mock()
+        readiness = [([], [child.stdin], [])]*2 + [([child.stdout], [], [])]*2
+        with patch('select.select', side_effect=readiness), patch('os.write', side_effect=[1,2]), \
+                patch('os.read', side_effect=[b'{"status":', b'"ok"}\n']):
+            self.assertEqual(exchange(child, b'{}\n'), {'status': 'ok'})
 
     def test_partial_reply_is_bounded(self):
         from evaluate_edits import exchange
