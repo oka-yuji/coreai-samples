@@ -301,3 +301,22 @@ timeout. To exercise the fallback on a Metal 4 device, repeat with
 The supported path uses explicit residency, immutable argument tables per layer,
 intra-encoder barriers for the grouped path and cross-command dependencies for
 the pipelined path. The allocator is reset only after completion feedback.
+
+## Residual mixing with projections
+
+Use Connection with Measure.hpp as in the gate experiment. Four normalized streams
+of 2048 features feed a 256-dimensional low-rank projection and four injection
+weights. Compare four variants of output mixing and residual writes, before and
+after fusion into the adjacent projection. Weight storage is half precision;
+arithmetic is float. A synthetic 2048-wide transform stands in for a block output
+projection. Check the low-dimensional coefficients, mixed input and all updated
+residual streams against a double-precision reference for every run.
+Report the GPU medians over 32 rotated trials. This does not test whole-model
+output, BF16 rounding or actual attention.
+
+Build with `bash build-metal.sh Connection Connection "$BUILD"` and execute
+`"$BUILD/bench" "$BUILD/kernel.metallib"` under the lock. Inputs use a separate
+RMS normalization per residual stream with unit scale, computed outside timing.
+Each variant reports its own maximum error (threshold 1e-4) and time including
+all three projections. Four warm-up trials precede 32 measured trials with eight
+repetitions per buffer. The order rotates between trials.
