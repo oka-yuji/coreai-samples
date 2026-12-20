@@ -137,18 +137,26 @@ static void run(Device &d) {
     auto snapshot = [&] {
         std::vector<float> r;
         for (auto &layer : layers) {
+            auto h = static_cast<float *>(layer.hidden.contents);
+            r.insert(r.end(), h, h + 512);
             auto y = static_cast<float *>(layer.out.contents);
             r.insert(r.end(), y, y + 2048);
         }
         return r;
     };
+    auto poison = [&] {
+        for (auto &layer : layers) {
+            std::memset(layer.out.contents, 255, layer.out.length);
+            std::memset(layer.hidden.contents, 255, layer.hidden.length);
+        }
+    };
+    poison();
     legacy();
     baseline = snapshot();
     for (float v : baseline)
         require(std::isfinite(v), "Invalid baseline");
     if (!available) {
-        for (auto &layer : layers)
-            std::memset(layer.out.contents, 255, layer.out.length);
+        poison();
         legacy();
         require(snapshot() == baseline, "Legacy output mismatch");
         printf("supported=0 fallback=legacy\n");
@@ -159,10 +167,7 @@ static void run(Device &d) {
         for (int k = 0; k < 4; ++k) {
             @autoreleasepool {
                 int mode = (step + k) % 4;
-                for (auto &layer : layers) {
-                    std::memset(layer.out.contents, 255, layer.out.length);
-                    std::memset(layer.hidden.contents, 255, layer.hidden.length);
-                }
+                poison();
                 auto t = std::chrono::steady_clock::now();
                 if (enabled(available, mode > 0))
                     modern(mode == 2 ? 4 : 1, mode == 1);
