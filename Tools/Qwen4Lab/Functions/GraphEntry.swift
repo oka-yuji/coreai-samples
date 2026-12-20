@@ -7,15 +7,21 @@ struct GraphEntry {
     let label: String
     let function: InferenceFunction
 
-    init(_ model: AIModel, _ name: String, matching reference: InferenceFunctionDescriptor? = nil) throws {
+    init(_ model: AIModel, _ name: String, matching reference: InferenceFunctionDescriptor? = nil, positions: Int = 1)
+        throws
+    {
         guard let info = model.functionDescriptor(for: name) else {
             throw Problem.invalid("Missing model descriptor")
         }
-        guard ["main", "mainroutes", "decode"].contains(name),
+        let supported =
+            name == "verify"
+            ? (reference != nil && (2...3).contains(positions))
+            : (positions == 1 && ["main", "mainroutes", "decode"].contains(name))
+        guard supported,
             Set(info.inputNames) == ["input_ids", "position_ids", "ple_rows"], info.outputNames.count == 1,
             let label = info.outputNames.first, case .ndArray(let spec) = info.outputDescriptor(of: label),
             spec.scalarType == .float16, spec.shape.count == 3,
-            spec.shape[0] == 1, [1, -1].contains(spec.shape[1]),
+            spec.shape[0] == 1, [positions, -1].contains(spec.shape[1]),
             spec.shape[2] == (name == "mainroutes" ? 248352 : 248320)
         else { throw Problem.invalid("Unknown or incompatible entry") }
         func matches(_ lhs: InferenceValue.Descriptor?, _ rhs: InferenceValue.Descriptor?) -> Bool {
@@ -32,7 +38,7 @@ struct GraphEntry {
         guard let function = try model.loadFunction(named: name) else { throw Problem.invalid("Missing function") }
         self.function = function
         descriptor = info
-        output = spec.resolvingDynamicDimensions([1, 1, spec.shape[2]])
+        output = spec.resolvingDynamicDimensions([1, positions, spec.shape[2]])
         self.label = label
     }
 

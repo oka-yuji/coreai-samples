@@ -320,3 +320,50 @@ RMS normalization per residual stream with unit scale, computed outside timing.
 Each variant reports its own maximum error (threshold 1e-4) and time including
 all three projections. Four warm-up trials precede 32 measured trials with eight
 repetitions per buffer. The order rotates between trials.
+
+## Draft validation
+
+Use the transactional validator with a fork that isolates all mutable state, including
+the valid KV length, causal convolution and recurrence. Only adopt the returned state
+after success. The final emitted prediction has not yet been consumed. A rejected or
+interrupted private branch is discarded. The reference check intentionally keeps the
+sequential target on the critical path. It cannot prove a throughput improvement.
+Audit requires all vocabulary rows and the state and next-input checks. The replay
+helper uses known decisions and must never be reported as model inference.
+
+### Window check on a four-layer export
+
+The on-device experiment requires a trusted four-layer export with the usual
+last-position main and an additional dynamic `verify` entry. The latter must
+return one 248320-wide Float16 row per input position and accept the same state
+and input layout as main. Provide a private MTP trace as JSON with three arrays.
+`expected` has 14 successive non-stop target IDs, `first` and `second` each
+have 13 proposal IDs, starting immediately after each of the first 13 anchors.
+Generate the trace with the original MTP head on the same prompt and model.
+Do not feed target predictions into the proposal head in a throughput test.
+Rebuild with build.sh. Under the shared lock, with a new output path:
+
+```sh
+set -eC
+umask 077
+"$BUILD/probe" "$GRAPH" "$ROWS" "$FIXTURE" "$OUT" main --windows "$DRAFT" > "$OUT.windows" 2> "$OUT.errors"
+python3 -B validation.py < "$OUT.windows"
+```
+
+The diagnostic forks the full state (including both KV buffers) before the
+batched call. Discard that branch, then consume only the anchor and sequentially
+confirmed prefix on the copy. Compare the valid history, fixed states, and the
+next input's full vocabulary and fixed states against fresh sequential replay.
+The interrupt control discards the entire window after verification. It does
+not interrupt an in-flight GPU command. A real cancellation aborts the probe.
+Two- and three-position windows use 12 and 11 offsets respectively, reserving a
+next token for the comparison. All four conditions must run at each offset.
+
+The raw fields are condition, offset, width, number of accepted draft tokens,
+number of inputs consumed, verification time, replay time and snapshot time (ms).
+Snapshot time includes allocation, zeroing and copying all five buffers, including
+the full 4096-position KV capacity, and saving the prefix. If a proposal is
+rejected, the accepted count is the zero-based index of the first rejected
+draft. Inspect the raw rows and errors on failure. Only the mtp rows use actual draft proposals. Forced and matched windows are
+controls. Failure of a control invalidates this acceptance experiment.
+Times exclude producing proposals and building reference trajectories.
