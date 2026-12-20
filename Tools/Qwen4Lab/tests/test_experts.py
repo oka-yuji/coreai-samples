@@ -18,3 +18,13 @@ class ExpertTests(unittest.TestCase):
         self.assertEqual(preferred(512, 7), 'expert_one')
         with self.assertRaises(ValueError):
             preferred(512, 0)
+
+    def test_existing_directory_is_rejected_before_reading(self):
+        from pathlib import Path
+        from experts import run
+        with self.assertRaises(FileExistsError):
+            run(None, None, Path('missing'), Path.cwd())
+
+    def test_error_contains_variant_and_size(self):
+        with self.assertRaisesRegex(ValueError, r'down_two.*maximum=.*relative='):
+            evaluate(np.ones(8) * 2, np.ones(8), 'down_two')

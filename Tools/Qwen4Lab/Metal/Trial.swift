@@ -16,10 +16,16 @@ struct Trial {
         library = try gpu.makeLibrary(URL: source)
     }
 
+    static func failure(_ message: String) -> NSError {
+        NSError(domain: "Qwen4Lab", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
     func buffer(_ url: URL, _ size: Int) throws -> MTLBuffer {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        guard data.count == size, let buffer = device.makeBuffer(length: size, options: .storageModeShared)
-        else { throw CocoaError(.fileReadCorruptFile) }
+        guard data.count == size else { throw Self.failure("Input size mismatch for " + url.lastPathComponent) }
+        guard let buffer = device.makeBuffer(length: size, options: .storageModeShared) else {
+            throw Self.failure("Buffer allocation failed")
+        }
         data.copyBytes(to: buffer.contents().assumingMemoryBound(to: UInt8.self), count: size)
         return buffer
     }
@@ -43,10 +49,11 @@ struct Trial {
             for offset in plans.indices {
                 let index = (step + offset) % plans.count
                 let (name, count) = plans[index]
+                let label = "\(name) round \(step)"
                 memset(result.contents(), 255, result.length)
                 let repetitions = step < 6 ? 1 : 16
                 guard let command = queue.makeCommandBuffer(), let encoder = command.makeComputeCommandEncoder() else {
-                    throw CocoaError(.featureUnsupported)
+                    throw Self.failure(label + ": command encoding unavailable")
                 }
                 encoder.setComputePipelineState(pipes[index])
                 for (i, buffer) in (inputs + [result]).enumerated() {
@@ -63,15 +70,19 @@ struct Trial {
                 command.commit()
                 command.waitUntilCompleted()
                 let elapsed = (command.gpuEndTime - command.gpuStartTime) * 1e6 / Double(repetitions)
-                guard command.status == .completed, command.error == nil, elapsed.isFinite, elapsed > 0,
-                    ProcessInfo.processInfo.thermalState.rawValue < 2
-                else { throw CocoaError(.fileReadUnknown) }
+                guard command.status == .completed, command.error == nil else {
+                    throw Self.failure(label + ": GPU failure")
+                }
+                guard elapsed.isFinite, elapsed > 0 else { throw Self.failure(label + ": invalid time") }
+                guard ProcessInfo.processInfo.thermalState.rawValue < 2 else {
+                    throw Self.failure(label + ": thermal limit")
+                }
                 let url = out.appending(path: name + ".bin")
                 let bytes = Data(bytes: result.contents(), count: length)
                 if step == 0 {
                     try bytes.write(to: url, options: .withoutOverwriting)
                 } else if try Data(contentsOf: url) != bytes {
-                    throw CocoaError(.fileReadCorruptFile)
+                    throw Self.failure(label + ": repetition mismatch")
                 }
                 if step >= 6 { recorded[name, default: []].append(elapsed) }
             }
@@ -80,23 +91,32 @@ struct Trial {
     }
 
     func experts(_ folder: URL, _ out: URL, _ width: Int, _ rows: Int) throws {
-        guard [512, 2048].contains(width), (1...2048).contains(rows) else { throw CocoaError(.fileReadCorruptFile) }
+        guard [512, 2048].contains(width), (1...2048).contains(rows) else { throw Self.failure("Invalid dimensions") }
         let name = width == 512 ? "down_proj" : "gate_up_proj"
         let codes = try buffer(folder.appending(path: name + ".q4"), 256 * rows * (width / 256) * 144)
         let values = try buffer(folder.appending(path: name + ".x"), width * (width == 512 ? 8 : 1) * 4)
         let routes = try buffer(folder.appending(path: "routes"), 32)
         let ids = routes.contents().assumingMemoryBound(to: UInt32.self)
-        guard (0..<8).allSatisfy({ ids[$0] < 256 }) else { throw CocoaError(.fileReadCorruptFile) }
+        guard (0..<8).allSatisfy({ ids[$0] < 256 }) else { throw Self.failure("Expert out of range") }
         let plans = [("expert_one", 1), ("expert_two", 2), ("expert_four", 4)].map { name, size in
             (name, 8 * ((rows + size - 1) / size) * 32)
         }
         try measure(plans, [codes, values, routes], 8 * rows * 4, SIMD2(UInt32(width), UInt32(rows)), out)
     }
 
-    static func main() throws {
+    static func main() {
+        do {
+            try execute()
+        } catch {
+            FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+            exit(1)
+        }
+    }
+
+    static func execute() throws {
         let args = CommandLine.arguments
         guard args.count == 6, let width = Int(args[4]), let rows = Int(args[5]) else {
-            throw CocoaError(.fileReadCorruptFile)
+            throw failure("Expected library, input, output, width and rows")
         }
         let bench = try Trial(URL(fileURLWithPath: args[1]))
         try bench.experts(URL(fileURLWithPath: args[2]), URL(fileURLWithPath: args[3]), width, rows)

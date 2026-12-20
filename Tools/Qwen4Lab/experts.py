@@ -14,16 +14,18 @@ def preferred(width, rows):
     return 'expert_two' if (width, rows) == (512, 2048) else 'expert_one'
 
 
-def evaluate(values, reference):
+def evaluate(values, reference, label='output'):
     if values.shape != reference.shape or not values.size:
-        raise ValueError('Wrong number of output values')
+        raise ValueError(f'{label}: wrong output shape')
     if not np.isfinite(values).all() or not np.isfinite(reference).all():
-        raise ValueError('Nonfinite output')
+        raise ValueError(f'{label}: nonfinite output')
     diff = values.astype(np.float64) - reference
     norm = np.linalg.norm(reference.astype(np.float64))
-    if norm == 0 or np.max(np.abs(diff)) > .001 or np.linalg.norm(diff) > .0001 * norm:
-        raise ValueError('Reference mismatch')
-    return float(np.max(np.abs(diff)))
+    maximum = float(np.max(np.abs(diff)))
+    relative = float(np.linalg.norm(diff) / norm) if norm else float('inf')
+    if maximum > .001 or relative > .0001:
+        raise ValueError(f'{label}: maximum={maximum}, relative={relative}')
+    return maximum
 
 
 def measure(exe, library, source, dest, name, width, rows):
@@ -34,17 +36,26 @@ def measure(exe, library, source, dest, name, width, rows):
     times = json.loads((dest / 'gpu.json').read_bytes())
     if reference.size != rows * 8 or set(times) != {'expert_one', 'expert_two', 'expert_four'}:
         raise ValueError('Incomplete trial')
+    failures = []
     for variant, samples in times.items():
-        if len(samples) != 36 or not all(x > 0 and np.isfinite(x) for x in samples):
-            raise ValueError('Invalid GPU time')
-        observed = np.frombuffer((dest / (variant + '.bin')).read_bytes(), '<f4')
-        results[variant] = dict(error=evaluate(observed, reference), medianUS=statistics.median(samples))
+        label = f'{name} {rows} rows {variant}'
+        try:
+            if len(samples) != 36 or not all(x > 0 and np.isfinite(x) for x in samples):
+                raise ValueError('Invalid GPU time')
+            observed = np.frombuffer((dest / (variant + '.bin')).read_bytes(), '<f4')
+            results[variant] = dict(error=evaluate(observed, reference, label), medianUS=statistics.median(samples))
+        except (ValueError, OSError) as error:
+            failures.append(f'{label}: {error}')
+    if failures:
+        with (dest / 'rejected.json').open('x') as stream:
+            json.dump(dict(failures=failures, checked=list(results)), stream)
+        raise ValueError(' | '.join(failures))
     print(name, width, rows, 'selected', preferred(width, rows), results[preferred(width, rows)])
     return results
 
 
 def run(executable, library, source, out):
-    out.mkdir(mode=0o700, exist_ok=True)
+    out.mkdir(mode=0o700)
     if (source / 'routes').stat().st_size != 32 or len(set(np.fromfile(source / 'routes', '<u4'))) != 8:
         raise ValueError('Use eight distinct experts for the permutation check')
     files = json.loads((source / 'manifest.json').read_bytes())['files']
