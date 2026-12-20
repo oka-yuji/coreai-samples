@@ -222,3 +222,25 @@ The single-tensor shortlist and tile position use only calibration rows. The til
 is an experiment even if its peak KL exceeds the shortlist threshold of 0.001.
 Inspect held-out results separately. These CPU diagnostics use dequantized
 coefficients and float32 arithmetic. They do not export a model or predict its speed.
+
+## Recurrent update, normalization and gating
+
+Compile the Metal library and the Objective-C++ executable as in the gate diagnostic
+with the common Measure.hpp on the include path. Pass the library file as the only argument.
+Three time-ordered positions update 32 independent 128 by 128 states from synthetic
+projected inputs. The diagnostic compares a separate RMS normalization and gate with
+a single dispatch that updates state and gates the readout. The second pair includes
+a 4096 to 2048 projection. All intermediate states and outputs must be within 2e-5
+of an independent double-precision calculation. Values are microseconds per position
+on the GPU, median over 32 pairs, with four repetitions per command buffer.
+
+Build with `bash build-metal.sh Recurrent Recurrent "$BUILD"` and under the lock
+run `"$BUILD/bench" "$BUILD/kernel.metallib"`. The trial uses float32 activations,
+a half-precision output projection and fixed dimensions. Inputs stand in for
+already projected and preprocessed Q, K, V, gate, decay and update scale.
+It does not implement an entire recurrent layer or estimate model throughput.
+Each group of 128 threads handles one head on a device with 32 lanes per SIMD group.
+The recurrent report includes the maximum absolute error, trial, zero-based
+position and element index per tensor for both paths against the reference and
+against one another. Any value outside tolerance invalidates the comparison.
+A nonzero exit rejects all reported times, including those preceding a failure.
