@@ -81,3 +81,36 @@ request duration through the sixth prediction, and memory immediately after the
 request. The raw schedule is kept alongside the output as `$OUT.idle.txt`, even on failure.
 Timings include copying the logits but exclude model load, idle, post-call comparisons and sampling. Two observations per mode
 and gap do not establish a percentile or a universal idle threshold.
+
+## Exporter comparison
+
+This experiment targets CPython 3.11 on Apple silicon. Start with a verified, frozen
+apple/coreai-models checkout at 6b4677fb and its existing .venv. To create a separate
+environment use `bash export-env.sh "$APPLE" "$NEW"` with a fresh path. It installs
+two exact wheels by hash and reads other dependencies from the baseline. It deliberately
+overrides two upstream pins for this experiment. It is not an officially supported lockfile.
+Leave both the checkout and its original environment unchanged. Run your existing
+four-layer export with the same verified sources, recipe, seed and row table using
+each interpreter in turn, replacing only the converter interpreter with
+`$NEW/env/bin/python -IB` for the candidate. Preserve any failure stage and log.
+
+For each successful export provide a folder with a model/ directory containing the
+tr-qwen4-gg4-l4 export and source-verified.json containing the original 41 verified
+file records under items, with size and sha256. The latter is a record of external
+verification, not a substitute for hashing the source shards during conversion.
+Use trusted local data only. Under the shared lock run the same probe on both:
+
+```sh
+python3 -B compare_exports.py "$BUILD/probe" "$OLD_EXPORT" "$NEW_EXPORT" "$ROWS" "$FIXTURE" "$OUT"
+```
+
+The script checks 40 encoded tensor records, quantization, input, row data and export
+metadata before and after execution. It compares 30 positions on main and records
+both producer and graph identifiers. This is a numerical check. Never infer a speed
+improvement or bitwise identity of the original weights from matching predictions.
+
+At this checkout the streaming export requires a packing memo tested only with
+coreai-torch 0.4.3. With 0.4.4 the four-layer export stopped at the packing memo
+check after quantization. The paired diagnostic omits `--stream-weights` in both
+environments, retaining the version guard. Check available memory and disk before
+using a buffered loader. This check is limited to four layers.
