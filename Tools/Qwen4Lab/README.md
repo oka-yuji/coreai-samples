@@ -1,0 +1,35 @@
+# Qwen4 inference lab
+
+This opt-in diagnostic uses a local four-layer Core AI export on macOS 27.3 with Xcode 27.
+It does not install models or change any app defaults. Do not commit input files, models or output.
+Build with the external row reader in the [pinned public package](https://huggingface.co/okayuji/Qwen4-35B-A3B-coreai-4bit/tree/2fa90c940507a8f2ebb5f50495db93904aee571d).
+Supply the package root above SwiftPackage, a fresh build directory, and Python 3.11 with NumPy.
+
+```sh
+cd Tools/Qwen4Lab
+bash build.sh "$PACKAGE" "$BUILD"
+python3 -B -m unittest discover -s tests
+```
+
+## Function switch
+
+Use a trusted four-layer tr-qwen4-1 export with one KV pair and dynamic input length.
+The published 40-layer graph is not a test fixture. Each entry takes input_ids, the full valid
+position_ids and ple_rows. Export the same dynamic forward twice with shared weights and names
+main and decode, or use the diagnostic mainroutes entry that appends 32 expert IDs after the
+248,320 logits. Only logits are compared. Supply a local JSON array containing one object with
+a tokens array of exactly 197 valid token IDs. Check all model and table hashes beforehand.
+
+Under the shared heavy-job lock, run the following with a fresh output path and the verified
+external rows directory. Use mainroutes instead of decode for the instrumented variant.
+
+```sh
+python3 -B tests/check_device.py "$BUILD/probe" "$GRAPH" "$ROWS" "$FIXTURE" "$OUT" decode
+```
+
+The control uses main throughout. The candidate keeps the same model and mutable state and
+switches after each prompt. The test records the last prompt position and five known next inputs
+for lengths 1, 16, 128, 129 and 197, wrapping at the end. It checks all 30 vocabulary vectors and
+rejects an unsupported entry. The diagnostic medians omit length one and separate prompt, first
+step and subsequent steps. Calls include row expansion, exclude file output and are not generation
+throughput. Do not compare instrumented outputs as production latency.
