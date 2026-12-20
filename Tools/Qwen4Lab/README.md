@@ -247,7 +247,9 @@ A nonzero exit rejects all reported times, including those preceding a failure.
 
 ## Vocabulary projection and selection
 
-Build Vocabulary as for Gate with Measure.hpp. Supply exactly 540,344,320 bytes of
+Use the build-metal.sh invocation below. The Vocabulary kernel requires
+`-fmetal-math-mode=safe` to preserve NaN and infinity checks. The script
+sets that flag for Vocabulary. Do not reuse the default fast mode from Gate. Supply exactly 540,344,320 bytes of
 trusted Q8_0 data (248320 by 2048) on stdin. The benchmark uses a sinusoidal
 feature vector. It checks all scores against a double-precision reference, the
 winning ID of each four-row tile and the global result. It rejects nonfinite
