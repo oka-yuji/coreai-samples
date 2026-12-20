@@ -14,7 +14,10 @@ struct FunctionProbe {
 
     private static func run(_ args: [String]) async throws {
         let prime = args.count == 6 && args.last == "--prime"
-        guard args.count == 5 || prime else { throw Problem.invalid("model rows fixture output entry [--prime]") }
+        let idle = args.count == 6 && args.last == "--idle"
+        guard args.count == 5 || prime || (idle && args[4] == "decode") else {
+            throw Problem.invalid("model rows fixture output entry [--prime|--idle]")
+        }
         let root = URL(fileURLWithPath: args[0], isDirectory: true)
         let entries = try JSONDecoder().decode([Fixture].self, from: Data(contentsOf: URL(fileURLWithPath: args[2])))
         let data = try Data(contentsOf: root.appending(path: "metadata.json"))
@@ -36,6 +39,10 @@ struct FunctionProbe {
             throw Problem.invalid("Missing external table input")
         }
         let rows = try RowTable(folder: URL(fileURLWithPath: args[1]), spec: spec, hash: meta.language.ngramHash)
+        if idle {
+            try await IdleStudy(graph: graph, rows: rows, memory: memory).measure(tokens)
+            return
+        }
         if prime {
             let start = ContinuousClock.now
             try await prepare(graph.decode, rows: rows, token: tokens[0])

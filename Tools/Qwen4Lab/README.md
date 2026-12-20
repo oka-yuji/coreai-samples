@@ -62,3 +62,21 @@ The preparation field measures scratch allocation and execution after loading, i
 discarding state. First prompt and first decode measure length one. The transition and
 steady medians use longer prompts. Include preparation when assessing startup cost.
 This is a diagnostic with known tokens, not time to first user-visible output.
+
+## Recovery after idle
+
+Use the same four-layer graph with the decode entry, lock and fresh directory as above.
+Run `python3 -B idle.py "$BUILD/probe" "$GRAPH" "$ROWS" "$FIXTURE" "$OUT"`.
+The probe checks six greedy predictions per request against a fresh reference,
+including after a deliberately interrupted request on reversed tokens.
+This injects CancellationError after two predictions and discards the state.
+It does not test cancellation while a GPU command is running.
+The fixed-length diagnostic does not stop at EOS.
+
+Every sample follows a new continuous split request, then a measured idle period
+with no inference. The following request uses either both functions or main only.
+The functions remain loaded. Each call starts with empty state.
+The output groups both orders by requested idle duration and records actual delay,
+request duration through the sixth prediction, and memory immediately after the
+request. Timings exclude model load, idle and sampling. Two observations per mode
+and gap do not establish a percentile or a universal idle threshold.
