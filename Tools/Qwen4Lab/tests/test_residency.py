@@ -26,16 +26,30 @@ class ResidencyTests(unittest.TestCase):
         from residency import PHASES, RUNS, report
 
         comparison = dict(passed=30, control=dict(passed=30), reverse=dict(passed=30), entry='decode')
+        starts = {'baseline': (112, 35, 773), 'candidate': (101, 30, 330),
+                  'candidate_reverse': (204, 20, 99), 'baseline_reverse': (212, 40, 430)}
+        ends = {'baseline': (123, 23, 766), 'candidate': (135, 37, 377),
+                'candidate_reverse': (207, 36, 150), 'baseline_reverse': (210, 41, 450)}
+        expected = {'baseline': (11264, -196608, -7), 'candidate': (34816, 114688, 47),
+                    'candidate_reverse': (3072, 262144, 51), 'baseline_reverse': (-2048, 16384, 20)}
+
         def sample(path):
-            return plistlib.dumps(dict(self.item, phase=path.stem))
+            run = path.parent.name
+            phase = path.stem
+            raw = {'before': starts[run], 'active': ends[run]}
+            extra = 100 * (RUNS.index(run) + 1) + PHASES.index(phase)
+            rss, pages, usage = raw.get(phase, (extra + 1, extra + 2, extra + 3))
+            vm = f'(page size of 16384 bytes)\nPages wired down: {pages}.\n'.encode()
+            return plistlib.dumps(dict(self.item, phase=phase, rss=str(rss).encode(), vm=vm, gpu=usage))
 
         with patch.object(Path, 'read_text', side_effect=lambda: json.dumps(comparison)), \
                 patch.object(Path, 'read_bytes', sample):
             runs = report(Path('example'))['bytesByRun']
             self.assertEqual(list(runs), list(RUNS))
-            for values in runs.values():
+            for name, values in runs.items():
                 self.assertEqual(tuple(values['samples']), PHASES)
-                self.assertEqual(values['activeMinusBefore'], dict(rss=0, wired=0, gpu=0))
+                rss, wired, gpu = expected[name]
+                self.assertEqual(values['activeMinusBefore'], dict(rss=rss, wired=wired, gpu=gpu))
             comparison['reverse']['passed'] = 29
             with self.assertRaises(ValueError):
                 report(Path('example'))
