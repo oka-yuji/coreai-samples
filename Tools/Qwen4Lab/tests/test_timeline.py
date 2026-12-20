@@ -60,3 +60,9 @@ class TimingTests(unittest.TestCase):
         <row><process ref="3"/><start-time>12</start-time></row></data>"""
         actual = list(read(io.BytesIO(data), 'lab'))
         self.assertEqual([r['start'] for r in actual], ['10', '12'])
+
+    def test_incompatible_prompt_shapes_are_not_aligned(self):
+        rows = [measure((0, 7), [(2, 6, 1)]), measure((10, 16), [(12, 14, 10), (15, 20, 12)])]
+        with self.assertRaisesRegex(ValueError, 'uniform interval count'):
+            phases(rows, [('prompt', 1), ('prompt', 2)])
+        self.assertEqual(len(phases(rows, [('prompt', 1), ('steady', 2)])), 2)

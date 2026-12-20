@@ -124,7 +124,10 @@ def phases(calls, schedule):
             raise ValueError('Invalid phase specification')
         if call is None or call['gpuIntervals'] != expected:
             raise ValueError('Unobserved or incomplete call')
-        samples.setdefault(phase, []).append(call)
+        group = samples.setdefault(phase, [])
+        if group and group[0]['gpuIntervals'] != expected:
+            raise ValueError('Expected a uniform interval count within each phase')
+        group.append(call)
     result = {}
     for name, rows in samples.items():
         medians = {k: statistics.median(row[k] for row in rows) for k in rows[0]

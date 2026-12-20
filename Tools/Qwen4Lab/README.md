@@ -130,7 +130,9 @@ of [phase, expected GPU interval count] pairs. Phase is prompt, transition or st
 One captured sample started during decoding. Its schedule was one transition and
 12 steady calls, followed by six groups of one prompt, one transition and 12 steady
 calls. In that recording each prompt had 174 intervals and each decode call had 53.
-These counts are not model invariants.
+These counts are not model invariants. To align ordinal positions, all calls in
+one phase must have the same expected interval count. Analyze different counts in
+separate recordings.
 
 The report joins commands by submission end within half-open Encode MPSGraph windows.
 It rejects concurrent host calls, ambiguous joins and incomplete coverage. GPU intervals
