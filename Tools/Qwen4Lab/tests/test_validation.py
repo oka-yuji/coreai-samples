@@ -49,7 +49,10 @@ class VerificationTests(unittest.TestCase):
                     lines.append(f'{name} {offset} {size} {count} {used} 2 3 1')
         result = window_report(lines)
         self.assertEqual(result['forced-3']['accepted'], 11)
-        self.assertEqual(result['mtp-2']['medianMS'], dict(check=2, replay=3, copy=1))
+        self.assertEqual(result['mtp-2']['medianMS'], dict(check=2, replay=3, snapshot=1))
         for bad in (lines[:-1], lines + lines[:1], ['matched 0 2 0 1 2 3 1']+lines[1:]):
             with self.assertRaises(ValueError):
                 window_report(bad)
+
+        with self.assertRaisesRegex(ValueError, 'kind=matched offset=0 width=2 accepted=0 consumed=1'):
+            window_report(['matched 0 2 0 1 2 3 1']+lines[1:])

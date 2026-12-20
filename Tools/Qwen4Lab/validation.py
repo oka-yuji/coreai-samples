@@ -89,25 +89,26 @@ def window_report(lines):
     expected = {(kind, offset, size) for size in (2, 3) for offset in range(14-size) for kind in kinds}
     groups = {}
     for line in lines:
-        kind, i, n, take, consumed, check, replay_ms, copy = line.split()
+        kind, i, n, take, consumed, check, replay_ms, snapshot = line.split()
         width, accepted, used = int(n), int(take), int(consumed)
         key = (kind, int(i), width)
+        context = f'kind={kind} offset={key[1]} width={width} accepted={accepted} consumed={used}'
         if key not in expected:
-            raise ValueError('Unknown or duplicate window')
+            raise ValueError(f'Unknown or duplicate window: {context}')
         expected.remove(key)
         bounds = {'forced': width-2, 'matched': width-1, 'interrupt': 0}
         if not 0 <= accepted < width or accepted != bounds.get(kind, accepted):
-            raise ValueError('Unexpected acceptance for a control window')
+            raise ValueError(f'Unexpected acceptance for a control window: {context}')
         if used != (0 if kind == 'interrupt' else accepted + 1):
-            raise ValueError('Wrong history length')
-        times = tuple(map(float, (check, replay_ms, copy)))
+            raise ValueError(f'Wrong history length: {context}')
+        times = tuple(map(float, (check, replay_ms, snapshot)))
         if not all(math.isfinite(x) and x >= 0 for x in times) or times[0] == 0 or times[2] == 0:
-            raise ValueError('Invalid measurement')
+            raise ValueError(f'Invalid measurement: {context}')
         groups.setdefault((kind, width), []).append((accepted, *times))
     if expected:
-        raise ValueError('Missing windows')
+        raise ValueError(f'Missing windows: {sorted(expected)}')
     return {f'{kind}-{width}': {'windows': len(entries), 'accepted': sum(x[0] for x in entries),
-                                'medianMS': dict(zip(('check', 'replay', 'copy'),
+                                'medianMS': dict(zip(('check', 'replay', 'snapshot'),
                                     (statistics.median(col) for col in list(zip(*entries))[1:]), strict=True))}
             for (kind, width), entries in groups.items()}
 

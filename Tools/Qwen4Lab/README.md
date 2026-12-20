@@ -344,8 +344,10 @@ Do not feed target predictions into the proposal head in a throughput test.
 Rebuild with build.sh. Under the shared lock, with a new output path:
 
 ```sh
-set -o pipefail
-"$BUILD/probe" "$GRAPH" "$ROWS" "$FIXTURE" "$OUT" main --windows "$DRAFT" | python3 -B validation.py
+set -eC
+umask 077
+"$BUILD/probe" "$GRAPH" "$ROWS" "$FIXTURE" "$OUT" main --windows "$DRAFT" > "$OUT.windows" 2> "$OUT.errors"
+python3 -B validation.py < "$OUT.windows"
 ```
 
 The diagnostic forks the full state (including both KV buffers) before the
@@ -359,6 +361,9 @@ next token for the comparison. All four conditions must run at each offset.
 
 The raw fields are condition, offset, width, number of accepted draft tokens,
 number of inputs consumed, verification time, replay time and snapshot time (ms).
-Only the mtp rows use actual draft proposals. Forced and matched windows are
+Snapshot time includes allocation, zeroing and copying all five buffers, including
+the full 4096-position KV capacity, and saving the prefix. If a proposal is
+rejected, the accepted count is the zero-based index of the first rejected
+draft. Inspect the raw rows and errors on failure. Only the mtp rows use actual draft proposals. Forced and matched windows are
 controls. Failure of a control invalidates this acceptance experiment.
 Times exclude producing proposals and building reference trajectories.

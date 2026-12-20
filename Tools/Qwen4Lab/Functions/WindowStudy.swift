@@ -45,6 +45,15 @@ struct WindowStudy {
         _ verifier: GraphEntry, _ input: [Int32], _ sequence: DraftSequence,
         _ offset: Int, _ window: [Int32], _ kind: String
     ) async throws {
+        var count = 0
+        var complete = false
+        defer {
+            if !complete {
+                let reason =
+                    "kind=\(kind) offset=\(offset) width=\(window.count) consumed=\(count) confirmed=\(max(0, count-1))\n"
+                FileHandle.standardError.write(Data(reason.utf8))
+            }
+        }
         let prefix = Array(sequence.expected.prefix(offset))
         var (temporary, scratch, token) = try await restore(input, prefix)
         guard token == window[0] else { throw Problem.invalid("Wrong anchor") }
@@ -53,11 +62,10 @@ struct WindowStudy {
         var history = scratch
         var head = token
         let start = ContinuousClock.now
-        let copyMS = (start - save) / .milliseconds(1)
+        let snapshotMS = (start - save) / .milliseconds(1)
         let proposals = try await call(verifier, &temporary, &scratch, window).ids
         let verificationMS = (ContinuousClock.now - start) / .milliseconds(1)
         let begin = ContinuousClock.now
-        var count = 0
         if kind != "interrupt" {
             for i in window.indices {
                 guard head == window[i] else { throw Problem.invalid("Unconfirmed input") }
@@ -84,7 +92,9 @@ struct WindowStudy {
         guard actual.scores == expected.scores, try state.fixedBytes(desc) == control.fixedBytes(desc) else {
             throw Problem.invalid("Next input mismatch")
         }
-        print(kind, offset, window.count, accepted, count, verificationMS, replayMS, copyMS)
+        print(kind, offset, window.count, accepted, count, verificationMS, replayMS, snapshotMS)
+        fflush(nil)
+        complete = true
     }
 
     func measure(_ input: [Int32], _ sequence: DraftSequence) async throws {
