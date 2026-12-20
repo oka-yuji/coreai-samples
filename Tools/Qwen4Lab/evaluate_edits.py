@@ -104,7 +104,6 @@ def signal_group(proc, action):
     except PermissionError as error:
         if error.errno != errno.EPERM:
             raise
-        # Darwin can report EPERM when the last member is already a zombie.
         result = subprocess.run(['/bin/ps', '-ax', '-o', 'pgid=,stat='], capture_output=True,
                                 text=True, check=True, timeout=5)
         rows = [line.split() for line in result.stdout.splitlines() if line.strip()]
