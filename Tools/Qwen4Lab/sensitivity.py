@@ -1,4 +1,3 @@
-import hashlib
 import math
 import re
 import numpy as np
@@ -12,17 +11,31 @@ def targets(name):
 
 
 def split_ids(calibration, held):
-    def fingerprints(rows):
-        keys = set()
-        for row in rows:
-            if not len(row) or any(type(t) is not int or not 0 <= t < 248320 for t in row):
+    if not calibration or not held:
+        raise ValueError('Missing data')
+    prefixes = {}
+    def insert(row):
+        node = prefixes
+        known = 0
+        if not 1 <= len(row) <= 512:
+            raise ValueError('Invalid input length')
+        for token in row:
+            if type(token) is not int or not 0 <= token < 248320:
                 raise ValueError('Invalid input')
-            keys.add(hashlib.sha256(np.asarray(row, dtype='<i4').tobytes()).digest())
-        if not keys:
-            raise ValueError('Missing data')
-        return keys
-    if fingerprints(calibration) & fingerprints(held):
-        raise ValueError('Repeated evaluation example')
+            if token in node:
+                known += 1
+            node = node.setdefault(token, {})
+        return known
+
+    for row in calibration:
+        insert(row)
+    offsets = []
+    for row in held:
+        shared = insert(row)
+        if shared == len(row):
+            raise ValueError('No unseen position in held sequence')
+        offsets.append(shared)
+    return offsets
 
 
 def measurements(reference, candidate):

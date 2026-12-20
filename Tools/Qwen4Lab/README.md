@@ -209,7 +209,11 @@ llama.cpp b8d32bd4. These are code dependencies. The pinned source file inventor
 and the six original Q8 encodings are verified before reporting any conclusions.
 CASES is a private JSON file with nonempty calibration and held arrays of short
 token ID lists. Use small independent corpora and exclude the final evaluation
-suite from both. The exact token sequences of the two splits must be disjoint.
+suite from both. The screen runs complete histories for recurrence but omits each held token whose
+entire causal prefix was seen in calibration or in an earlier held sequence.
+Each held sequence must contribute at least one unseen position. Calibration
+counts retain repetitions. Held positions represent distinct prefixes; they are
+not statistically independent draws.
 
 Each of the first three recurrent layers receives the same RMS-normalized embeddings,
 not contextual activations from the preceding layer. Report individual input and

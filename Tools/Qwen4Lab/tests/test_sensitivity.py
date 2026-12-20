@@ -50,3 +50,11 @@ class SensitivityTests(unittest.TestCase):
             saving([entry, entry])
         self.assertEqual(select({entry: dict(changes=0, peakKL=.0011),
                                  output: dict(changes=0, peakKL=.001)}, .001), [output])
+
+    def test_shared_history_affects_state_but_not_the_held_score(self):
+        self.assertEqual(split_ids([[1, 2, 3], [4, 2, 3]], [[1, 2, 5, 6], [1, 2, 5, 7], [8, 2, 3]]),
+                         [2, 3, 0])
+        with self.assertRaisesRegex(ValueError, 'No unseen position'):
+            split_ids([[1, 2, 3]], [[1, 2]])
+        with self.assertRaisesRegex(ValueError, 'No unseen position'):
+            split_ids([[1]], [[2, 3, 4], [2, 3]])

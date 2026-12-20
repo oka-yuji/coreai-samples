@@ -45,7 +45,7 @@ def alternatives(blocks, weights, name, records):
     return result
 
 
-def screen_layer(layer, cfg, blocks, load, records, features, boundary):
+def screen_layer(layer, cfg, blocks, load, records, features, boundary, offsets):
     prefix = f'layers.{layer}.linear_attn.'
     def weight(name):
         return load(prefix + name)
@@ -67,9 +67,10 @@ def screen_layer(layer, cfg, blocks, load, records, features, boundary):
 
     reference = apply(0, outgoing[0])
     def evaluate(values):
-        def score(part):
-            return measurements(np.concatenate(reference[part]), np.concatenate(values[part]))
-        return dict(calibration=score(slice(None, boundary)), held=score(slice(boundary, None)))
+        def unseen(samples):
+            return np.concatenate([x[start:] for x, start in zip(samples[boundary:], offsets, strict=True)])
+        return dict(calibration=measurements(np.concatenate(reference[:boundary]), np.concatenate(values[:boundary])),
+                    held=measurements(unseen(reference), unseen(values)))
 
     output_only = apply(0, outgoing[1])
     trials = {names[0]: evaluate(apply(1, outgoing[0])), names[1]: evaluate(output_only)}
@@ -92,9 +93,7 @@ def run(package, snapshot, library, fixture, destination):
         raise ValueError('Use assertions and a new output path')
     rows = json.loads(fixture.read_bytes())
     calibration, held = rows['calibration'], rows['held']
-    split_ids(calibration, held)
-    if any(len(row) > 512 for row in calibration + held):
-        raise ValueError('Use short independent examples')
+    offsets = split_ids(calibration, held)
     inventory = verified(package / 'Conversion/source-verified.json',
                          '1fbb1c3598207a7502e3292aa2c660ba5e180512e4e2affbbf6e1f67203aec4c')
     for filename, value in json.loads(inventory.read_bytes())['items'].items():
@@ -115,7 +114,7 @@ def run(package, snapshot, library, fixture, destination):
     embed = load('embed_tokens.weight')
     features = [torch.nn.functional.rms_norm(embed[ids].float(), (2048,)).unsqueeze(0) for ids in calibration + held]
     blocks = codec(package, library)
-    results = [screen_layer(i, cfg, blocks, load, records, features, len(calibration)) for i in range(3)]
+    results = [screen_layer(i, cfg, blocks, load, records, features, len(calibration), offsets) for i in range(3)]
     with destination.open('x') as stream:
         json.dump(results, stream, indent=2, allow_nan=False)
 
