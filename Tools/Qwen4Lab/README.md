@@ -141,3 +141,34 @@ identity of two equally sized steps. GPU activity is the union per call; do not 
 durations of overlapping commands. Ordinals are positions within each ordered list, not
 layer or kernel names. The tail after encoding is a dependency window, not measured CPU
 sleep. No claim is made about unobserved applications or speed without tracing.
+
+## Grouping Q4_K expert rows
+
+Compile Metal/Experts.metal with xcrun metal and metallib and build Metal/Trial.swift
+with Swift 6, -O and -parse-as-library. Run experts.py with the executable, library,
+verified local fixture directory and new empty results directory under the shared lock.
+The fixture has eight little-endian UInt32 indices in routes and 256 experts in each
+of gate_up_proj.q4 (1024 rows of width 2048) and down_proj.q4 (2048 rows of width
+512). Each row has 144 bytes per 256 values. The .x Float32 files have respectively
+one and eight input rows, with eight Float32 output rows in each .ref0 file.
+manifest.json contains files mapped to their SHA-256 values under files.
+
+Check the full rows and a permuted seven-row tail against independent references
+for each variant. Six warmups precede 36 rotated measurements at 16 dispatches per
+command buffer. Report the GPU duration per dispatch. This benchmark isolates
+packed expert reads, not the Core AI GatherMM implementation or model throughput.
+
+From this directory, compile into a new private build directory:
+
+```sh
+xcrun -sdk macosx metal -std=metal4.0 -c Metal/Experts.metal -o "$BUILD/Experts.air"
+xcrun -sdk macosx metallib "$BUILD/Experts.air" -o "$BUILD/Experts.metallib"
+xcrun swiftc -swift-version 6 -O -parse-as-library Metal/Trial.swift -o "$BUILD/bench"
+```
+
+Then, under the lock, run
+`python3 -B experts.py "$BUILD/bench" "$BUILD/Experts.metallib" "$INPUTS" "$OUT"`.
+The fixed experimental selection uses two rows for a full 512-input down projection
+and one otherwise. It is a hypothesis to compare against all measured variants.
+Supply distinct expert IDs and a private output directory. The tool saves a slice
+of the input weights for the tail check; never include the output in a commit.
