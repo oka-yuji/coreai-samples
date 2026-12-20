@@ -39,3 +39,17 @@ class VariantTest(unittest.TestCase):
                 prepare(Path('old'), Path('existing'))
             create.assert_called_once_with(mode=0o700)
             write.assert_not_called()
+
+    def test_shorter_threshold_is_an_isolated_recipe(self):
+        from host_variant import kernel_recipe
+        original = kernel_recipe(False)
+        early = kernel_recipe(True)
+        self.assertEqual(original[0], early[0])
+        self.assertNotEqual(original[1], early[1])
+        changes = [(x, y) for x, y in zip(original[2], early[2], strict=True) if x != y]
+        self.assertEqual(len(changes), 1)
+        first, second = changes[0]
+        self.assertEqual(first[:2], second[:2])
+        self.assertIn('start - $0 < .milliseconds(1750)', second[2])
+        self.assertEqual(first[2], second[2].replace('.milliseconds(1750)', '.seconds(3)'))
+        self.assertEqual(kernel_recipe(False), original)

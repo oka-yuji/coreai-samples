@@ -478,6 +478,13 @@ access through the shared heavy-job lock. Do not nest launchers holding it.
 - `SIX_ENGINE=idle` keeps both functions loaded and uses only main for the
   first request or if three seconds have passed since generation ended.
 
+For a separate idle sensitivity test, run the generator with `--idle-1750`
+and another new destination. That source changes only the idle comparison
+to 1,750 ms. It uses a separate output digest. Build it separately, verify
+the same graph and compare `SIX_ENGINE=idle` around 1.5 and 2 seconds.
+Measure through the next request and include the first request after load.
+This setting is not a claim of lower steady-state decode cost.
+
 The probe adds per-token timing to the local diagnostic output. Both arms
 must use identical timing code. The experiment neither changes app settings
 nor provides a portable threshold for idle behavior.

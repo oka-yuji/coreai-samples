@@ -1,6 +1,6 @@
+import argparse
 import hashlib
 from pathlib import Path
-import sys
 
 
 KERNEL = (
@@ -87,10 +87,20 @@ def transform(raw, recipe):
     return result
 
 
-def prepare(package, destination):
+def kernel_recipe(early):
+    if not early:
+        return KERNEL
+    before, _, edits = KERNEL
+    target = '3d3f2e919937a28bcb16cdb6fa0a9d94d6c0ae3fc668fe4ecdd68bc569870b3a'
+    changed = [(start, end, text.replace('start - $0 < .seconds(3)', 'start - $0 < .milliseconds(1750)'))
+               for start, end, text in edits]
+    return before, target, changed
+
+
+def prepare(package, destination, *, early=False):
     root = package / 'SwiftPackage' / 'Sources' / 'TRQwenKit'
     sources = {name: transform((root / name).read_bytes(), recipe)
-               for name, recipe in [('Kernel.swift', KERNEL), ('Output.swift', OUTPUT)]}
+               for name, recipe in [('Kernel.swift', kernel_recipe(early)), ('Output.swift', OUTPUT)]}
     if destination.resolve().is_relative_to(package.resolve()):
         raise ValueError('Output must be separate from the original package')
     destination.mkdir(mode=0o700)
@@ -100,6 +110,9 @@ def prepare(package, destination):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3:
-        raise SystemExit('Usage: host_variant.py package new-directory')
-    prepare(Path(sys.argv[1]), Path(sys.argv[2]))
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument('--idle-1750', action='store_true', help='Use a 1750 ms pause instead of 3000 ms in idle mode')
+    parser.add_argument('package', type=Path)
+    parser.add_argument('destination', type=Path)
+    options = parser.parse_args()
+    prepare(options.package, options.destination, early=options.idle_1750)
