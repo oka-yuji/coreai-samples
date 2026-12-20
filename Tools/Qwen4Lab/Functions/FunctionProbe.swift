@@ -13,7 +13,8 @@ struct FunctionProbe {
     }
 
     private static func run(_ args: [String]) async throws {
-        guard args.count == 5 else { throw Problem.invalid("model rows fixture output entry") }
+        let prime = args.count == 6 && args.last == "--prime"
+        guard args.count == 5 || prime else { throw Problem.invalid("model rows fixture output entry [--prime]") }
         let root = URL(fileURLWithPath: args[0], isDirectory: true)
         let entries = try JSONDecoder().decode([Fixture].self, from: Data(contentsOf: URL(fileURLWithPath: args[2])))
         let data = try Data(contentsOf: root.appending(path: "metadata.json"))
@@ -35,6 +36,13 @@ struct FunctionProbe {
             throw Problem.invalid("Missing external table input")
         }
         let rows = try RowTable(folder: URL(fileURLWithPath: args[1]), spec: spec, hash: meta.language.ngramHash)
+        if prime {
+            let start = ContinuousClock.now
+            try await prepare(graph.decode, rows: rows, token: tokens[0])
+            let duration = (ContinuousClock.now - start) / .milliseconds(1)
+            try Data(String(duration).utf8).write(
+                to: destination.appending(path: "priming-ms.txt"), options: .withoutOverwriting)
+        }
         for length in [1, 16, 128, 129, 197] {
             var state = try ProbeState(main.descriptor)
             var history: [Int32] = []
@@ -69,5 +77,17 @@ struct FunctionProbe {
                 }
             }
         }
+    }
+
+    private static func prepare(_ entry: GraphEntry, rows: RowTable, token: Int32) async throws {
+        try Task.checkCancellation()
+        var scratch = try ProbeState(entry.descriptor)
+        let input = [token][...]
+        let inputs = [
+            "input_ids": try entry.vector("input_ids", input),
+            "position_ids": try entry.vector("position_ids", [0][...]),
+            "ple_rows": try rows.read(ids: input, previous: []),
+        ]
+        _ = try await scratch.evaluate(entry, inputs)
     }
 }

@@ -49,3 +49,16 @@ GPU usage are machine-wide. The sample duration includes three consecutive syste
 queries. These numbers overlap and neither measure nor prove physical aliasing.
 Only compare memory runs with memory runs. The probes affect timing and those times
 must not be used for speed comparisons.
+
+## First call on the generation function
+
+Run `python3 -B tests/check_priming.py "$BUILD/probe" "$GRAPH" "$ROWS" "$FIXTURE" "$OUT" decode`
+under the same lock with memory sampling off. All four processes switch to the same
+generation entry. Only the middle two perform a one-token call with fresh, disposable state.
+No cache from that call belongs to the first real input. Every vocabulary byte, including
+each continuation, must match in both orders and between controls.
+
+The preparation field measures scratch allocation and execution after loading, including
+discarding state. First prompt and first decode measure length one. The transition and
+steady medians use longer prompts. Include preparation when assessing startup cost.
+This is a diagnostic with known tokens, not time to first user-visible output.
