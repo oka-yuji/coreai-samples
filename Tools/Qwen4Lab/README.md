@@ -404,3 +404,48 @@ startup and model loading; the first proposal can include shader compilation.
 The diagnostic recomputes keys and values for each window and verifies every
 step serially. It cannot establish a speedup for a batched verifier. It uses
 a llama.cpp CPU target, not a Core AI target.
+
+## Restricted span prediction
+
+This opt-in experiment learns a four-way route from synthetic labeled examples:
+keep, remove one filler at the start, remove one after a particle, or defer.
+Use a reviewed local policy with the allowed filler set, script and sentence
+grammar, endings, particle, final punctuation, exclusions for sensitive wording,
+and uncertain expressions. The learned score cannot override the grammar.
+Only an exact source span can be removed. A missing decision requires normal
+inference. The caller must still apply its request limits and existing output
+protections before displaying a suggestion. Always retain the original.
+
+Fit on independent synthetic examples only. Pass all held-out texts and the evaluation
+corpus as exclusions. Report direct edits, unchanged decisions and normal-inference
+requests separately. Count the cost of routing, checks and retries. Never derive
+generation throughput from the number of edits or skip the semantic check when
+two answers use different punctuation.
+
+Run `python3 -B evaluate_edits.py "$PACKAGE" "$INPUTS" "$NEW_REPORT"` under
+resource monitoring on the test Mac. Use a trusted checkout of the pinned
+package, including its built qwen launcher. That launcher acquires the model
+lock for its own serve process; do not double-lock it. This is an offline
+comparison on private synthetic data. It does not store or publish the model.
+
+The input JSON contains a trusted policy, training pairs under train, additional
+evaluation strings under excluded, and an array of held records. Each training
+pair is a string followed by an integer (0 keep, 1 leading removal, 2 internal
+removal, 3 defer). A held record contains text and expected. A null expected
+value means the model must defer. The held text is never used for training and
+expected values are read for scoring only. Use reviewed synthetic examples and
+policy, not an untrusted regular expression or text from a production log.
+
+A policy supplies lists of fillers, risk substrings, ambiguous markers and
+endings, a particle, a period, and full-match regular expressions alphabet and
+grammar. Use a closed grammar for harmless requests. Include negative instructions,
+corrections, authorizations, numeric exceptions and quoted/code content in the
+defer tests. The policy is language-specific. The example in test_edit_span.py
+only demonstrates the schema and must not be used as a general safety filter.
+
+Each held example runs twice with normal processing and twice with classification
+(ABBA then BAAB). The direct route times classification and the local output
+decision; fallback and control include the normal CLI round trip. Summaries use
+the mean per document followed by statistics across documents. Startup, warm-up,
+training, scoring and file output are excluded. Identical fallback responses do
+not certify correct semantics. No user-facing shortcut is enabled by this tool.
