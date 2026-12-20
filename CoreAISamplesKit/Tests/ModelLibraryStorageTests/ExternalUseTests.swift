@@ -32,7 +32,7 @@ struct ExternalUseTests {
         let resource = try await fixture.install(sample, into: owner)
         let service = LocalToolService { _ in
             let use = try await owner.openForInference(model: sample.model, artifact: sample.artifact)
-            return LiveTools.holding(use) { text in
+            return LiveTools.holding(use) { _, text in
                 switch text {
                 case "input": throw EmbeddingError.tooManyTokens(129)
                 case "choice": throw TypedDecisionError.tooManyTokens(count: 129, limit: 128)
@@ -64,7 +64,7 @@ struct ExternalUseTests {
         let service = LocalToolService { tool in
             let sample = tool == .rewrite ? first : second
             let use = try await reader.openForInference(model: sample.model, artifact: sample.artifact)
-            return LiveTools.holding(use) { .text($0) }
+            return LiveTools.holding(use) { _, text in .text(text) }
         }
         #expect(await service.handle(.rewrite, text: "one") == .text("one"))
         await #expect(throws: ManagedModelStoreError.inUse) { try await owner.delete(identity: original.identity) }

@@ -1,35 +1,8 @@
 import Foundation
 import ToolContract
 
-public enum LocalTool: String, Sendable {
-    case rewrite, classify, embed
-
-    var modelID: String {
-        switch self {
-        case .rewrite: ToolOperation.rewrite.modelID
-        case .classify: ToolOperation.classify.modelID
-        case .embed: ToolOperation.embed.modelID
-        }
-    }
-}
-
-public enum LocalToolFailure: String, Error, Sendable {
-    case unavailable
-    case invalid
-    case busy
-    case cancelled
-    case failed
-}
-
-public enum LocalToolResult: Equatable, Sendable {
-    case text(String)
-    case category(String)
-    case vector([Float])
-    case failure(LocalToolFailure)
-}
-
 public actor LocalToolService {
-    typealias Run = @Sendable (String) async throws -> LocalToolResult
+    typealias Run = @Sendable (LocalTool, String) async throws -> LocalToolResult
     typealias Load = @Sendable (LocalTool) async throws -> Run
 
     private let load: Load
@@ -54,14 +27,15 @@ public actor LocalToolService {
         expiry = nil
         do {
             try Task.checkCancellation()
-            if loaded?.tool != tool {
+            if loaded?.tool.modelID != tool.modelID {
                 loaded = nil
                 loaded = (tool, try await load(tool))
             }
             try Task.checkCancellation()
             guard let run = loaded?.run else { throw LocalToolFailure.unavailable }
-            let result = try await run(text)
+            let result = try await run(tool, text)
             try Task.checkCancellation()
+            loaded?.tool = tool
             expiry = .now + .seconds(90)
             return result
         } catch {

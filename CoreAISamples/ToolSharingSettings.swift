@@ -48,7 +48,7 @@ struct ToolSharingSettings: View {
             }
             Section {
                 LabeledContent("Rewrite drafts", value: "Qwen3.8 27B")
-                LabeledContent("Classify requests", value: "JEV-27B")
+                LabeledContent("Classify requests and delivery failures", value: "JEV-27B")
                 LabeledContent("Embed text", value: "EmbeddingGemma 2")
             } footer: {
                 Text(
