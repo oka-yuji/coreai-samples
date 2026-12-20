@@ -244,3 +244,23 @@ The recurrent report includes the maximum absolute error, trial, zero-based
 position and element index per tensor for both paths against the reference and
 against one another. Any value outside tolerance invalidates the comparison.
 A nonzero exit rejects all reported times, including those preceding a failure.
+
+## Vocabulary projection and selection
+
+Use the build-metal.sh invocation below. The Vocabulary kernel requires
+`-fmetal-math-mode=safe` to preserve NaN and infinity checks. The script
+sets that flag for Vocabulary. Do not reuse the default fast mode from Gate. Supply exactly 540,344,320 bytes of
+trusted Q8_0 data (248320 by 2048) on stdin. The benchmark uses a sinusoidal
+feature vector. It checks all scores against a double-precision reference, the
+winning ID of each four-row tile and the global result. It rejects nonfinite
+scores. Tests include ties, all scores at the lowest finite half value and the
+last row as winner. Compare full and four-row output before a two-pass reduction.
+Medians cover 22 pairs after four warmup pairs. No host model or application
+throughput is measured.
+Build with `bash build-metal.sh Vocabulary Vocabulary "$BUILD"`. Under the shared
+lock, pipe the packed row-major lm_head matrix to `"$BUILD/bench" "$BUILD/kernel.metallib"`.
+Each group of 32 signed bytes is preceded by one little-endian Float16 scale.
+Use a verified local matrix, not a whole GGUF file. The diagnostic requires
+finite scores in half precision, maximum absolute error below 0.125 and the
+same first maximum as the double reference rounded to half. The two outputs
+are GPU times in microseconds per projection including selection.

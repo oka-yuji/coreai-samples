@@ -11,7 +11,9 @@ driver="$root/Bench/$2.mm"
 test -f "$source" && test -f "$driver" || exit 2
 mkdir "$3"
 out="$(cd "$3" && pwd)"
-xcrun -sdk macosx metal -std=metal4.0 -c "$source" -o "$out/code.air"
+math=fast
+if [[ "$1" == Vocabulary ]]; then math=safe; fi
+xcrun -sdk macosx metal -std=metal4.0 -fmetal-math-mode="$math" -c "$source" -o "$out/code.air"
 xcrun -sdk macosx metallib "$out/code.air" -o "$out/kernel.metallib"
 xcrun clang++ -std=c++20 -O3 -fobjc-arc -Wall -Wextra -Werror -I "$root/Bench" "$driver" \
     -framework Foundation -framework Metal -o "$out/bench"
