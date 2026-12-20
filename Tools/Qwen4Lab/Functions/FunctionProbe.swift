@@ -16,16 +16,14 @@ struct FunctionProbe {
         guard args.count == 5 else { throw Problem.invalid("model rows fixture output entry") }
         let root = URL(fileURLWithPath: args[0], isDirectory: true)
         let entries = try JSONDecoder().decode([Fixture].self, from: Data(contentsOf: URL(fileURLWithPath: args[2])))
-        let meta = try Manifest.decoder.decode(
-            Manifest.self, from: Data(contentsOf: root.appending(path: "metadata.json")))
+        let data = try Data(contentsOf: root.appending(path: "metadata.json"))
+        try GraphFormat.validate(data)
+        let meta = try Manifest.decoder.decode(Manifest.self, from: data)
         guard let asset = meta.assets["main"], asset.hasSuffix(".aimodel"), !asset.contains("/"),
             meta.metadataVersion == "tr-qwen4-1", meta.language.vocabSize == 248320,
             entries.count == 1, let tokens = entries.first?.tokens, tokens.count == 197,
             tokens.allSatisfy({ (0..<248320).contains($0) })
         else { throw Problem.invalid("Fixture or graph metadata") }
-        guard ["main", "mainroutes", "decode"].contains(args[4]) else {
-            throw Problem.invalid("Unknown or incompatible entry")
-        }
         var options = SpecializationOptions.default
         options.expectFrequentReshapes = true
         let model = try await AIModel.specialize(contentsOf: root.appending(path: asset), options: options)

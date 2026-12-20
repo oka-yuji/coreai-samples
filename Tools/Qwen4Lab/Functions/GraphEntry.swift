@@ -8,7 +8,10 @@ struct GraphEntry {
     let function: InferenceFunction
 
     init(_ model: AIModel, _ name: String, matching reference: InferenceFunctionDescriptor? = nil) throws {
-        guard let info = model.functionDescriptor(for: name),
+        guard let info = model.functionDescriptor(for: name) else {
+            throw Problem.invalid("Missing model descriptor")
+        }
+        guard ["main", "mainroutes", "decode"].contains(name),
             Set(info.inputNames) == ["input_ids", "position_ids", "ple_rows"], info.outputNames.count == 1,
             let label = info.outputNames.first, case .ndArray(let spec) = info.outputDescriptor(of: label),
             spec.scalarType == .float16, spec.shape.count == 3,

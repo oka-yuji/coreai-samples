@@ -58,16 +58,20 @@ def experiment(exe, graph, rows, fixture, destination, entry):
     dest = Path(destination)
     dest.mkdir(mode=0o700)
     timings = {}
-    for name, mode in [('baseline', 'main'), ('candidate', entry)]:
+    order = [('baseline', 'main'), ('candidate', entry),
+             ('candidate_reverse', entry), ('baseline_reverse', 'main')]
+    for name, mode in order:
         process = subprocess.run([exe, graph, rows, fixture, dest / name, mode], check=True,
                                  stdout=subprocess.PIPE, text=True, timeout=420)
         (dest / (name + '.txt')).write_text(process.stdout)
         timings[name] = read_times(process.stdout.splitlines())
     report = compare(dest / 'baseline', dest / 'candidate')
+    report['reverse'] = compare(dest / 'baseline_reverse', dest / 'candidate_reverse')
+    report['control'] = compare(dest / 'baseline', dest / 'baseline_reverse')
     report.update(entry=entry, milliseconds=timings)
     (dest / 'comparison.json').write_text(json.dumps(report, indent=2, allow_nan=False))
     print(report['passed'], timings)
-    return report['passed'] == len(POINTS)
+    return all(r['passed'] == len(POINTS) for r in (report, report['reverse'], report['control']))
 
 
 if __name__ == '__main__':

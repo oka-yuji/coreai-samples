@@ -27,9 +27,11 @@ external rows directory. Use mainroutes instead of decode for the instrumented v
 python3 -B tests/check_device.py "$BUILD/probe" "$GRAPH" "$ROWS" "$FIXTURE" "$OUT" decode
 ```
 
-The control uses main throughout. The candidate keeps the same model and mutable state and
+The graph metadata must explicitly specify tr_format.logits = last, layers = 4 and kv_pairs = 1.
+Do not use an all-positions export with a dynamic output shape. The control uses main throughout. The candidate keeps the same model and mutable state and
 switches after each prompt. The test records the last prompt position and five known next inputs
 for lengths 1, 16, 128, 129 and 197, wrapping at the end. It checks all 30 vocabulary vectors and
-rejects an unsupported entry. The diagnostic medians omit length one and separate prompt, first
+rejects an unknown entry by querying the specialized model. Both process orders run (A B B A),
+with a control-to-control comparison. The diagnostic medians omit length one and separate prompt, first
 step and subsequent steps. Calls include row expansion, exclude file output and are not generation
 throughput. Do not compare instrumented outputs as production latency.
