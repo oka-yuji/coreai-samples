@@ -3,7 +3,8 @@
 This opt-in diagnostic uses a local four-layer Core AI export on macOS 27.3 with Xcode 27.
 It does not install models or change any app defaults. Do not commit input files, models or output.
 Build with the external row reader in the [pinned public package](https://huggingface.co/okayuji/Qwen4-35B-A3B-coreai-4bit/tree/2fa90c940507a8f2ebb5f50495db93904aee571d).
-Supply the package root above SwiftPackage, a fresh build directory, and Python 3.11 with NumPy.
+Supply the package root above SwiftPackage, a fresh build directory, and Python 3.11 with NumPy, PyTorch and safetensors. These three dependencies
+are required for the full unit-test discovery command. The CPU tests do not load weights.
 
 ```sh
 cd Tools/Qwen4Lab
@@ -394,8 +395,11 @@ one position at a time. Each call consumes only the target choice and all
 predictions are checked against a separate target-only run. Suggestions never
 replace target decisions. The protocol stops at EOS or a limit of 14 predictions.
 
-The report includes the number of matching tokens at the start of each draft
-window, proposal times and whole loop times. The first step includes process
+Each window reports its anchor position, proposed count, checked count (including
+the first mismatch), matching prefix and reason for closure. A matching draft can
+end by exhaustion, EOS or the step limit. A mismatch closes the window immediately.
+The outer stop reason is recorded separately. Do not count unchecked suffixes as
+misses. The report also includes proposal times and whole loop times. The first step includes process
 startup and model loading; the first proposal can include shader compilation.
 The diagnostic recomputes keys and values for each window and verifies every
 step serially. It cannot establish a speedup for a batched verifier. It uses

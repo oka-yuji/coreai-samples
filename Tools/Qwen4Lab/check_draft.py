@@ -51,9 +51,25 @@ def header(raw):
     return dict(tap=tag.decode(), layers=layers)
 
 
+def record_prediction(window, matched, eos, last):
+    if window['reason'] != 'active' or window['checked'] >= window['proposed']:
+        raise ValueError('Closed proposal window')
+    window['checked'] += 1
+    if matched:
+        window['prefix'] += 1
+    if not matched:
+        window['reason'] = 'mismatch'
+    elif eos:
+        window['reason'] = 'eos'
+    elif window['checked'] == window['proposed']:
+        window['reason'] = 'exhausted'
+    elif last:
+        window['reason'] = 'step_limit'
+
+
 def trial(exe, shard, prompt, draft=None):
     start = time.perf_counter()
-    history, tokens, steps, costs, accepted = [], [], [], [], []
+    history, tokens, steps, costs, windows = [], [], [], [], []
     pending = []
     with subprocess.Popen([exe, shard], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as process:
         try:
@@ -74,16 +90,16 @@ def trial(exe, shard, prompt, draft=None):
                 history.append(data.reshape(5, count, 2048).transpose(1, 0, 2))
                 tokens.append(token)
                 if pending:
-                    if pending[0] == token:
-                        pending.pop(0)
-                        accepted[-1] += 1
-                    else:
+                    record_prediction(windows[-1], pending.pop(0) == token, token in STOPS, i == 13)
+                    if windows[-1]['reason'] != 'active':
                         pending.clear()
                 if draft and not pending and token not in STOPS and i != 13:
                     before = time.perf_counter()
                     pending = draft(np.concatenate(history), token, meta)
                     costs.append((time.perf_counter() - before) * 1000)
-                    accepted.append(0)
+                    if not 1 <= len(pending) <= 7:
+                        raise ValueError('Invalid proposal size')
+                    windows.append(dict(anchor=i, proposed=len(pending), checked=0, prefix=0, reason='active'))
                 now = time.perf_counter()
                 steps.append((now - start) * 1000)
                 start = now
@@ -95,7 +111,10 @@ def trial(exe, shard, prompt, draft=None):
             if process.poll() is None:
                 process.kill()
                 process.wait()
-    return tokens, dict(stepsMS=steps, proposedMS=costs, accepted=accepted, totalMS=sum(steps))
+    if any(w['reason'] == 'active' or not w['checked'] for w in windows):
+        raise ValueError('Unclosed proposal')
+    return tokens, dict(stepsMS=steps, proposedMS=costs, windows=windows,
+                        stopped='eos' if tokens[-1] in STOPS else 'step_limit', totalMS=sum(steps))
 
 
 @torch.inference_mode()

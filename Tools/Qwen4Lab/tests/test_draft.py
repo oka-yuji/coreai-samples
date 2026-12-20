@@ -39,3 +39,22 @@ class DraftTests(unittest.TestCase):
                 writer.write(b'incomplete')
             with self.assertRaises(EOFError):
                 exact(stream, 11)
+
+    def test_unchecked_suffix_is_not_a_mismatch(self):
+        from check_draft import record_prediction
+        for matched, eos, last, size, expected in [
+            (True, False, True, 7, 'step_limit'), (False, False, True, 7, 'mismatch'),
+            (True, True, False, 7, 'eos'), (True, False, False, 1, 'exhausted'),
+        ]:
+            event = dict(proposed=size, checked=0, prefix=0, reason='active')
+            record_prediction(event, matched, eos, last)
+            self.assertEqual((event['checked'], event['prefix'], event['reason']), (1, int(matched), expected))
+            with self.assertRaises(ValueError):
+                record_prediction(event, True, False, False)
+
+    def test_prefix_followed_by_mismatch(self):
+        from check_draft import record_prediction
+        event = dict(proposed=7, checked=0, prefix=0, reason='active')
+        record_prediction(event, True, False, False)
+        record_prediction(event, False, False, False)
+        self.assertEqual(event, dict(proposed=7, checked=2, prefix=1, reason='mismatch'))
