@@ -22,6 +22,21 @@ struct ToolServerTests {
         #expect(reply["value"] as? String == "draft")
     }
 
+    @Test("DD-01 Delivery diagnosis accepts valid version 1 text and rejects invalid input and versions")
+    func deliveryRequest() throws {
+        let data = Data(#"{"version":1,"operation":"diagnoseDelivery","text":"Archive failed."}"#.utf8)
+        let request = try #require(ToolMessage.request(data))
+        #expect(request.operation == "diagnoseDelivery")
+        #expect(request.text == "Archive failed.")
+        for invalid in [
+            #"{"version":2,"operation":"diagnoseDelivery","text":"Archive failed."}"#,
+            #"{"version":1,"operation":"diagnoseDelivery","text":" "}"#,
+            #"{"version":1,"operation":"diagnoseDelivery","text":"a\u0000b"}"#,
+        ] {
+            #expect(ToolMessage.request(Data(invalid.utf8)) == nil)
+        }
+    }
+
     @Test(
         "SDK-1 Direct requests obey the UTF-8 and character limits before they enter the queue",
         arguments: [

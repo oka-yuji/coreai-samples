@@ -27,6 +27,7 @@ Use a user-domain `NSXPCConnection` to `com.coreai-samples.DemoApp.LocalTools`. 
 | --- | --- | --- |
 | `rewrite` | Qwen3.8 27B | `value` with one draft in the input language |
 | `classify` | JEV-27B | `value` with question, research, implementation, review or other |
+| `diagnoseDelivery` | JEV-27B | `value` with signing, build, apple, network, implementation or unknown |
 | `embed` | EmbeddingGemma 2 | `vector` with 768 query floats |
 
 ```json
@@ -35,4 +36,10 @@ Use a user-domain `NSXPCConnection` to `com.coreai-samples.DemoApp.LocalTools`. 
 
 Require version 1 and status `ok` before using a result. Other statuses are `busy`, `unavailable`, `invalid`, `failed`, and `cancelled`. Input and draft output are limited to 8,192 UTF-8 bytes. The client, listener and runtime use the same [input rules](catkit.md#依頼する前に確認する). The models have additional token limits. A rewrite that exhausts the output limit is rejected. A formatted draft still needs human review.
 
-For repeatable checks, run `swift test --package-path CoreAISamplesKit --force-resolved-versions --filter 'ToolSharingTests|ToolServerTests|LocalToolServiceTests|ExternalUseTests'`. For signed integration, pair the installed app with a signed client, check an unsupported operation and a mismatched server requirement, then use a synthetic draft for each prepared operation. Confirm that disconnection cancels the request and that the client handles an unavailable service after disabling integration.
+For delivery advice, send a short, sanitized description of a failed delivery in `text`. Do not include credentials, raw logs, or personal data. A successful response suggests where to investigate first. The service cannot approve, publish, or retry a build. Treat `unknown` as insufficient evidence. Older services return `invalid` for this operation. The existing `classify` operation still identifies the kind of user request.
+
+```json
+{"version":1,"operation":"diagnoseDelivery","text":"Code signing failed. The certificate has expired."}
+```
+
+For repeatable checks, run `swift test --package-path CoreAISamplesKit --force-resolved-versions --filter 'ToolSharingTests|ToolServerTests|LocalToolServiceTests|DeliveryDiagnosisTests|ExternalUseTests'`. For signed integration, pair the installed app with a signed client, check an unsupported operation and a mismatched server requirement, then use a synthetic draft for each prepared operation. Confirm that disconnection cancels the request and that the client handles an unavailable service after disabling integration.

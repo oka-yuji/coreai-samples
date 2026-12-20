@@ -1,5 +1,5 @@
 package enum ToolOperation: String, Sendable {
-    case rewrite, classify, embed
+    case rewrite, classify, embed, diagnoseDelivery
 
     package var modelID: String { model.rawValue }
     package var modelName: String { model.name }
@@ -7,7 +7,7 @@ package enum ToolOperation: String, Sendable {
     private var model: ToolModel {
         switch self {
         case .rewrite: .qwen
-        case .classify: .jev
+        case .classify, .diagnoseDelivery: .jev
         case .embed: .embedding
         }
     }

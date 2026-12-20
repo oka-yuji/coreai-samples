@@ -1,18 +1,6 @@
 import Foundation
 import ToolContract
 
-public enum LocalTool: String, Sendable {
-    case rewrite, classify, embed
-
-    var modelID: String {
-        switch self {
-        case .rewrite: ToolOperation.rewrite.modelID
-        case .classify: ToolOperation.classify.modelID
-        case .embed: ToolOperation.embed.modelID
-        }
-    }
-}
-
 public enum LocalToolFailure: String, Error, Sendable {
     case unavailable
     case invalid

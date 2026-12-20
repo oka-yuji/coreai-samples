@@ -49,6 +49,11 @@ enum LiveTools {
         case .classify:
             let model = try await TypedDecisionModel.load(bundle: url)
             return { try await classify($0, with: model) }
+        case .diagnoseDelivery:
+            let model = try await TypedDecisionModel.load(bundle: url)
+            return { text in
+                try await DeliveryDiagnosis.classify(text) { try await model.decide($0).top }
+            }
         case .embed:
             let model = EmbeddingModel()
             try await model.load(directory: url)
