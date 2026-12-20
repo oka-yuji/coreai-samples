@@ -240,3 +240,7 @@ a half-precision output projection and fixed dimensions. Inputs stand in for
 already projected and preprocessed Q, K, V, gate, decay and update scale.
 It does not implement an entire recurrent layer or estimate model throughput.
 Each group of 128 threads handles one head on a device with 32 lanes per SIMD group.
+The recurrent report includes the maximum absolute error, trial, zero-based
+position and element index per tensor for both paths against the reference and
+against one another. Any value outside tolerance invalidates the comparison.
+A nonzero exit rejects all reported times, including those preceding a failure.
