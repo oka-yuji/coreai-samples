@@ -367,3 +367,36 @@ rejected, the accepted count is the zero-based index of the first rejected
 draft. Inspect the raw rows and errors on failure. Only the mtp rows use actual draft proposals. Forced and matched windows are
 controls. Failure of a control invalidates this acceptance experiment.
 Times exclude producing proposals and building reference trajectories.
+
+## DFlash2 diagnostic
+
+The [draft configuration](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2/blob/162f0a55c9d0649a91eaf7d4514df15f6c5c95c8/config.json)
+names five layers. Follow the [target tap conversion](https://github.com/ggml-org/llama.cpp/blob/b8d32bd4fb5af838843a6616776b9a44dc3ac0b3/conversion/qwen.py#L1004-L1024)
+to obtain the inputs to attention in layers 20, 24, 28, 32 and 36. Do not
+substitute the mean residual. Build Taps.cpp against the matched llama.cpp checkout
+and libraries at b8d32bd4. Use the trusted local directories containing the three
+Q4_K_M shards of ggml-org/Qwen4-35B-A3B-GGUF (3491e7cd), original
+Qwen/Qwen4-35B-A3B snapshot (c93e56b8), the pinned package root and the draft
+at the revision linked above. The script checks file hashes. Use Apple silicon
+with PyTorch MPS, safetensors and NumPy and an already verified local executable.
+Run the Python command under the lock and a time and memory monitor.
+
+```sh
+xcrun clang++ -std=c++17 -O3 -I"$LLAMA/include" -I"$LLAMA/ggml/include" Taps.cpp \
+    -L"$LIB" -lllama -Wl,-rpath,"$LIB" -o "$BUILD/taps"
+python3 -B check_draft.py "$BUILD/taps" "$GGUF" "$SOURCE" "$PACKAGE" "$DRAFT_DIR" "$FIXTURE" "$REPORT"
+```
+
+The helper consumes exactly 197 little-endian token IDs on stdin. It returns
+a feature tag and layer IDs, followed by the target prediction and five arrays
+of float32 attention inputs at each step. The parent requests continuation
+one position at a time. Each call consumes only the target choice and all
+predictions are checked against a separate target-only run. Suggestions never
+replace target decisions. The protocol stops at EOS or a limit of 14 predictions.
+
+The report includes the number of matching tokens at the start of each draft
+window, proposal times and whole loop times. The first step includes process
+startup and model loading; the first proposal can include shader compilation.
+The diagnostic recomputes keys and values for each window and verifies every
+step serially. It cannot establish a speedup for a batched verifier. It uses
+a llama.cpp CPU target, not a Core AI target.
