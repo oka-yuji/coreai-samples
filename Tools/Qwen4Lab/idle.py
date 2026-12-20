@@ -39,9 +39,11 @@ def summarize(folder, lines):
 def run(executable, graph, rows, fixture, destination):
     folder = Path(destination)
     command = [executable, graph, rows, fixture, folder, 'decode', '--idle']
-    probe = subprocess.run(command, env={**os.environ, 'QWEN4_RESIDENCY': '1'},
-                           capture_output=True, text=True, check=True, timeout=420)
-    series = summarize(folder, probe.stdout.splitlines())
+    log = folder.with_name(folder.name + '.idle.txt')
+    with log.open('x') as stream:
+        subprocess.run(command, env={**os.environ, 'QWEN4_RESIDENCY': '1'},
+                       stdout=stream, check=True, timeout=420)
+    series = summarize(folder, log.read_text().splitlines())
     with (folder / 'recovery.json').open('x') as output:
         json.dump(series, output, indent=2, allow_nan=False)
 

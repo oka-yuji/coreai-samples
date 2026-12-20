@@ -8,11 +8,11 @@ struct IdleStudy {
     let memory: Residency?
 
     private func request(
-        _ tokens: [Int32], useMain: Bool, interrupt: Bool = false
-    ) async throws -> [Int32] {
+        _ tokens: [Int32], useMain: Bool, interruptAgainst: [Data]? = nil
+    ) async throws -> [Data] {
         var state = try ProbeState(graph.prompt.descriptor)
         var history: [Int32] = []
-        var answers: [Int32] = []
+        var answers: [Data] = []
         var ids = tokens[...]
         for position in 0..<6 {
             try Task.checkCancellation()
@@ -28,21 +28,29 @@ struct IdleStudy {
                 throw Problem.invalid("Logit layout")
             }
             let chosen = logits.view(as: Float16.self).withUnsafePointer { pointer, _, _ in
-                bestlogit(pointer, 248320)
+                answers.append(Data(bytes: pointer, count: 248320 * MemoryLayout<Float16>.stride))
+                return bestlogit(pointer, 248320)
             }
             guard chosen >= 0 else { throw Problem.invalid("Nonfinite result") }
-            if interrupt && position == 1 { throw CancellationError() }
+            if let interruptAgainst, position == 1 {
+                guard !answers.elementsEqual(interruptAgainst.prefix(2)) else {
+                    throw Problem.invalid("Interruption fixture has no signal")
+                }
+                throw CancellationError()
+            }
             history.append(contentsOf: ids)
             ids = [chosen][...]
-            answers.append(chosen)
         }
         return answers
     }
 
     func measure(_ tokens: [Int32]) async throws {
         let reference = try await request(tokens, useMain: false)
+        guard try await request(tokens, useMain: true) == reference else {
+            throw Problem.invalid("Warm-up mismatch")
+        }
         do {
-            _ = try await request(Array(tokens.reversed()), useMain: false, interrupt: true)
+            _ = try await request(Array(tokens.reversed()), useMain: false, interruptAgainst: reference)
             throw Problem.invalid("Expected interruption")
         } catch is CancellationError {
             try Task.checkCancellation()
@@ -61,6 +69,7 @@ struct IdleStudy {
                 guard result == reference else { throw Problem.invalid("Recovery mismatch") }
                 try memory?.capture("resume-\(round)-\(gap)")
                 print(round, gap, useMain ? "main" : "split", (start - idle) / .milliseconds(1), elapsed)
+                fflush(nil)
             }
         }
     }

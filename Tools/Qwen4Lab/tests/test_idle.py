@@ -23,3 +23,29 @@ class IdleTests(unittest.TestCase):
                     ['0 1000 main 1000 1'], ['0 0 split 0 1']]:
             with self.assertRaises(ValueError):
                 list(schedule(self.rows[:1] + bad + self.rows[2:]))
+
+    def test_failed_measurement_keeps_progress(self):
+        import io
+        import subprocess
+        from pathlib import Path
+        from unittest.mock import patch
+        from idle import run
+
+        class Keep(io.StringIO):
+            def close(self):
+                self.flush()
+
+        log = Keep()
+
+        def fail(command, **options):
+            self.assertEqual(command[-2:], ['decode', '--idle'])
+            self.assertEqual(options['env']['QWEN4_RESIDENCY'], '1')
+            self.assertNotIn('stderr', options)
+            print(self.rows[0], file=options['stdout'])
+            raise subprocess.CalledProcessError(1, command)
+
+        with patch.object(Path, 'open', return_value=log) as opened, patch('subprocess.run', fail):
+            with self.assertRaises(subprocess.CalledProcessError):
+                run('probe', 'graph', 'rows', 'fixture', 'result')
+            opened.assert_called_once_with('x')
+            self.assertEqual(log.getvalue(), self.rows[0] + '\n')
