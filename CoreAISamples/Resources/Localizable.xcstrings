@@ -151,12 +151,12 @@
         }
       }
     },
-    "Classify requests" : {
+    "Classify requests and delivery failures" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "依頼の分類"
+            "value" : "依頼と配信失敗の分類"
           }
         }
       }

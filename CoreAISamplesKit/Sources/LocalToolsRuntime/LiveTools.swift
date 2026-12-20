@@ -15,9 +15,9 @@ enum LiveTools {
     }
 
     static func holding(_ use: ModelDirectoryUse, run: @escaping LocalToolService.Run) -> LocalToolService.Run {
-        return { text in
+        return { tool, text in
             defer { withExtendedLifetime(use) {} }
-            do { return try await run(text) } catch TypedDecisionError.tooManyTokens {
+            do { return try await run(tool, text) } catch TypedDecisionError.tooManyTokens {
                 return .failure(.invalid)
             } catch EmbeddingError.tooManyTokens {
                 return .failure(.invalid)
@@ -45,19 +45,21 @@ enum LiveTools {
         switch tool {
         case .rewrite:
             let model = try await LocalLanguageModel(bundle: url)
-            return { try await rewrite($0, with: model) }
-        case .classify:
+            return { _, text in try await rewrite(text, with: model) }
+        case .classify, .diagnoseDelivery:
             let model = try await TypedDecisionModel.load(bundle: url)
-            return { try await classify($0, with: model) }
-        case .diagnoseDelivery:
-            let model = try await TypedDecisionModel.load(bundle: url)
-            return { text in
-                try await DeliveryDiagnosis.classify(text) { try await model.decide($0).top }
+            return { operation, text in
+                switch operation {
+                case .classify: return try await classify(text, with: model)
+                case .diagnoseDelivery:
+                    return try await DeliveryDiagnosis.classify(text) { try await model.decide($0).top }
+                case .rewrite, .embed: throw LocalToolFailure.invalid
+                }
             }
         case .embed:
             let model = EmbeddingModel()
             try await model.load(directory: url)
-            return { .vector(try await model.encode($0, role: .query).values) }
+            return { _, text in .vector(try await model.encode(text, role: .query).values) }
         }
     }
 

@@ -19,7 +19,7 @@ struct LocalToolServiceTests {
     @Test("RT3 A failed generation releases the model before the next request")
     func retry() async {
         let service = LocalToolService { _ in
-            { text in
+            { _, text in
                 if text == "fail" { throw LocalToolFailure.failed }
                 return .text(text)
             }
@@ -56,7 +56,7 @@ struct LocalToolServiceTests {
     func reuse() async {
         let service = LocalToolService { _ in
             let token = UUID().uuidString
-            return { _ in .text(token) }
+            return { _, _ in .text(token) }
         }
         let first = await service.handle(.rewrite, text: "one")
         #expect(await service.handle(.rewrite, text: "two") == first)
@@ -68,13 +68,16 @@ struct LocalToolServiceTests {
         #expect(await service.resident == nil)
     }
 
-    @Test("RT3 Cancelled work drains before accepting a retry")
-    func cancellation() async {
+    @Test(
+        "RT3 DD-03 Cancelled work drains before request classification can resume",
+        arguments: [LocalTool.rewrite, .diagnoseDelivery])
+    func cancellation(tool: LocalTool) async {
         let (wait, release) = AsyncStream.makeStream(of: Bool.self)
         defer { release.finish() }
         let (events, continuation) = AsyncStream.makeStream(of: Bool.self)
         let service = LocalToolService { _ in
-            { text in
+            { operation, text in
+                if operation == .classify { return .category("review") }
                 if text == "pause" {
                     continuation.yield(true)
                     var iterator = wait.makeAsyncIterator()
@@ -83,14 +86,15 @@ struct LocalToolServiceTests {
                 return .text(text)
             }
         }
-        let first = Task { await service.handle(.rewrite, text: "pause") }
+        let first = Task { await service.handle(tool, text: "pause") }
         var iterator = events.makeAsyncIterator()
         _ = await iterator.next()
-        #expect(await service.handle(.rewrite, text: "busy") == .failure(.busy))
+        #expect(await service.handle(.classify, text: "busy") == .failure(.busy))
         first.cancel()
         #expect(await first.value == .failure(.cancelled))
         #expect(await service.resident == nil)
         #expect(await service.handle(.rewrite, text: "retry") == .text("retry"))
+        #expect(await service.handle(.classify, text: "Review this") == .category("review"))
         continuation.finish()
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import LocalToolsRuntime
@@ -17,6 +18,28 @@ struct DeliveryDiagnosisTests {
                 try await DeliveryDiagnosis.classify("Archive failed") { _ in invalid }
             }
         }
+    }
+
+    @Test("DD-03 A switch between delivery advice and request classification reuses JEV and selects the right task")
+    func switchOperations() async {
+        let loads = Mutex(0)
+        let service = LocalToolService { _ in
+            loads.withLock { $0 += 1 }
+            return { operation, _ in
+                switch operation {
+                case .classify: .category("question")
+                case .diagnoseDelivery: .category("build")
+                case .rewrite, .embed: .failure(.failed)
+                }
+            }
+        }
+        #expect(await service.handle(.diagnoseDelivery, text: "Archive failed") == .category("build"))
+        #expect(await service.handle(.classify, text: "Why?") == .category("question"))
+        #expect(await service.handle(.diagnoseDelivery, text: "Archive failed") == .category("build"))
+        #expect(loads.withLock { $0 } == 1)
+        await service.expireIdle(at: .now + .seconds(91))
+        #expect(await service.handle(.classify, text: "Why?") == .category("question"))
+        #expect(loads.withLock { $0 } == 2)
     }
 
     @Test("DD-03 An unregistered JEV model cannot produce delivery advice")
@@ -43,5 +66,7 @@ struct DeliveryDiagnosisTests {
             return
         }
         #expect(value == "signing")
+        let classification = await service.handle(.classify, text: "What is a certificate?")
+        #expect(classification == .category("question"))
     }
 }
