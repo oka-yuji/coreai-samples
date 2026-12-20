@@ -5,7 +5,8 @@ import sys
 
 
 def finite(value):
-    return type(value) in (int, float) and math.isfinite(value)
+    return ((type(value) is int and abs(value) <= sys.float_info.max)
+            or (type(value) is float and math.isfinite(value)))
 
 
 def summarize(rows):
@@ -33,6 +34,8 @@ def summarize(rows):
 
     def summary(a):
         median = statistics.median(a)
+        if not finite(median):
+            raise ValueError('Unrepresentable median')
         return dict(median=median, mad=statistics.median(abs(v-median) for v in a),
                     p95=sorted(a)[math.ceil(.95 * len(a)) - 1])
 
@@ -126,7 +129,14 @@ def evaluate(keys, entry):
     if entry is None:
         return {}, None
     timing = compare(keys, entry['abba'])
-    observed = dict(entry['checks'])
+    raw = entry['checks']
+    fields = set(reasons({}))
+    observed = {k: v if type(v) is bool or finite(v) else None
+                for k, v in raw.items() if k in fields}
+    if 'members' in raw:
+        members = raw['members']
+        valid = isinstance(members, list) and all(type(i) is int and 1 <= i <= 17 for i in members)
+        observed['members'] = members if valid else None
     delta = timing['changes']
     rate = delta['tokensPerSecond']
     end = delta['elapsedMS']
@@ -158,5 +168,4 @@ def report(data):
 
 
 if __name__ == '__main__':
-    json.dump(report(json.load(sys.stdin)), sys.stdout, indent=2, allow_nan=False)
-    print()
+    print(json.dumps(report(json.load(sys.stdin)), indent=2, allow_nan=False))

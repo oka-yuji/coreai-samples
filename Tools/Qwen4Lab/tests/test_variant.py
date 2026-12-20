@@ -31,3 +31,11 @@ class VariantTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'separate'):
                 prepare(Path('old'), Path('old/sub'))
             create.assert_not_called()
+
+    def test_existing_destination_cannot_receive_files(self):
+        with patch('host_variant.transform', return_value=b'test'), patch.object(Path, 'read_bytes'), \
+                patch.object(Path, 'mkdir', side_effect=FileExistsError) as create, patch.object(Path, 'open') as write:
+            with self.assertRaises(FileExistsError):
+                prepare(Path('old'), Path('existing'))
+            create.assert_called_once_with(mode=0o700)
+            write.assert_not_called()

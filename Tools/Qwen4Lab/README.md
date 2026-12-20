@@ -522,3 +522,8 @@ at most 2 GB extra RSS and wired memory, no added peak RSS and no increase
 in first-token median, ready p95, CLI median or the supplied pause and tail
 deltas. An empty `selected` list keeps the baseline. See test_selection.py for
 synthetic fixtures. The checks are external measurements, not model outputs.
+
+Missing or invalid external measurements cannot pass selection. Nonfinite
+external numbers are reported as null alongside their rejection reasons.
+Unknown fields are discarded. Invalid timing or token traces invalidate the
+entire comparison and cause a nonzero exit without a partial report.

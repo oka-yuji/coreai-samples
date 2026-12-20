@@ -97,3 +97,28 @@ class SelectionTests(unittest.TestCase):
         joint['abba'] = [[dict(row, prompt=[9]) for row in group] for group in entry['abba']]
         with self.assertRaisesRegex(ValueError, 'control corpus'):
             report(data)
+
+    def test_invalid_external_measurements_produce_complete_json(self):
+        import json
+        from pathlib import Path
+        import subprocess
+        import sys
+
+        a, b = sample(.025), sample(.02)
+        entry = dict(checks=eligible(), abba=[a, b, b[::-1], a[::-1]])
+        bad = dict(entry, checks=dict(eligible(), rssDeltaGB=float('inf'), idleDeltaMS=float('nan'),
+                                     firstDeltaMS=None, peakDeltaGB=10**400, unexpected='private'))
+        combined = dict(entry, checks=dict(eligible(), members=[1, 2], wiredDeltaGB=float('-inf')))
+        data = dict(keys=[x['key'] for x in a], candidates=[entry, entry, bad]+[None]*14, combined=combined)
+        script = Path(__file__).resolve().parents[1] / 'selection.py'
+        result = subprocess.run([sys.executable, '-IB', script], input=json.dumps(data).replace('-Infinity', '-1e400'),
+                                capture_output=True, check=True, text=True, timeout=10)
+        output = json.loads(result.stdout)
+        json.dumps(output, allow_nan=False)
+        self.assertNotIn('private', result.stdout)
+        self.assertFalse(output['selected'])
+        self.assertEqual(output['combinedFailures'], ['wiredDeltaGB'])
+        self.assertIsNone(output['combinedChecks']['wiredDeltaGB'])
+        for key in ('rssDeltaGB', 'idleDeltaMS', 'peakDeltaGB'):
+            self.assertIn(key, output['rejected']['3'])
+            self.assertIsNone(output['observed']['3'][key])
