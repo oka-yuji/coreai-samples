@@ -190,3 +190,31 @@ Run `bash build-metal.sh Gate Gate "$BUILD"` using a new directory, then run
 Each row contains token count, number of heads, head width, input row stride in
 elements, output count, then the copy and direct times in microseconds.
 The executable returns nonzero for any numerical or execution failure.
+
+## Sensitivity screening
+
+Use separate calibration and held-out token sequences. Never include the evaluation
+suite in the selection data. The allowlist covers only combined QKV/gate and output
+projections in recurrent layers. Savings are a logical byte count for 32 values with
+34-byte and 20-byte representations. Extra alignment and dispatch costs are not included.
+When comparing layer outputs, softmax over feature channels is a proxy, not a next-token
+distribution. Test selected groups together and on held-out inputs before promotion.
+
+Under the shared lock, use the original arm64 macOS export environment with
+PyTorch 2.9, safetensors and the pinned Core AI modules. Run
+`python3 -B screen.py "$PACKAGE" "$SOURCE" "$GGML_BASE" "$CASES" "$NEW_REPORT"`.
+Use the trusted package root from the function switch instructions, the local
+Qwen4-35B-A3B snapshot at c93e56b8, and the trusted libggml-base.dylib build from
+llama.cpp b8d32bd4. These are code dependencies. The pinned source file inventory
+and the six original Q8 encodings are verified before reporting any conclusions.
+CASES is a private JSON file with nonempty calibration and held arrays of short
+token ID lists. Use small independent corpora and exclude the final evaluation
+suite from both. The exact token sequences of the two splits must be disjoint.
+
+Each of the first three recurrent layers receives the same RMS-normalized embeddings,
+not contextual activations from the preceding layer. Report individual input and
+output projection changes, both together, and an output-only 128-row candidate.
+The single-tensor shortlist and tile position use only calibration rows. The tile
+is an experiment even if its peak KL exceeds the shortlist threshold of 0.001.
+Inspect held-out results separately. These CPU diagnostics use dequantized
+coefficients and float32 arithmetic. They do not export a model or predict its speed.
