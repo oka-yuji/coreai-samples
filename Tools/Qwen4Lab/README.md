@@ -172,3 +172,21 @@ The fixed experimental selection uses two rows for a full 512-input down project
 and one otherwise. It is a hypothesis to compare against all measured variants.
 Supply distinct expert IDs and a private output directory. The tool saves a slice
 of the input weights for the tail check; never include the output in a commit.
+
+## Attention output gate
+
+Compare an explicit copy plus activation against direct indexing into a Q K V gate
+buffer. Both read attention output in head-major order and write in token-major order.
+This synthetic BF16 microbenchmark also checks a padded row with a non-vector tail.
+The copied reference must match an independent CPU calculation within 0.004 absolute,
+and every trial of both paths must be bit-identical. Each of 40 timed pairs uses 16
+dispatch groups per command buffer, reversing the order between pairs. Times are
+microseconds per group. Build the Metal library from Metal/Gate.metal, build Bench/Gate.mm
+as C++20 with ARC, Foundation and Metal, and pass the library path to the executable.
+This isolates an explicit copy. It does not show that Core AI makes one.
+
+Run `bash build-metal.sh Gate Gate "$BUILD"` using a new directory, then run
+`"$BUILD/bench" "$BUILD/kernel.metallib"` under the shared lock.
+Each row contains token count, number of heads, head width, input row stride in
+elements, output count, then the copy and direct times in microseconds.
+The executable returns nonzero for any numerical or execution failure.
