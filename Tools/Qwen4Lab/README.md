@@ -281,3 +281,23 @@ lock, run `"$BUILD/bench" "$BUILD/kernel.metallib"`. The three numbers are
 independent medians over 36 trials per configuration. Total includes encoding,
 submission and waiting for completion. Do not add medians. The input is synthetic;
 no runtime is asked to predict an unknown future token.
+
+## Metal 4 submission comparison
+
+The executable compares four serial 2048→512→2048 gated MLP residual sublayers with
+synthetic features and distinct half weights. It is a component, not a full decoder.
+Build Layers with the same flags and helper as Gate. A legacy reference and three
+Metal 4 configurations run in rotated order after eight warm-ups. Every output of
+every layer must match the reference exactly. Times include CPU recording and
+completion. Compare a single commit with four commits that wait only at the end
+(pipelined) as well as four separate waits. If Metal 4 setup is unavailable the
+legacy path runs instead; do not label fallback measurements as Metal 4 results.
+Metal 4 requires macOS 26 or later to run this diagnostic.
+
+Use `bash build-metal.sh Layers Layers "$BUILD"` and run
+`"$BUILD/bench" "$BUILD/kernel.metallib"` under the shared lock with an external
+timeout. To exercise the fallback on a Metal 4 device, repeat with
+`QWEN4_LEGACY_ONLY=1`. It must return only `supported=0 fallback=legacy`.
+The supported path uses explicit residency, immutable argument tables per layer,
+intra-encoder barriers for the grouped path and cross-command dependencies for
+the pipelined path. The allocator is reset only after completion feedback.
