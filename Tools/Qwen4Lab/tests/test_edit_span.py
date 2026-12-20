@@ -16,8 +16,9 @@ class SpanTests(unittest.TestCase):
             self.assertIsNone(edit(text, self.policy, w))
 
     def test_evaluation_data_is_excluded(self):
-        with self.assertRaises(ValueError):
-            train([('um,logcheck', 1)], self.policy, {'um,logcheck'})
+        rows = [('logcheck', 0), ('um,logcheck', 1), ('logxum,check', 2), ('nocheck', 3)]
+        with self.assertRaisesRegex(ValueError, 'Evaluation overlap'):
+            train(rows, self.policy, {'um,logcheck'})
 
     def test_internal_deletion_is_exact_and_ambiguous_spans_defer(self):
         w = np.zeros((11, 4))
@@ -63,3 +64,28 @@ class SpanTests(unittest.TestCase):
         self.assertEqual(events, ['normal','route','route','normal','route','normal','normal','normal','route','normal'])
         bad = assess(cases, lambda t: 'logcheck', normal)
         self.assertEqual((bad['incorrect'],bad['differing']), (1,1))
+
+    def test_stop_limited_to_the_owned_group(self):
+        from unittest.mock import Mock, patch, call
+        import signal
+        import subprocess
+        from evaluate_edits import shutdown
+        child = Mock(pid=3097)
+        child.poll.return_value = None
+        child.wait.side_effect = [subprocess.TimeoutExpired('test', 10), -9]
+        with patch('os.killpg') as stop:
+            shutdown(child)
+            self.assertEqual(stop.call_args_list, [call(3097, signal.SIGTERM), call(3097, signal.SIGKILL)])
+            self.assertEqual(child.wait.call_args_list, [call(timeout=10), call(timeout=10)])
+            child.poll.return_value = -9
+            shutdown(child)
+            self.assertEqual(stop.call_count, 2)
+
+    def test_partial_reply_is_bounded(self):
+        from evaluate_edits import exchange
+        from unittest.mock import Mock, patch
+        child = Mock()
+        readiness = [([], [child.stdin], []), ([child.stdout], [], []), ([], [], [])]
+        with patch('select.select', side_effect=readiness), patch('os.write', return_value=2),                 patch('os.read', return_value=b'{'):
+            with self.assertRaises(TimeoutError):
+                exchange(child, b'{}')

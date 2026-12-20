@@ -1,7 +1,9 @@
 import json
 import math
 from pathlib import Path
+import os
 import select
+import signal
 import statistics
 import subprocess
 import sys
@@ -65,6 +67,49 @@ def parse_examples(raw):
     return expected
 
 
+def exchange(proc, message, timeout=390):
+    deadline = time.monotonic() + timeout
+    pending = memoryview(message)
+    answer = bytearray()
+    while pending or not answer.endswith(b'\n'):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError('No complete reply')
+        read, write, _ = select.select([] if pending else [proc.stdout], [proc.stdin] if pending else [], [], left)
+        if write:
+            size = os.write(proc.stdin.fileno(), pending)
+            if not size:
+                raise BrokenPipeError('No request progress')
+            pending = pending[size:]
+        elif read:
+            part = os.read(proc.stdout.fileno(), 16384)
+            if not part:
+                raise EOFError('Truncated response')
+            answer.extend(part)
+            if len(answer) > 262144:
+                raise ValueError('Oversized response')
+        else:
+            raise TimeoutError('No complete reply')
+    return json.loads(answer)
+
+
+def shutdown(proc):
+    if proc.poll() is not None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait(timeout=10)
+
+
 def run(package, inputs, report):
     if report.exists():
         raise FileExistsError(report)
@@ -72,27 +117,31 @@ def run(package, inputs, report):
     cases, policy = fixture['held'], fixture['policy']
     excluded = parse_examples(cases) | set(fixture['excluded'])
     model = train(fixture['train'], policy, excluded)
-    with subprocess.Popen([package/'qwen', 'serve'], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+    proc = subprocess.Popen([package/'qwen', 'serve'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            bufsize=0, start_new_session=True)
+    try:
+        os.set_blocking(proc.stdin.fileno(), False)
+        os.set_blocking(proc.stdout.fileno(), False)
         def normal(text):
             request = dict(version=1, operation='rewrite', text=text)
-            proc.stdin.write(json.dumps(request, ensure_ascii=False).encode() + b'\n')
-            proc.stdin.flush()
-            if not select.select([proc.stdout], [], [], 390)[0]:
-                raise TimeoutError('No reply')
-            reply = json.loads(proc.stdout.readline())
+            reply = exchange(proc, json.dumps(request, ensure_ascii=False).encode() + b'\n')
             if reply.get('version') != 1 or reply.get('status') not in ('ok', 'invalid', 'failed'):
                 raise ValueError('Invalid normal path')
             if reply['status'] == 'ok' and not isinstance(reply.get('value'), str):
                 raise ValueError('Missing normal response')
             return reply
-        try:
-            if normal(cases[0]['text'])['status'] != 'ok':
-                raise ValueError('Warmup failed')
-            result = assess(cases, lambda s: edit(s, policy, model), normal)
-        finally:
-            proc.stdin.close()
+        if normal(cases[0]['text'])['status'] != 'ok':
+            raise ValueError('Warmup failed')
+        result = assess(cases, lambda s: edit(s, policy, model), normal)
+        proc.stdin.close()
         if proc.wait(timeout=60) or proc.stdout.read(1):
             raise ValueError('Unclean shutdown')
+    finally:
+        try:
+            shutdown(proc)
+        finally:
+            proc.stdin.close()
+            proc.stdout.close()
     with report.open('x') as stream:
         json.dump(result, stream, indent=2, allow_nan=False)
     if result['incorrect'] or result['differing'] or result['unstable']:
@@ -100,4 +149,7 @@ def run(package, inputs, report):
 
 
 if __name__ == '__main__':
+    def terminate(signum, frame):
+        raise SystemExit(128 + signum)
+    signal.signal(signal.SIGTERM, terminate)
     run(*(Path(arg).resolve() for arg in sys.argv[1:]))
