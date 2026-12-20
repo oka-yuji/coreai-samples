@@ -449,3 +449,76 @@ decision; fallback and control include the normal CLI round trip. Summaries use
 the mean per document followed by statistics across documents. Startup, warm-up,
 training, scoring and file output are excluded. Identical fallback responses do
 not certify correct semantics. No user-facing shortcut is enabled by this tool.
+
+## Host for a local 40-layer experiment
+
+Use a separate working copy of the pinned package and a local full-depth export
+verified against the original, with the same dynamic forward exported as both
+`main` and `decode`. First run the four-layer vocabulary checks above. The
+distributed single-entry model cannot run the alias experiment.
+
+```sh
+python3 -B host_variant.py "$PACKAGE" "$NEW_SOURCE_DIRECTORY"
+```
+
+The generator checks the pinned input digests, applies the source changes in
+reverse line order, verifies each output digest and creates two Swift files
+in a fresh directory. It does not create or install a model. In the isolated
+copy only, use the files in place of Kernel.swift and Output.swift under
+SwiftPackage/Sources/TRQwenKit. Use the inventory and StorePlan+Candidate.swift
+generated for that export, never an identity from another model. Build TRQwen
+in release mode with the pinned dependencies, run the package tests and keep
+the matching resource bundles next to the executable. Use the package launcher
+and verify the assets before any measurements. All runs require exclusive
+access through the shared heavy-job lock. Do not nest launchers holding it.
+
+- `SIX_ENGINE=single` or unset uses main for the entire request.
+- `SIX_ENGINE=alias` loads two functions on one specialized model, checks their
+  input, output and state descriptors, and uses decode only after prefill.
+- `SIX_ENGINE=idle` keeps both functions loaded and uses only main for the
+  first request or if three seconds have passed since generation ended.
+
+The probe adds per-token timing to the local diagnostic output. Both arms
+must use identical timing code. The experiment neither changes app settings
+nor provides a portable threshold for idle behavior.
+
+## Selection for integration
+
+Use `python3 -B selection.py < comparison.json > report.json` with trusted local
+records. Keep the input private. The report includes aggregates and reasons
+for each decision. It never modifies the package or the application.
+
+- `keys` holds the fixed 83 distinct document keys in forward order.
+- `candidates` is an array of 17 entries in issue order. Use null for an
+  experiment without a comparable autonomous benchmark. A kernel timing,
+  trace, known-token replay or partial run cannot qualify.
+- Each measured entry has `abba` and `checks`. The four arrays in `abba` are
+  control forward, candidate forward, candidate reverse and control reverse.
+  Supply just the 83 measured rows per array, excluding warm-ups. Each row
+  includes `key`, `prompt` (input token IDs from the trial), `tokens` (autonomous
+  output IDs with EOS), `stop` (eos), `cached` (zero), `thermal` (0 or 1), and
+  `first`, `elapsed`, `ready` in seconds from the request start. Mismatched
+  inputs, output IDs or orders invalidate the comparison.
+- Supply independently verified evidence in `checks`. Required counts are
+  `fortyLayers` 40, `qualityCases` 108, `newFailures` 0 (check each document,
+  including protected expressions), `cliIdentical` 185 (status and content),
+  `longCorrect` 14 and `recoveryChecks` 11. `numericVerified`, `greedy` and
+  `gpuBudgetVerified` must be true. Omit any unverified check.
+- Deltas are candidate minus control. Supply `rssDeltaGB` and `wiredDeltaGB`
+  at the end of the short burst and `peakDeltaGB` for peak process RSS in
+  decimal GB. Use worst paired deltas. Include the largest idle median increase
+  across pauses as `idleDeltaMS`, the practical CLI median delta as `cliDeltaMS`
+  and the largest p95 delta across pauses and the CLI as `p95DeltaMS`.
+- When more than one candidate qualifies, include the measured `combined`
+  entry in the same format. Its checks must name the exact qualifying
+  `members` in increasing order (one-based). Otherwise retain the control.
+
+Rates include EOS and exclude the first token and its latency. A gain in
+throughput and a reduction in elapsed time must each hold in both orders
+and exceed the larger of the two median absolute deviations and both
+within-arm differences between run medians. The minimum rate is 49 tokens/s.
+The report also shows the 52, 60, 65 and 70 targets. This experiment allows
+at most 2 GB extra RSS and wired memory, no added peak RSS and no increase
+in first-token median, ready p95, CLI median or the supplied pause and tail
+deltas. An empty `selected` list keeps the baseline. See test_selection.py for
+synthetic fixtures. The checks are external measurements, not model outputs.
