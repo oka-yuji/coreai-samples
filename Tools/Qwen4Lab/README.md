@@ -114,3 +114,28 @@ coreai-torch 0.4.3. With 0.4.4 the four-layer export stopped at the packing memo
 check after quantization. The paired diagnostic omits `--stream-weights` in both
 environments, retaining the version guard. Check available memory and disk before
 using a buffered loader. This check is limited to four layers.
+
+## Correlating host and device intervals
+
+Export these three xctrace tables from the same serial Metal System Trace run to a
+private directory, naming each file after the schema with an .xml suffix.
+
+- metal-application-intervals
+- metal-application-command-buffer-submissions
+- metal-gpu-intervals
+
+Use `python3 timeline.py "$TABLES" "$PROCESS" "$SCHEDULE"`. The exact process display
+name includes its PID. Supply the independently verified call order as a JSON array
+of [phase, expected GPU interval count] pairs. Phase is prompt, transition or steady.
+One captured sample started during decoding. Its schedule was one transition and
+12 steady calls, followed by six groups of one prompt, one transition and 12 steady
+calls. In that recording each prompt had 174 intervals and each decode call had 53.
+These counts are not model invariants.
+
+The report joins commands by submission end within half-open Encode MPSGraph windows.
+It rejects concurrent host calls, ambiguous joins and incomplete coverage. GPU intervals
+outside the selected calls are counted separately. An invalid schedule cannot prove the
+identity of two equally sized steps. GPU activity is the union per call; do not add the
+durations of overlapping commands. Ordinals are positions within each ordered list, not
+layer or kernel names. The tail after encoding is a dependency window, not measured CPU
+sleep. No claim is made about unobserved applications or speed without tracing.
