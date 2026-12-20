@@ -24,24 +24,23 @@ struct FunctionProbe {
             entries.count == 1, let tokens = entries.first?.tokens, tokens.count == 197,
             tokens.allSatisfy({ (0..<248320).contains($0) })
         else { throw Problem.invalid("Fixture or graph metadata") }
-        var options = SpecializationOptions.default
-        options.expectFrequentReshapes = true
-        let model = try await AIModel.specialize(contentsOf: root.appending(path: asset), options: options)
-        let main = try GraphEntry(model, "main")
-        let decode = args[4] == "main" ? main : try GraphEntry(model, args[4], matching: main.descriptor)
+        let destination = URL(fileURLWithPath: args[3], isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: destination, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let memory =
+            ProcessInfo.processInfo.environment["QWEN4_RESIDENCY"] == "1" ? Residency(directory: destination) : nil
+        let graph = try await SharedGraph(asset: root.appending(path: asset), entry: args[4], memory: memory)
+        let main = graph.prompt
         guard case .ndArray(let spec) = main.descriptor.inputDescriptor(of: "ple_rows") else {
             throw Problem.invalid("Missing external table input")
         }
         let rows = try RowTable(folder: URL(fileURLWithPath: args[1]), spec: spec, hash: meta.language.ngramHash)
-        let destination = URL(fileURLWithPath: args[3], isDirectory: true)
-        try FileManager.default.createDirectory(
-            at: destination, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         for length in [1, 16, 128, 129, 197] {
             var state = try ProbeState(main.descriptor)
             var history: [Int32] = []
             for index in 0...5 {
                 try Task.checkCancellation()
-                let entry = index == 0 ? main : decode
+                let entry = index == 0 ? main : graph.decode
                 let next = tokens[history.count % tokens.count]
                 let chunk = index == 0 ? tokens.prefix(length) : [next][...]
                 let positions = Array(0..<Int32(history.count + chunk.count))
@@ -63,6 +62,11 @@ struct FunctionProbe {
                 try bytes.write(
                     to: destination.appending(path: "out-\(length)-\(index).f16"), options: .withoutOverwriting)
                 print(length, index, milliseconds)
+                if length == 197 && index == 5, let memory {
+                    try withExtendedLifetime((graph, rows, state)) {
+                        try memory.capture("active")
+                    }
+                }
             }
         }
     }

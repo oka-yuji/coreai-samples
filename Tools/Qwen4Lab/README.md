@@ -35,3 +35,17 @@ rejects an unknown entry by querying the specialized model. Both process orders 
 with a control-to-control comparison. The diagnostic medians omit length one and separate prompt, first
 step and subsequent steps. Calls include row expansion, exclude file output and are not generation
 throughput. Do not compare instrumented outputs as production latency.
+
+## Memory during function loading and inference
+
+Run the device check with `QWEN4_RESIDENCY=1`, then `python3 residency.py "$OUT"`.
+Use a new directory and the same verified export and fixture for both modes.
+One SharedGraph per process requests one specialization. Both functions use that model.
+The exclusive specialized marker is written once per successful load. A second write
+fails. Each run must have five samples and the paired tests must pass.
+
+Compare active minus before within each process. RSS is per process, wired memory and
+GPU usage are machine-wide. The sample duration includes three consecutive system
+queries. These numbers overlap and neither measure nor prove physical aliasing.
+Only compare memory runs with memory runs. The probes affect timing and those times
+must not be used for speed comparisons.
