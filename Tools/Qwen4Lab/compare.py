@@ -52,23 +52,45 @@ def compare(a, b):
     return dict(passed=sum(v['valid'] for v in scores.values()), scores=scores)
 
 
-def experiment(exe, graph, rows, fixture, destination, entry):
-    if entry == "main":
-        raise ValueError("Supply a second entry")
+def trial_order(entry, prime):
+    if entry not in ('mainroutes', 'decode'):
+        raise ValueError('Supply a second entry')
+    control = entry if prime else 'main'
+    return [('baseline', control, False), ('candidate', entry, prime),
+            ('candidate_reverse', entry, prime), ('baseline_reverse', control, False)]
+
+
+def priming_time(path, enabled):
+    if enabled != path.exists():
+        raise ValueError('Mismatched priming evidence')
+    if not enabled:
+        return 0.0
+    duration = float(path.read_text())
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError('Invalid priming time')
+    return duration
+
+
+def experiment(exe, graph, rows, fixture, destination, entry, *, prime=False):
+    order = trial_order(entry, prime)
     dest = Path(destination)
     dest.mkdir(mode=0o700)
     timings = {}
-    order = [('baseline', 'main'), ('candidate', entry),
-             ('candidate_reverse', entry), ('baseline_reverse', 'main')]
-    for name, mode in order:
-        process = subprocess.run([exe, graph, rows, fixture, dest / name, mode], check=True,
-                                 stdout=subprocess.PIPE, text=True, timeout=420)
+    for name, mode, prepare in order:
+        command = [exe, graph, rows, fixture, dest / name, mode]
+        if prepare:
+            command.append('--prime')
+        process = subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True, timeout=420)
         (dest / (name + '.txt')).write_text(process.stdout)
-        timings[name] = read_times(process.stdout.splitlines())
+        lines = process.stdout.splitlines()
+        timings[name] = read_times(lines)
+        timings[name]['preparation'] = priming_time(dest / name / 'priming-ms.txt', prepare)
+        timings[name]['first_prompt'] = float(lines[0].split()[2])
+        timings[name]['first_decode'] = float(lines[1].split()[2])
     report = compare(dest / 'baseline', dest / 'candidate')
     report['reverse'] = compare(dest / 'baseline_reverse', dest / 'candidate_reverse')
     report['control'] = compare(dest / 'baseline', dest / 'baseline_reverse')
-    report.update(entry=entry, milliseconds=timings)
+    report.update(entry=entry, primingComparison=prime, milliseconds=timings)
     (dest / 'comparison.json').write_text(json.dumps(report, indent=2, allow_nan=False))
     print(report['passed'], timings)
     return all(r['passed'] == len(POINTS) for r in (report, report['reverse'], report['control']))
