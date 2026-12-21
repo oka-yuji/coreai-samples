@@ -35,7 +35,20 @@ struct RequestTests {
     }
 
     @Test("Only the two generation terminators stop output before the body is emitted.")
-    func stops() {
+    func stops() throws {
+        for id: Int32 in [200001, 200008] {
+            var result = Prediction()
+            let first = try result.append(1010)
+            let last = try result.append(id)
+            #expect(first && !last)
+            #expect(result.stop == id)
+            #expect(result.tokens == [1010])
+            #expect(throws: RunError.self) { try result.append(7) }
+            #expect(result.tokens == [1010])
+        }
+        var invalid = Prediction()
+        #expect(throws: RunError.self) { try invalid.append(200092) }
+        #expect(invalid.tokens.isEmpty)
         #expect(Request.isStop(200001))
         #expect(Request.isStop(200008))
         #expect(!Request.isStop(200018))

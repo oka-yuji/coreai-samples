@@ -46,6 +46,18 @@ struct Memory {
         return next
     }
 
+    func matches(_ path: String) throws -> Bool {
+        for (tag, a) in [("k", key), ("v", value), ("rk", ringKey), ("rv", ringValue)] {
+            let saved = try Data(contentsOf: URL(fileURLWithPath: path + "." + tag))
+            guard saved.count == a.shape.reduce(1, *) * 2 else { throw RunError.mismatch("saved state") }
+            let same = a.rawView().withUnsafeBytes { ptr, _, _ in
+                saved.elementsEqual(UnsafeRawBufferPointer(start: ptr, count: saved.count))
+            }
+            if !same { return false }
+        }
+        return true
+    }
+
     func dump(_ path: String) throws {
         for (tag, a) in [("k", key), ("v", value), ("rk", ringKey), ("rv", ringValue)] {
             let data = a.rawView().withUnsafeBytes { ptr, _, _ in Data(bytes: ptr, count: a.shape.reduce(1, *) * 2) }

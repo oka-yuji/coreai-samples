@@ -7,9 +7,10 @@ struct MuseRun {
         do {
             let args = CommandLine.arguments
             guard args.count == 2 || args.count == 6 else { throw RunError.invalidRequest }
+            let probe = args.count == 6 ? try Probe(args) : nil
             let session = try await Session(asset: URL(fileURLWithPath: args[1]))
-            if args.count == 6 {
-                try await session.probe(args)
+            if let probe {
+                try await session.probe(probe)
                 return
             }
             while let line = readLine() {

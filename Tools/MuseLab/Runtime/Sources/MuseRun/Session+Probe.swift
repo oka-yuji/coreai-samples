@@ -2,17 +2,10 @@ import CoreAI
 import Foundation
 
 extension Session {
-    func probe(_ args: [String]) async throws {
-        guard args.count == 6, let chunk = Int(args[4]), chunk > 0 else { throw RunError.mismatch("args") }
-        let test = try JSONDecoder().decode(Probe.self, from: Data(contentsOf: URL(fileURLWithPath: args[2])))
-        try Request(ids: test.ids, limit: 1, chunk: chunk).validate()
-        guard test.lengths.last == test.ids.count, test.lengths == Set(test.lengths).sorted(),
-            test.lengths.allSatisfy({ $0 > 0 }), ["step", "split", "restore", "batch"].contains(args[5]),
-            args[5] != "step" || chunk == 1
-        else { throw RunError.invalidRequest }
-        let folder = args[3]
-        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: false)
-        let mode = args[5]
+    func probe(_ test: Probe) async throws {
+        let folder = test.folder
+        let chunk = test.chunk
+        let mode = test.mode
         var cache = try Memory(main.d)
         var t = 0
         for target in test.lengths {
@@ -40,8 +33,12 @@ extension Session {
                     try Event(kind: "probe", inputCount: target).send()
                     if mode == "restore", target < test.ids.count {
                         let point = try cache.snapshot(main.d)
-                        _ = try await cache.step(main, [Int32(1010)][...], target + 1)
+                        for position in target...min(target + 1, 8191) {
+                            _ = try await cache.step(main, [Int32(1010)][...], position + 1)
+                        }
+                        guard try !cache.matches(name) else { throw RunError.mismatch("unchanged branch") }
                         cache = point
+                        guard try cache.matches(name) else { throw RunError.mismatch("restore") }
                     }
                 }
                 t = end

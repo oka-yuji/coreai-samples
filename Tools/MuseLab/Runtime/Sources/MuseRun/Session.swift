@@ -32,7 +32,7 @@ final class Session {
         let start = Self.now()
         var cache = try Memory(main.d)
         var offset = 0
-        var tokens: [Int32] = []
+        var result = Prediction()
         var times: [Double] = []
         while let range = request.prefill(at: offset) {
             _ = try await cache.step(fill, request.ids[range], range.upperBound)
@@ -40,7 +40,6 @@ final class Session {
         }
         let prefilled = Self.now()
         var input = request.ids[offset...]
-        var stop: Int32?
         for step in 1...request.limit {
             offset += 1
             guard let output = try await cache.step(main, input, offset) else { throw RunError.mismatch("main") }
@@ -49,18 +48,13 @@ final class Session {
             try Task.checkCancellation()
             if step == request.failAfter { throw RunError.injected }
             times.append(Self.now() - start)
-            if Request.isStop(id) {
-                stop = id
-                break
-            }
-            guard Request.isText(id) else { throw RunError.mismatch("non-text token") }
-            tokens.append(id)
+            guard try result.append(id) else { break }
             if request.stream == true { try Event(kind: "token", token: id).send() }
             input = [id][...]
         }
         try Task.checkCancellation()
         return Event(
-            kind: "done", token: stop, tokens: tokens, reason: stop == nil ? "limit" : "stop",
+            kind: "done", token: result.stop, tokens: result.tokens, reason: result.stop == nil ? "limit" : "stop",
             inputCount: request.ids.count, milliseconds: times,
             values: ["prefill": prefilled - start, "finish": Self.now() - start])
     }
