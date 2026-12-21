@@ -17,7 +17,7 @@ python -B reference.py "$SOURCE" "$INPUT" "$OUT/second" --depth 4
 python -B repeat.py "$OUT/first" "$OUT/second"
 ```
 
-The input contains a single sequence of raw token IDs and strictly increasing prefix lengths. For example, `{"ids":[1,2,3,4],"lengths":[1,3,4]}` selects rows 0, 2 and 3. Supply the original template and tokenization externally. Use at most 8192 tokens and a small number of probe positions. Run four layers first. Reserve depth 52 for the full comparison after the four-layer gate.
+The input contains a single sequence of raw token IDs and strictly increasing prefix lengths. For example, `{"ids":[1,2,3,4],"lengths":[1,3,4]}` selects rows 0, 2 and 3. Supply the original template and tokenization externally. Reject image and video placeholders (200092, 200091) on this text-only path. Use at most 8192 tokens and a small number of probe positions. Run four layers first. Reserve depth 52 for the full comparison after the four-layer gate.
 
 The CPU reference computes each layer in FP32 from the uncompressed BF16 tensors. It follows the [Transformers equations](https://github.com/huggingface/transformers/blob/0012fdd57534259b2415c32ae0b7430bdf6bc4ea/src/transformers/models/muse_glimmer/modeling_muse_glimmer.py). Each position sees at most the current token and 2047 predecessors in the local layers. Global layers include the entire causal prefix without rotation. Each attention block reads the original sequence in chronological order. There is no ring or mutable decoder cache in this calculation.
 

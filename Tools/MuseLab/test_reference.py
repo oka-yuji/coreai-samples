@@ -37,14 +37,42 @@ class ReferenceTests(unittest.TestCase):
             torch.testing.assert_close(y[:, i:i + 1], scores.softmax(-1) @ values)
 
     def test_input(self):
-        for ids, lengths in [([True], [1]), ([202048], [1]), ([0], [0]),
+        for ids, lengths in [([True], [1]), ([200091], [1]), ([200092], [1]), ([202048], [1]), ([0], [0]),
                              ([0], [1, 1]), ([0, 1], [1]), ([0], [2]), ([], [])]:
             with self.assertRaises(ValueError):
                 ref.validate(ids, lengths)
 
+    def test_layer_routing(self):
+        config = dict(rms_norm_eps=1e-5, post_norm_eps=1e-8, head_dim=4,
+                      qk_scale_factor=1, sliding_window=3, layer_rope_theta=[0, 0],
+                      layer_types=["sliding_attention", "full_attention"])
+        weights = {name + ".weight": torch.zeros(4) for name in (
+            "input_layernorm", "post_attention_layernorm",
+            "pre_feedforward_layernorm", "post_feedforward_layernorm"
+        )}
+        for name in ("self_attn.q_proj", "self_attn.k_proj", "self_attn.gate_proj",
+                     "mlp.up_proj", "mlp.gate_proj", "mlp.down_proj"):
+            weights[name + ".weight"] = torch.zeros(4, 4)
+        for name in ("self_attn.v_proj", "self_attn.o_proj"):
+            weights[name + ".weight"] = torch.eye(4)
+        original = torch.eye(4)
+        changed = original.clone()
+        changed[0] *= -1
+        for index in (0, 1):
+            x, _, _ = ref.layer(original, weights, config, index)
+            y, _, _ = ref.layer(changed, weights, config, index)
+            self.assertFalse(torch.equal(x[2], y[2]))
+            self.assertEqual(torch.equal(x[3], y[3]), index == 0)
+            future = original.clone()
+            future[-1] *= -1
+            z, _, _ = ref.layer(future, weights, config, index)
+            torch.testing.assert_close(z[:-1], x[:-1], rtol=0, atol=0)
+
     def test_rotary_split(self):
         x = torch.ones(1, 2, 128)
         y = ref.rotate(x, 500000)
+        angle = torch.tensor(1 / 500000**0.5)
+        torch.testing.assert_close(y[0, 1, 32], angle.cos() - angle.sin())
         torch.testing.assert_close(x[:, 0], y[:, 0])
         torch.testing.assert_close(y[0, 1, 0], torch.tensor(-0.30116868))
         torch.testing.assert_close(y[0, 1, 64], torch.tensor(1.3817733))

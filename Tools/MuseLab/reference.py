@@ -97,7 +97,7 @@ def checkpoint(root, depth):
 
 def validate(ids, lengths):
     if not isinstance(ids, list) or not 1 <= len(ids) <= 8192 or any(
-        type(i) is not int or not 0 <= i < 202048 for i in ids
+        type(i) is not int or not 0 <= i < 202048 or i in (200091, 200092) for i in ids
     ):
         raise ValueError("Invalid input IDs")
     if not isinstance(lengths, list) or not lengths or any(
