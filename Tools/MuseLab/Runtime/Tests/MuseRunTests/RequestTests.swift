@@ -43,11 +43,14 @@ struct RequestTests {
             #expect(first && !last)
             #expect(result.stop == id)
             #expect(result.tokens == [1010])
-            #expect(throws: RunError.self) { try result.append(7) }
+            #expect(throws: RunError.generationFinished) { try result.append(7) }
             #expect(result.tokens == [1010])
         }
         var invalid = Prediction()
-        #expect(throws: RunError.self) { try invalid.append(200092) }
+        for id: Int32 in [200091, 200092, -1, 202048] {
+            #expect(throws: RunError.unsupportedPrediction(id)) { try invalid.append(id) }
+            #expect(throws: RunError.invalidRequest) { try Request(ids: [id], limit: 1).validate() }
+        }
         #expect(invalid.tokens.isEmpty)
         #expect(Request.isStop(200001))
         #expect(Request.isStop(200008))
