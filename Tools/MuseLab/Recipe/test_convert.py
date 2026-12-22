@@ -1,4 +1,8 @@
+from contextlib import chdir
 import hashlib
+import os
+import sys
+from unittest.mock import patch
 import json
 import tempfile
 import unittest
@@ -81,6 +85,32 @@ class RecipeTests(unittest.TestCase):
                 if depth == 4:
                     expected += ["--num-layers", "4"]
                 self.assertEqual(args, expected)
+
+    def test_same_named_directory_at_launch(self):
+        with tempfile.TemporaryDirectory() as temp, chdir(temp):
+            root = Path.cwd()
+            source = root / convert.MODEL
+            source.mkdir(parents=True)
+            (source / "config.json").write_text("abc")
+            record = {"size": 3, "sha256": hashlib.sha256(b"abc").hexdigest()}
+            pin = root / "fake.json"
+            pin.write_text(json.dumps({"revision": convert.REVISION, "files": {"config.json": record}}))
+            observed = []
+
+            def inspect(args, output, verified, manifest):
+                observed.append((Path.cwd(), Path(convert.MODEL).exists(), verified))
+
+            old = os.umask(0o077)
+            try:
+                argv = ["convert.py", convert.MODEL, "job", "mixed", "--plan"]
+                with patch.object(convert, "PIN", pin), patch.object(sys, "argv", argv), patch.object(
+                    convert, "export_verified", inspect
+                ):
+                    convert.main()
+            finally:
+                os.umask(old)
+            self.assertEqual(observed, [(root / "job", False, source)])
+            self.assertEqual(Path.cwd(), root)
 
     def test_tokenizer_mismatch(self):
         with tempfile.TemporaryDirectory() as td:

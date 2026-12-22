@@ -1,4 +1,5 @@
 import argparse
+from contextlib import chdir
 import hashlib
 import json
 import os
@@ -132,6 +133,11 @@ def main():
         raise ValueError("Wrong revision")
     reserve(source, output)
     verify(source, record["files"])
+    with chdir(output):
+        export_verified(args, output, source, record)
+
+
+def export_verified(args, output, source, record):
     cache = output / "offline"
     repo = cache / "hub" / ("models--" + MODEL.replace("/", "--"))
     view = repo / "snapshots" / REVISION
