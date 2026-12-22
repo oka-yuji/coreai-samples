@@ -8,7 +8,7 @@ Use Python 3.11 on Apple silicon, Xcode 27 and a dedicated clean checkout of [co
 uv sync --no-dev --frozen --python 3.11
 ```
 
-From the recipe directory, set PYTHON to that environment's Python executable, SOURCE to the full local snapshot and OUTPUT to a private directory for new jobs. The tests use synthetic data only.
+The converter runs in isolated Python mode. It checks the loaded source location, checkout revision and installed conversion dependencies. From the recipe directory, set PYTHON to that environment's Python executable, SOURCE to the full local snapshot and OUTPUT to a private directory for new jobs. The tests use synthetic data only.
 
 ```sh
 "$PYTHON" -B -m unittest -v test_convert
@@ -17,14 +17,14 @@ From the recipe directory, set PYTHON to that environment's Python executable, S
 Before every command that reads a checkpoint, including a plan, reserve the shared heavy-job lock in the repository instructions. Monitor disk space, memory pressure and swap. Allow for separate temporary copies, saved assets and specialization caches. On the test Mac the uncompressed 52-layer asset alone was about 56 GB, while the first specialization and load reduced available disk by over 300 GB. A successful plan only checks files and resolves the export configuration.
 
 ```sh
-"$PYTHON" -B convert.py "$SOURCE" "$OUTPUT/plan" mixed --plan
-"$PYTHON" -B convert.py "$SOURCE" "$OUTPUT/small" mixed --depth 4
+"$PYTHON" -I -B convert.py "$SOURCE" "$OUTPUT/plan" mixed --plan
+"$PYTHON" -I -B convert.py "$SOURCE" "$OUTPUT/small" mixed --depth 4
 ```
 
 After numerical verification of the four-layer path, including the sliding window boundaries, use a fresh output directory for the full run.
 
 ```sh
-"$PYTHON" -B convert.py "$SOURCE" "$OUTPUT/full" mixed --depth 52
+"$PYTHON" -I -B convert.py "$SOURCE" "$OUTPUT/full" mixed --depth 52
 ```
 
 The three recipes have the same 8192-position allocation bound and FP16 compute. This bound does not certify all possible context lengths. Replace mixed with fp16 for uncompressed weights or int8 for eight-bit matrices. The int8 and mixed recipes use signed, symmetric, clipped blocks of 32 input channels with activation quantization disabled. The latter uses four bits for the FFN gate projection of layers 1 through 17, 31 and 38 through 44 (zero-based). It keeps all other matrices at eight bits. These choices came from an isolated sensitivity test on a separate calibration prompt. This is post-training compression of the BF16 snapshot.

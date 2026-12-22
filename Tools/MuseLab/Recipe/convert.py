@@ -3,6 +3,8 @@ import hashlib
 import json
 import os
 import re
+import sys
+from importlib.metadata import version
 import subprocess
 from pathlib import Path
 
@@ -86,6 +88,34 @@ def arguments(recipe, depth, output):
     return command + (["--num-layers", "4"] if depth == 4 else [])
 
 
+def check_environment(entrypoint, cache):
+    from huggingface_hub import constants
+
+    if not constants.HF_HUB_OFFLINE or Path(constants.HF_HUB_CACHE).resolve() != cache.resolve():
+        raise ValueError("Unexpected Hub configuration")
+    versions = {
+        "coreai-core": "1.0.0b3", "coreai-torch": "0.4.3", "coreai-opt": "0.5.0",
+        "torch": "2.9.0", "transformers": "5.12.1", "huggingface-hub": "1.27.0",
+        "tokenizers": "0.22.2", "safetensors": "0.7.0",
+    }
+    for name, expected in versions.items():
+        if version(name) != expected:
+            raise ValueError(f"Unexpected version of {name}")
+    actual = Path(entrypoint).resolve()
+    command = ["git", "-C", str(actual.parent)]
+    root = Path(subprocess.check_output(command + ["rev-parse", "--show-toplevel"], text=True).strip())
+    expected = root / "python/src/coreai_models/llm/export.py"
+    if actual != expected or subprocess.check_output(
+        command + ["rev-parse", "HEAD"], text=True
+    ).strip() != APPLE:
+        raise ValueError("Use the pinned editable coreai-models checkout")
+    subprocess.run(["git", "-C", root, "ls-files", "--error-unmatch", "--",
+                    "python/src/coreai_models/llm/export.py"], stdout=subprocess.DEVNULL, check=True)
+    if subprocess.check_output(["git", "-C", root, "status", "--porcelain", "-uall", "--",
+                                "python/src", "python/pyproject.toml", "pyproject.toml", "uv.lock"]):
+        raise ValueError("The converter checkout has local changes")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("source", type=Path)
@@ -110,6 +140,9 @@ def main():
     (repo / "refs/main").write_text(REVISION)
     for name in record["files"]:
         (view / name).symlink_to(source / name)
+    for name in list(os.environ):
+        if name.startswith(("HF_", "HUGGINGFACE_", "TRANSFORMERS_", "GIT_")) or name == "PYTHONPATH":
+            os.environ.pop(name)
     os.environ.update(
         HF_HOME=str(cache), HF_HUB_CACHE=str(cache / "hub"), HF_HUB_OFFLINE="1",
         HF_HUB_DISABLE_IMPLICIT_TOKEN="1", HF_HUB_DISABLE_TELEMETRY="1",
@@ -117,11 +150,7 @@ def main():
     )
     from coreai_models.llm import export
 
-    checkout = Path(export.__file__).resolve().parent
-    revision = subprocess.check_output(["git", "-C", checkout, "rev-parse", "HEAD"], text=True)
-    if revision.strip() != APPLE:
-        raise ValueError("Use the pinned editable coreai-models checkout")
-    subprocess.run(["git", "-C", checkout, "diff", "--quiet", "HEAD", "--", ":/python/src"], check=True)
+    check_environment(export.__file__, cache / "hub")
     if args.recipe != "fp16":
         (output / "weights.yaml").write_text(yaml.safe_dump(settings(args.recipe, args.depth)))
     command = arguments(args.recipe, args.depth, output)
@@ -143,4 +172,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if not sys.flags.isolated:
+        os.execv(sys.executable, [sys.executable, "-I", "-B", str(Path(__file__).resolve()), *sys.argv[1:]])
     main()

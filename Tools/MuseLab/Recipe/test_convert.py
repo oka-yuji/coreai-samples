@@ -66,12 +66,21 @@ class RecipeTests(unittest.TestCase):
         for recipe in ["fp16", "int8", "mixed"]:
             for depth in [4, 52]:
                 args = convert.arguments(recipe, depth, Path("job"))
-                self.assertEqual(args[0], "meta-models/Muse-Glimmer-1.5-30B")
-                self.assertIn("--experimental", args)
-                self.assertEqual("--num-layers" in args, depth == 4)
-                self.assertNotIn("--overwrite", args)
-                self.assertEqual("--compression-config" in args, recipe != "fp16")
-                self.assertEqual(args[args.index("--max-context-length") + 1], "8192")
+                expected = [
+                    "meta-models/Muse-Glimmer-1.5-30B", "--experimental",
+                    "--compute-precision", "float16",
+                ]
+                if recipe == "fp16":
+                    expected += ["--compression", "none"]
+                else:
+                    expected += ["--compression-config", "job/weights.yaml"]
+                expected += [
+                    "--max-context-length", "8192", "--output-dir", "job",
+                    "--output-name", f"muse{depth}{recipe}",
+                ]
+                if depth == 4:
+                    expected += ["--num-layers", "4"]
+                self.assertEqual(args, expected)
 
     def test_tokenizer_mismatch(self):
         with tempfile.TemporaryDirectory() as td:
