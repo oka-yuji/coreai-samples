@@ -511,6 +511,10 @@ public actor ManagedModelStore {
         guard artifact.download.map({ $0.root.isEmpty || isRelative($0.root) }) ?? true,
             artifact.files.allSatisfy({ isRelative($0.path) })
         else { throw ManagedModelStoreError.pathEscape }
+        let isMuseModel = model.id == MuseDemoCatalog.selection.modelID
+        guard isMuseModel == (artifact.id == MuseModelArtifact.id) else {
+            throw ManagedModelStoreError.invalidDefinition
+        }
         if case .voxcpm = try family(artifact) {
             let trusted = try voxcpmInventory.map(VoxCPMModelArtifact.make(inventory:)) ?? VoxCPMModelArtifact.make()
             guard try artifact == trusted || artifact == VoxCPMModelArtifact.makeDownload(from: trusted) else {
@@ -599,6 +603,7 @@ private func digest(_ file: URL) throws -> String {
 
 private enum ContractFamily {
     case jev
+    case muse
     case language
     case decision
     case gliner
@@ -616,6 +621,12 @@ private struct ContractSource: Decodable {
 }
 
 private func family(_ artifact: ModelArtifact) throws -> ContractFamily {
+    if artifact.id == MuseModelArtifact.id || artifact.contract == MuseModelArtifact.contract {
+        guard artifact == (try MuseModelArtifact.make()) else {
+            throw ManagedModelStoreError.contractMismatch("Muse inventory")
+        }
+        return .muse
+    }
     if artifact.contract == ChronosModelArtifact.contract {
         guard artifact == (try ChronosModelArtifact.make()) else {
             throw ManagedModelStoreError.contractMismatch("Chronos inventory")
@@ -761,6 +772,9 @@ private func verify(_ directory: URL, _ artifact: ModelArtifact) throws {
     switch try family(artifact) {
     case .jev:
         try JEVModelArtifact.validateManifest(Data(contentsOf: directory.appending(path: "decision.json")))
+    case .muse:
+        try MuseModelArtifact.validateManifest(
+            Data(contentsOf: directory.appending(path: MuseModelArtifact.manifestPath)))
     case .language:
         try LanguageModelArtifacts.validateManifest(
             Data(contentsOf: directory.appending(path: "metadata.json")), decision: false)
@@ -849,6 +863,7 @@ private struct ImageBundleComponent: Decodable {
 
 private func verifyLocalManifest(_ raw: Data, _ artifact: ModelArtifact) throws {
     switch try family(artifact) {
+    case .muse: try MuseModelArtifact.validateManifest(raw)
     case .image: try verifyImageManifest(raw, artifact)
     case .speech: try IrodoriBundleInventory.validateManifest(raw)
     case .voxcpm: try VoxCPMModelArtifact.validateManifest(raw)

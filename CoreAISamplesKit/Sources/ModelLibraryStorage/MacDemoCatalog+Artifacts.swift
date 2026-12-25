@@ -6,6 +6,7 @@ extension MacDemoCatalog {
             searchTerms: searchTerms, speechArtifact: IrodoriModelArtifact.makeReferenceDownload(platforms: [.macOS]),
             voxcpmArtifact: VoxCPMModelArtifact.makeDownload(), ocrArtifact: TeleOCRModelArtifact.make(),
             qwenArtifact: LanguageModelArtifacts.qwen(), clefArtifact: LanguageModelArtifacts.clef(),
-            jevArtifact: JEVModelArtifact.make(), chronosArtifact: ChronosModelArtifact.make())
+            jevArtifact: JEVModelArtifact.make(), chronosArtifact: ChronosModelArtifact.make(),
+            museArtifact: MuseModelArtifact.make())
     }
 }

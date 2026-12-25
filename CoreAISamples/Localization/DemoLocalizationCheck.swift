@@ -14,6 +14,31 @@ enum DemoLocalizationCheck {
             let modelNames = Set(Demo.allCases.filter { $0 != .chat }.map(\.title))
             var keys = Demo.allCases.map(\.summary) + [Demo.chat.title, "Models"]
             keys += [
+                "Local text chat",
+                "New Chat",
+                "Chat with Muse Glimmer",
+                "Messages stay in this window. The first reply includes model verification and preparation.",
+                "Generating a reply…",
+                "Preparing Muse and generating a reply…",
+                "Releasing Muse…",
+                "Check your message for reserved tokens or start a new chat.",
+                "The chat is too long. Shorten your message or start a new chat.",
+                "Muse reached the reply limit. Try a shorter request or less reasoning.",
+                "Muse could not open the model. Check the imported folder in Models.",
+                "Muse could not finish the reply. Your message is ready to try again.",
+                "Message Muse Glimmer",
+                "Reasoning effort",
+                "Low",
+                "Medium",
+                "High",
+                "Extra high",
+                "Send",
+                "Stop",
+                "You",
+                "Import Muse Glimmer",
+                "Use Import next to Muse Glimmer in Models. Choose the INT8 folder containing SHA256SUMS, the model and the tokenizer.",
+            ]
+            keys += [
                 "Chat", "Work", "Image search", "Truck inspection", "Extraction lab", "Find objects with the camera",
             ]
             keys += AgentReasoningEffort.allCases.map(\.label)

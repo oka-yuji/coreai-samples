@@ -1,3 +1,4 @@
+import ConversationFeature
 import DecideFeature
 import ExtractFeature
 import FeatureStore
@@ -12,6 +13,7 @@ import VideoSearchFeature
 
 enum Demo: String, CaseIterable, Identifiable {
     case chat
+    case muse
     case decide
     case recipes
     case imageSearch
@@ -31,6 +33,7 @@ enum Demo: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .chat: "Choose model"
+        case .muse: MuseDemoCatalog.title
         case .decide: "Clef-Flash 9B"
         case .recipes: "Clef-Flash 9B"
         case .imageSearch, .videoSearch, .spokenSearch: "EmbeddingGemma 2"
@@ -45,6 +48,7 @@ enum Demo: String, CaseIterable, Identifiable {
 
     var summary: String {
         switch self {
+        case .muse: MuseDemoCatalog.summary
         case .chat: "Talk, search the web and run multi-step tasks on a local model"
         case .decide: "Check a document against an editable checklist"
         case .recipes: "Can you make this recipe with what you have?"
@@ -64,6 +68,7 @@ enum Demo: String, CaseIterable, Identifiable {
 
     var systemImage: String {
         switch self {
+        case .muse: MuseDemoCatalog.symbol
         case .chat: "bubble.left.and.bubble.right"
         case .decide: "checklist"
         case .recipes: "carrot"
@@ -84,6 +89,7 @@ enum Demo: String, CaseIterable, Identifiable {
 
 enum DemoModel: CaseIterable {
     case qwen
+    case muse
     case clefFlash
     case embeddingGemma
     case gliner
@@ -95,6 +101,7 @@ enum DemoModel: CaseIterable {
 
     var title: String {
         switch self {
+        case .muse: MuseDemoCatalog.title
         case .qwen: "Qwen3.8 27B"
         case .clefFlash: "Clef-Flash 9B"
         case .embeddingGemma: "EmbeddingGemma 2"
@@ -109,6 +116,7 @@ enum DemoModel: CaseIterable {
 
     var libraryID: String {
         switch self {
+        case .muse: MuseDemoCatalog.selection.modelID
         case .qwen: "qwen3.8-27b"
         case .clefFlash: "clef-flash-9b"
         case .embeddingGemma: "embeddinggemma2"
@@ -137,6 +145,7 @@ extension Demo {
         case .taxiForecast: ChronosDemoCatalog.selection.demoID
         case .productSales: ChronosDemoCatalog.salesSelection.demoID
         case .seoulBike: ChronosDemoCatalog.bikeSelection.demoID
+        case .muse: MuseDemoCatalog.selection.demoID
         case .chat, .decide, .recipes, .speech: rawValue
         }
     }
@@ -144,6 +153,7 @@ extension Demo {
     var model: DemoModel? {
         switch self {
         case .chat: .qwen
+        case .muse: .muse
         case .decide, .recipes: .clefFlash
         case .imageSearch, .videoSearch, .spokenSearch: .embeddingGemma
         case .extract: .gliner
@@ -163,6 +173,7 @@ struct DemoRootView: View {
 
     @AppStorage(DemoLanguage.preferenceKey) private var languageCode = DemoLanguage.initialCode
     @State private var navigator: DemoNavigator
+    @State private var muse: Store<MuseChatFeature>
     @State private var chat: ChatViewModel
     @State private var host: ConversationHost
     @State private var decide: Store<DecideFeature>
@@ -191,6 +202,8 @@ struct DemoRootView: View {
         let library = MacModelLibrary()
         _library = State(initialValue: library)
         let managed = LaunchArguments.value("--gui-e2e") == nil || LaunchArguments.value("--model") == nil
+        let muse = Store<MuseChatFeature>(initialState: MuseChatState(), run: MuseChatRunner().run)
+        _muse = State(initialValue: muse)
         let chat = ChatViewModel(managed: managed)
         let decide = DecideAssembly.makeStore(managed: managed)
         let recipes = RecipeAssembly.makeStore(managed: managed)
@@ -209,10 +222,11 @@ struct DemoRootView: View {
                     library.stopUsing(.qwen)
                 },
                 releaseModels: {
+                    muse.send(.end)
                     decide.send(.ended)
                     recipes.send(.ended)
-                    for await phases in Observations({ (decide.state.phase, recipes.state.phase) }) {
-                        if phases.0 != .closing && phases.1 != .closing { break }
+                    for await phases in Observations({ (decide.state.phase, recipes.state.phase, muse.state.phase) }) {
+                        if phases.0 != .closing && phases.1 != .closing && phases.2 == .idle { break }
                     }
                 }))
     }
@@ -300,6 +314,9 @@ struct DemoRootView: View {
                     library.leave()
                 }
             }
+            .onChange(of: library.installed(.muse)?.directory) { old, new in
+                if old != nil && old != new { muse.send(.reset) }
+            }
             .onChange(of: library.installed(.irodori)?.directory) { old, new in
                 if old != nil, new != old { speech.send(.bundleUnavailable) }
             }
@@ -332,6 +349,9 @@ struct DemoRootView: View {
         } detail: {
             switch navigator.selection {
             case .chat?: ConversationView()
+            case .muse?:
+                MuseChatView(store: muse, directory: library.installed(.muse)?.directory)
+                    .onDisappear { muse.send(.end) }
             case .decide?: DecideView(store: decide)
             case .recipes?: RecipeView(store: recipes)
             case .imageSearch?:

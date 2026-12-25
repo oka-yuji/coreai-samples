@@ -1,6 +1,166 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Chat with Muse Glimmer using local text inference" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muse GlimmerとこのMacでチャット"
+          }
+        }
+      }
+    },
+    "Local text chat" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacでのテキストチャット"
+          }
+        }
+      }
+    },
+    "Chat with Muse Glimmer" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muse Glimmerとチャット"
+          }
+        }
+      }
+    },
+    "Messages stay in this window. The first reply includes model verification and preparation." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会話はこのウインドウ内だけに保持されます。初回の返信時にモデルの検証と準備を行います。"
+          }
+        }
+      }
+    },
+    "Generating a reply…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信を生成中…"
+          }
+        }
+      }
+    },
+    "Preparing Muse and generating a reply…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Museを準備して返信を生成中…"
+          }
+        }
+      }
+    },
+    "Releasing Muse…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Museの使用を終了中…"
+          }
+        }
+      }
+    },
+    "Check your message for reserved tokens or start a new chat." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "予約記号が含まれていないか確認するか、新しいチャットを開始してください。"
+          }
+        }
+      }
+    },
+    "The chat is too long. Shorten your message or start a new chat." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会話が長すぎます。入力を短くするか、新しいチャットを開始してください。"
+          }
+        }
+      }
+    },
+    "Muse reached the reply limit. Try a shorter request or less reasoning." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生成上限に達しました。依頼を短くするか、思考レベルを下げてください。"
+          }
+        }
+      }
+    },
+    "Muse could not open the model. Check the imported folder in Models." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モデルを開けませんでした。「モデル」で取り込んだフォルダを確認してください。"
+          }
+        }
+      }
+    },
+    "Muse could not finish the reply. Your message is ready to try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信を完了できませんでした。入力内容をそのまま再送できます。"
+          }
+        }
+      }
+    },
+    "Message Muse Glimmer" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muse Glimmerにメッセージを送る"
+          }
+        }
+      }
+    },
+    "Extra high" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最高"
+          }
+        }
+      }
+    },
+    "Import Muse Glimmer" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muse Glimmerを取り込む"
+          }
+        }
+      }
+    },
+    "Use Import next to Muse Glimmer in Models. Choose the INT8 folder containing SHA256SUMS, the model and the tokenizer." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「モデル」でMuse Glimmerの横にある「取り込む」を押し、SHA256SUMS、モデル本体、トークナイザーが入ったINT8フォルダを選択してください。"
+          }
+        }
+      }
+    },
     "App Integration" : {
       "localizations" : {
         "ja" : {
