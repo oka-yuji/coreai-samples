@@ -90,6 +90,9 @@
 
 ## 重いジョブ
 
+- Muse Glimmer 1.5のMac対話はModelsのローカル取込を使う。重い試験は共有ロック下で直列に行う。取込はMac版の `--model-library-selftest /new/report.json --acquire muse-glimmer-1.5-30b-coreai-int8 --import-bundle /path/to/release`。保存領域に実際に登録されるので未登録のときだけ実行する。登録後の `--muse-chat-check /path/to/two-prompts.json` は文字列2件の配列を読み、固定日付2026-12-22・lowで同じ画面用Storeに2件を順に渡し、リセット後の最初の回答の再現とlease解放を照合。回答が標準出力に出るので機密情報は渡さない。アプリと同じモデルを使い、GUIの操作は含まない。
+- 同じロック下で `COREAI_MUSE_BUNDLE=/path/to/release COREAI_MUSE_TOKEN_REFERENCE=/path/to/ids.json COREAI_MUSE_MULTI_REFERENCE=/path/to/turns.json swift test --package-path CoreAISamplesKit --force-resolved-versions --filter MuseFormatTests` は、固定したトークナイザーで加算の参照IDと任意の複数ターンの全IDを照合する。形式は `MuseFormatTests.native` と `MuseFormatReference`。通常試験では実資産を使わない。
+
 - 配信失敗時の調査先の検査は、JEV-27Bを登録したテスト専用ライブラリを用意し、共有ロック下で `COREAI_DELIVERY_LIBRARY=/path/to/test-library swift test --package-path CoreAISamplesKit --force-resolved-versions --filter DeliveryDiagnosisTests.registeredModel` を使う。合成した署名エラーの判定と依頼分類への切替を確かめる。通常はskip。
 
 - 録音の語検索の実結合は共有ロック下で `COREAI_SPOKEN_WORD_AUDIO=/path/to/twice.wav swift test --package-path CoreAISamplesKit --force-resolved-versions --filter SpokenNativeTests.fixedRecordings`。同じフォルダの `related.wav` とともに、生成手順は `docs/embeddinggemma2.md`。Macの端末内認識・各語頭からの原音再生・関連する録音の0件を確かめる。通常suiteではskip。実iPhoneでの自然な発話の聴取は別に確認する。

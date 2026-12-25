@@ -11,6 +11,14 @@
 
 
 
+## Muse Glimmer 1.5 on Mac
+
+Select **Muse Glimmer 1.5 30B** in **Models** and use **Import** beside its name. Select the 44-file INT8 text bundle containing `SHA256SUMS`, `metadata.json`, `evoLongFull.aimodel`, `tokenizer/`, and the accompanying files. If restoring a backup, choose the release folder itself. Keep repository metadata and any rebuild kit outside that folder. The app checks the file list and digests, stores a separate copy of about 29.63 GB, and leaves your source in place. Allow additional space for Core AI to prepare the model. The original weights, a download service and a Python installation are unnecessary for inference. The bundle isn't distributed with the app.
+
+Open **Chat with Muse Glimmer using local text inference**, choose a reasoning effort and press **Send** or Command-Return. Low is the default. Higher levels can take longer. The first request verifies and prepares the model. The text view shows completed answers. **Stop** keeps your draft and discards the unfinished response. **New Chat** clears this window's conversation. Leaving the screen releases the model. Return to the same window to continue. The Mac executable also accepts `--muse` to open this view on launch.
+
+The Mac chat uses the text-only INT8 conversion of [Meta's official model](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B). It replays up to 39 completed turns with your next message. The chat reserves 4,096 generation tokens within a 32,768-token context, including the prompt template. Requests exceeding these limits require a shorter prompt or a new chat. The model's special markers (`<|`, `<image>`, `<video>`) are reserved. This view has no file, web, tool, or shared-service operations. Qwen Chat and Work retain their own settings and conversation history.
+
 ## Requirements
 
 - Rust/Cargo for the Mac and iPhone speech input adapter; the Xcode pre-build phase builds it automatically. For iPhone builds, install the target with `rustup target add aarch64-apple-ios`.

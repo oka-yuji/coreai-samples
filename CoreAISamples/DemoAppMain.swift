@@ -54,11 +54,15 @@ enum DemoAppMain {
         {
             exit(await ImageSearchSelfTest.run(directory: URL(filePath: directory), folder: URL(filePath: folder)))
         }
+        if let input = LaunchArguments.value("--muse-chat-check") {
+            exit(await MuseChatCheck.run(file: URL(filePath: input)))
+        }
         if let output = LaunchArguments.value("--model-library-selftest") {
             exit(
                 await ModelLibrarySelfTest.run(
                     output: URL(filePath: output), root: MacModelLibraryServices.root,
                     registry: MacModelLibraryServices.assembly.registry, acquire: LaunchArguments.value("--acquire"),
+                    importBundle: LaunchArguments.value("--import-bundle").map { URL(filePath: $0) },
                     unconnectedDemoIDs: MacModelLibraryServices.unconnectedDemoIDs, platform: .macOS,
                     catalog: { try MacDemoCatalog.make() }))
         }

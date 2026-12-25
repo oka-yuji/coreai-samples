@@ -1,0 +1,222 @@
+[
+  {
+    "path": "CHANGES.txt",
+    "bytes": 1456,
+    "sha256": "fb5517f88e581902c2f2df2391d3ef411d327da7766a5ea233152cc1ce5da43a"
+  },
+  {
+    "path": "LICENSE",
+    "bytes": 11358,
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  {
+    "path": "README.md",
+    "bytes": 17017,
+    "sha256": "29b8cc6df6760e6dd775a3b616e54ec2398110acf7ff2b729d199a757df9ff9e"
+  },
+  {
+    "path": "USAGE_POLICY.md",
+    "bytes": 5238,
+    "sha256": "d04f6dc1bba1bdef906c089b0e1b773dbdcc2189165f8ee776ba8f54081056af"
+  },
+  {
+    "path": "evoLongFull.aimodel/main.hash",
+    "bytes": 32,
+    "sha256": "5da3d0ed53f86a2b554493b3ed3ce3c407ac10662661b03463cf17e2c0730770"
+  },
+  {
+    "path": "evoLongFull.aimodel/main.mlirb",
+    "bytes": 29601290483,
+    "sha256": "8e2afbfa90fbf50d0503e5a7a83849751658fb754db0d59f1a4ce3a0f815281d"
+  },
+  {
+    "path": "evoLongFull.aimodel/metadata.json",
+    "bytes": 105,
+    "sha256": "a19c8ac602230e8bf77196f41db6128c4a85354ef21355ee298f4b9cdc241e99"
+  },
+  {
+    "path": "metadata.json",
+    "bytes": 584,
+    "sha256": "e577e0b66308f9b61ebb1b3c70c9c06c6c94bff69d0607cbb26c81f6a50f8ee1"
+  },
+  {
+    "path": "runner/LICENSE",
+    "bytes": 1065,
+    "sha256": "5e5a8b45d683caaa6c14ba3e834542781817bb29d922fa93a839cb682a764a51"
+  },
+  {
+    "path": "runner/add.json",
+    "bytes": 2466,
+    "sha256": "e70f2843e1463ca81847debd8e7cc1f57fa99a62264b312222b07e94b0d0afc2"
+  },
+  {
+    "path": "runner/context.json",
+    "bytes": 3980,
+    "sha256": "6ae103c071e71d35824806acb340f340208f2446ddc7d3b751130c92fb279390"
+  },
+  {
+    "path": "runner/context.py",
+    "bytes": 3840,
+    "sha256": "37d1ba88b13f6c90624f41a6ece8f4cd0988aa4ebe7db55f4b78380dbec67284"
+  },
+  {
+    "path": "runner/editing.json",
+    "bytes": 6441,
+    "sha256": "37106efdc9897a8c2d52e9d03e74122e9b6fd35775ab7946acb8e8b2ee79cec3"
+  },
+  {
+    "path": "runner/editing.py",
+    "bytes": 8377,
+    "sha256": "0d716ae00db31dbb18c400b11c6b3bc28353622ac926c8dafde48f2de1797237"
+  },
+  {
+    "path": "runner/engine/build.sh",
+    "bytes": 635,
+    "sha256": "63ebd116557c54a761983f20e6c1d087e85a514bb6aacb9a54cb7b159e9bb3c0"
+  },
+  {
+    "path": "runner/engine/src/Command.swift",
+    "bytes": 1491,
+    "sha256": "30b611648c4bba31178998639a8586ea7d11847dc27882d768bcc9304e7e7794"
+  },
+  {
+    "path": "runner/engine/src/Effort.swift",
+    "bytes": 1403,
+    "sha256": "013bef28e809f179a8c0c4df6e2cbc6ebc908901aaaebafc95df703e2ff1f10e"
+  },
+  {
+    "path": "runner/engine/src/Engine.swift",
+    "bytes": 3115,
+    "sha256": "5db583e7c8ae5cf4928d8ecd90515a4eae3a4b1644d7e4c4ff949887248c7bef"
+  },
+  {
+    "path": "runner/engine/src/Entry.swift",
+    "bytes": 3458,
+    "sha256": "29c45e277738612c32ac9201ec3205ef829d451c3526ee745da9ff63ed263c60"
+  },
+  {
+    "path": "runner/engine/src/Field.swift",
+    "bytes": 206,
+    "sha256": "63829608ce57afcbfd245c5b6333d7f1b23fd894a7e2a747dcb4a9592d204cdc"
+  },
+  {
+    "path": "runner/engine/src/Main.swift",
+    "bytes": 1132,
+    "sha256": "1bc8416b275439545777bf63dd04a7701d782df1da0bac25b20b4629d49682bf"
+  },
+  {
+    "path": "runner/engine/src/Memory+Snapshot.swift",
+    "bytes": 2389,
+    "sha256": "d645b90119a49d4e188e2e1bfe9db1cb6537ca76b05f7575a6efdbf38f52c3be"
+  },
+  {
+    "path": "runner/engine/src/Memory.swift",
+    "bytes": 3344,
+    "sha256": "0ca2efea92d22c0bdebf23b9545cc6909aeb9ddbda35be5223af0bfb77687097"
+  },
+  {
+    "path": "runner/engine/src/Options.swift",
+    "bytes": 544,
+    "sha256": "9bf04f5a28bef1673d15d3ad80bb39387ef1a892c9de46208a0dd97af5af1ed8"
+  },
+  {
+    "path": "runner/engine/src/Prefill.swift",
+    "bytes": 268,
+    "sha256": "ac5d1e846908f8128791f5306b4e51cc51d0721c5d23e86877582caf619fbc9d"
+  },
+  {
+    "path": "runner/engine/src/Prefix.swift",
+    "bytes": 1084,
+    "sha256": "b322ca8e7cf10972a2633260697df447588e693fcf0c1984139386a187ffcecf"
+  },
+  {
+    "path": "runner/engine/src/PrefixCache.swift",
+    "bytes": 1219,
+    "sha256": "62ec37542f57e637188db59dc62040a904ac46871d8f03a6213f79037e3c8eec"
+  },
+  {
+    "path": "runner/engine/src/Reply.swift",
+    "bytes": 399,
+    "sha256": "93d03991a533085166d3b306a90c652cc3e375160863065a60b49a27a3c0d79c"
+  },
+  {
+    "path": "runner/engine/src/Request.swift",
+    "bytes": 2082,
+    "sha256": "537bdedf675276d57b240234a8c0648c3c80315c7cc195416921be0926138b5f"
+  },
+  {
+    "path": "runner/engine/src/RunError.swift",
+    "bytes": 177,
+    "sha256": "d90ef261f673c0a8e3bed43002400639824ef45a0e3faf60e2050350416252a4"
+  },
+  {
+    "path": "runner/engine/src/Selection.swift",
+    "bytes": 510,
+    "sha256": "543d8769f0723acd38640f24c0ddb335803897de1bbc9cd40c0477eb28779e0c"
+  },
+  {
+    "path": "runner/examples.json",
+    "bytes": 1888,
+    "sha256": "241010ea1257b3cd9a4eb2afdc632ff7753ed2c2c6b417c5cfa1515e7d62146f"
+  },
+  {
+    "path": "runner/identity.json",
+    "bytes": 985,
+    "sha256": "ec5e3d02e6e3fc5688da9f1bf7d9f2bb6a226c69d3ee2f1602e48f6e961e2f10"
+  },
+  {
+    "path": "runner/links.py",
+    "bytes": 2807,
+    "sha256": "e4d3623bd7f317ec2e50abda37157bd1f82e912525760eb35b3869675da9db41"
+  },
+  {
+    "path": "runner/muse.py",
+    "bytes": 4562,
+    "sha256": "59377ba440ae24c2582a76f55fd888451d489e4c65b8b401f6a916d6b8215d51"
+  },
+  {
+    "path": "runner/rendering.py",
+    "bytes": 5409,
+    "sha256": "e53185cddbf0824012b8f9baf1c4cd0ff20725c9a7b85a2ea8970411fd0a27f1"
+  },
+  {
+    "path": "runner/requirements.txt",
+    "bytes": 51,
+    "sha256": "b38db8f282940c212cdacc8dca61138e92932fc2ac4d9a69a90bcc670c537d02"
+  },
+  {
+    "path": "runner/restrictions.json",
+    "bytes": 937,
+    "sha256": "2fe674c27535588c521ac94cffe306e1c844d698fc81425ac2997243c5c9bd56"
+  },
+  {
+    "path": "runner/service.py",
+    "bytes": 1720,
+    "sha256": "7450ad44a4226d7fcc2426a08160f642a102aa5fb6cbdc1e025f7e003ace7f8e"
+  },
+  {
+    "path": "runner/session.py",
+    "bytes": 8164,
+    "sha256": "04f9673b31e7510812c25a98aad8fc99a79139525f406914fba3fa89734acf8a"
+  },
+  {
+    "path": "tokenizer/chat_template.jinja",
+    "bytes": 17034,
+    "sha256": "ea996e9c9830d740c1527fbd51a3dd88ef2633bbfce9a6e969b2d617af5f5be3"
+  },
+  {
+    "path": "tokenizer/tokenizer.json",
+    "bytes": 28129897,
+    "sha256": "c9dbee66967b58f31a7c27f723c3760da3526ccd0427578e8905b0abb0031c4d"
+  },
+  {
+    "path": "tokenizer/tokenizer_config.json",
+    "bytes": 80016,
+    "sha256": "02e00c369ba45235c1c486fe12947534fe28af76fa7975da8b0e4eb6399eaee4"
+  },
+  {
+    "path": "SHA256SUMS",
+    "bytes": 3902,
+    "sha256": "fd82f850aba22020c464cbeac86a3365aa2bf46bf3621328dd8f877de94e5626"
+  }
+]

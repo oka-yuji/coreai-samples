@@ -147,6 +147,10 @@
 		66471CF305D6FAA78689BD27 /* ImageGenerationGoldenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EDE697AB83805D8B5154CEB /* ImageGenerationGoldenTests.swift */; };
 		668F627B64D44A4B26481678 /* GLiNERRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = 7FF547165A24AD3DED81F05A /* GLiNERRuntime */; };
 		691513B2453CF793A2E75DA8 /* ChatModelLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2626933B47658103FC3EB42 /* ChatModelLoader.swift */; };
+		F56F22921A9215C75BDA5F81 /* MuseChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FFC54E0C5BC0A96B499F0B0 /* MuseChatView.swift */; };
+		82715686509440E34009B944 /* MuseChatRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD70C9D8FF83CEF65D5A208B /* MuseChatRunner.swift */; };
+		E9D7B6CC0E9B22BFD543A096 /* MuseChatCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9E33EF7A788FE325914634B /* MuseChatCheck.swift */; };
+		4E119F1E2D419C526792CE71 /* MuseMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9670BEC1F14F54E67EC9CF76 /* MuseMessage.swift */; };
 		6A05C4E5815FC91D14406A31 /* ProductRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = 2884F21A0C7E36501C877794 /* ProductRuntime */; };
 		6A6E3397B70250B3E0311A07 /* FeatureStore in Frameworks */ = {isa = PBXBuildFile; productRef = 1CE1E17F70A89101A49E40D3 /* FeatureStore */; };
 		6B7D2FE8B9E0C9E52256FF43 /* ProductSelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3894AF084CBEF8DB456B11BB /* ProductSelfTest.swift */; };
@@ -482,6 +486,10 @@
 		A014A59B7FD23A97BEB797A0 /* PhoneModelLibraryScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneModelLibraryScreen.swift; sourceTree = "<group>"; };
 		A205D9ECB780DE55EEA30DB9 /* LibrarySelectionSelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySelectionSelfTest.swift; sourceTree = "<group>"; };
 		A2626933B47658103FC3EB42 /* ChatModelLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatModelLoader.swift; sourceTree = "<group>"; };
+		0FFC54E0C5BC0A96B499F0B0 /* MuseChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuseChatView.swift; sourceTree = "<group>"; };
+		BD70C9D8FF83CEF65D5A208B /* MuseChatRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuseChatRunner.swift; sourceTree = "<group>"; };
+		A9E33EF7A788FE325914634B /* MuseChatCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuseChatCheck.swift; sourceTree = "<group>"; };
+		9670BEC1F14F54E67EC9CF76 /* MuseMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuseMessage.swift; sourceTree = "<group>"; };
 		A3D65A0C17724B4972F0D163 /* ImageSearchVectorCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageSearchVectorCheck.swift; sourceTree = "<group>"; };
 		A424D041AA97C06F1F4DE2A3 /* ConversationHistoryColumn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationHistoryColumn.swift; sourceTree = "<group>"; };
 		A83E84EE5AB848D7AA9C38CD /* OCRHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OCRHostView.swift; sourceTree = "<group>"; };
@@ -810,6 +818,10 @@
 			isa = PBXGroup;
 			children = (
 				A2626933B47658103FC3EB42 /* ChatModelLoader.swift */,
+				0FFC54E0C5BC0A96B499F0B0 /* MuseChatView.swift */,
+				BD70C9D8FF83CEF65D5A208B /* MuseChatRunner.swift */,
+				A9E33EF7A788FE325914634B /* MuseChatCheck.swift */,
+				9670BEC1F14F54E67EC9CF76 /* MuseMessage.swift */,
 				1063E369286C82F9F3981B8A /* ChatRAG.swift */,
 				659A8534A432DD74FD5D0E6D /* ChatViewModel.swift */,
 				D86955C470BBA0D26E18C160 /* RAGEvaluationCommand.swift */,
@@ -1606,6 +1618,10 @@
 				10C3CB73F5962FA73A475272 /* AgentTools.swift in Sources */,
 				2628E17B820E1C5BC4153536 /* BundleSupport.swift in Sources */,
 				691513B2453CF793A2E75DA8 /* ChatModelLoader.swift in Sources */,
+				F56F22921A9215C75BDA5F81 /* MuseChatView.swift in Sources */,
+				82715686509440E34009B944 /* MuseChatRunner.swift in Sources */,
+				E9D7B6CC0E9B22BFD543A096 /* MuseChatCheck.swift in Sources */,
+				4E119F1E2D419C526792CE71 /* MuseMessage.swift in Sources */,
 				EBD06F165F843DC318379076 /* ChatRAG.swift in Sources */,
 				64A6593F4520BA61E49D6E14 /* ChatViewModel.swift in Sources */,
 				734D57E0658E75EE0DC17986 /* CitationGuard.swift in Sources */,

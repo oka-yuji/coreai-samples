@@ -4,10 +4,10 @@ public enum MacDemoCatalog {
     public static func make(
         searchTerms: [String: [String]] = [:], speechArtifact: ModelArtifact, voxcpmArtifact: ModelArtifact,
         ocrArtifact: ModelArtifact, qwenArtifact: ModelArtifact, clefArtifact: ModelArtifact,
-        jevArtifact: ModelArtifact, chronosArtifact: ModelArtifact
+        jevArtifact: ModelArtifact, chronosArtifact: ModelArtifact, museArtifact: ModelArtifact? = nil
     ) throws -> ModelCatalog {
         let mac: Set<LibraryPlatform> = [.macOS]
-        let demos = [
+        var demos = [
             ("chat", "Talk, search the web and run multi-step tasks on a local model", "bubble.left.and.bubble.right"),
             ("decide", "Check a document against an editable checklist", "checklist"),
             ("recipes", "Can you make this recipe with what you have?", "carrot"),
@@ -33,14 +33,23 @@ public enum MacDemoCatalog {
                 defaultArtifactID: artifacts[0].id, platforms: mac,
                 demos: demoIDs.map { ModelDemoLink(demoID: $0, platforms: mac) })
         }
+        var languageModels = [
+            model(ToolModel.qwen.rawValue, ToolModel.qwen.name, "Language Model", [qwenArtifact], ["chat"])
+        ]
+        if let museArtifact {
+            let selection = MuseDemoCatalog.selection
+            languageModels.append(
+                model(selection.modelID, MuseDemoCatalog.title, "Language Model", [museArtifact], [selection.demoID]))
+            demos.append(
+                DemoDescriptor(
+                    id: selection.demoID, title: MuseDemoCatalog.summary, systemImage: MuseDemoCatalog.symbol,
+                    summary: MuseDemoCatalog.summary, platforms: mac, searchTerms: searchTerms[selection.demoID]))
+        }
         let embedding = [
             PublishedModelArtifacts.embeddingFP16(platforms: mac), PublishedModelArtifacts.embeddingPTQ(platforms: mac),
         ]
         return try ModelCatalog(
-            models: [
-                model(
-                    ToolModel.qwen.rawValue, ToolModel.qwen.name, "Language Model", [qwenArtifact],
-                    ["chat"]),
+            models: languageModels + [
                 model(
                     "clef-flash-9b", "Clef-Flash 9B", "Document Classification",
                     [clefArtifact], ["decide", "recipes"]),

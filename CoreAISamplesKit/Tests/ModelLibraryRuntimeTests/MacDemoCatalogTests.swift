@@ -9,31 +9,31 @@ import Testing
 @MainActor
 struct MacDemoCatalogTests {
     private let unconnected: Set<String> = [
-        "chat", "decide", "recipes", "image-search", "video-search", "comparison", "speech", "voice-design",
+        "chat", "muse", "decide", "recipes", "image-search", "video-search", "comparison", "speech", "voice-design",
     ]
 
-    @Test("LIB-01 The Mac catalog validates and lists nine models with their demos in declaration order on the Mac")
+    @Test("LIB-01 The Mac catalog validates and lists ten models with their demos in declaration order on the Mac")
     func sections() throws {
         let catalog = try MacDemoCatalog.make()
         let sections = catalog.sections(platform: .macOS, audience: .release)
         #expect(
             sections.map(\.model.name) == [
-                "Qwen3.8 27B", "Clef-Flash 9B", "EmbeddingGemma 2", "GLiNER2.5-multi", "Irodori", "VoxCPM2", "TeleOCR",
-                "JEV-27B", "Chronos-2",
+                "Qwen3.8 27B", "Muse Glimmer 1.5 30B", "Clef-Flash 9B", "EmbeddingGemma 2", "GLiNER2.5-multi",
+                "Irodori", "VoxCPM2", "TeleOCR", "JEV-27B", "Chronos-2",
             ])
         #expect(
             sections.map(\.id) == [
-                "qwen3.8-27b", "clef-flash-9b", "embeddinggemma2", "gliner2.5-multi", "irodori", "voxcpm2", "teleocr",
-                "jev-27b", "chronos2",
+                "qwen3.8-27b", "muse-glimmer-1.5-30b", "clef-flash-9b", "embeddinggemma2", "gliner2.5-multi",
+                "irodori", "voxcpm2", "teleocr", "jev-27b", "chronos2",
             ])
         #expect(
             sections.map { $0.demos.map(\.id) } == [
-                ["chat"], ["decide", "recipes"], ["image-search", "video-search", "spoken-search"], ["comparison"],
-                ["speech"],
+                ["chat"], ["muse"], ["decide", "recipes"], ["image-search", "video-search", "spoken-search"],
+                ["comparison"], ["speech"],
                 ["voice-design"], ["ocr"], ["receipt-desk"],
                 ["taxi-forecast", "product-sales-forecast", "seoul-bike-forecast"],
             ])
-        #expect(sections.map { $0.artifacts.count } == [1, 1, 2, 1, 1, 1, 1, 1, 1])
+        #expect(sections.map { $0.artifacts.count } == [1, 1, 1, 2, 1, 1, 1, 1, 1, 1])
         #expect(catalog.sections(platform: .iOS, audience: .release).isEmpty)
         #expect(
             catalog.models.filter { $0.id != "chronos2" }.flatMap(\.artifacts).allSatisfy { $0.platforms == [.macOS] })
@@ -190,7 +190,7 @@ struct MacDemoCatalogTests {
     }
 
     @Test(
-        "LIB-01 The Mac self-test reports nine models, fourteen demos and their connected adapters"
+        "LIB-01 The Mac self-test reports ten models, fifteen demos and their connected adapters"
     )
     func selfTest() async throws {
         let root = URL.temporaryDirectory.appending(path: "mac-catalog-\(UUID().uuidString)")
@@ -211,7 +211,7 @@ struct MacDemoCatalogTests {
         #expect(status == 0)
         let report = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: output)) as? [String: Any])
         #expect(report["failures"] as? [String] == [] && report["catalogValidated"] as? Bool == true)
-        #expect(report["visibleModels"] as? Int == 9 && report["visibleDemos"] as? Int == 14)
+        #expect(report["visibleModels"] as? Int == 10 && report["visibleDemos"] as? Int == 15)
         #expect(
             report["catalogDemos"] as? [String]
                 == unconnected.union([
@@ -229,6 +229,6 @@ struct MacDemoCatalogTests {
         #expect(report["capabilities"] == nil)
         #expect(report["scope"] as? String == "Catalog, registry and store checks of the Mac app.")
         let artifacts = try #require(report["artifacts"] as? [[String: Any]])
-        #expect(artifacts.count == 10 && artifacts.allSatisfy { $0["inspection"] as? String == "missing" })
+        #expect(artifacts.count == 11 && artifacts.allSatisfy { $0["inspection"] as? String == "missing" })
     }
 }
