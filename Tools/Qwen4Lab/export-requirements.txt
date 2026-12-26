@@ -1,0 +1,2 @@
+coreai-core==1.0.0 --hash=sha256:256011de8826e3f984b6b6ad0cf39ee509d462910dad59f545a173f944a3e120
+coreai-torch==0.4.4 --hash=sha256:400ca1c4eeb07aad71b235ed96d7eff95ffc63b70774cdd1737126e5e1fd8a49
