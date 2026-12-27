@@ -4,6 +4,7 @@ public typealias InferenceOperation = ToolContract.InferenceOperation
 public typealias InferenceRequest = ToolContract.InferenceRequest
 public typealias InferenceEvent = ToolContract.InferenceEvent
 public typealias InferenceResult = ToolContract.InferenceResult
+public typealias InferencePhase = ToolContract.InferencePhase
 public typealias InferenceFailure = ToolContract.InferenceFailure
 public typealias InferenceTurn = ToolContract.InferenceTurn
 public typealias InferenceEffort = ToolContract.InferenceEffort

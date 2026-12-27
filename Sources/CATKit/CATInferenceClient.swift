@@ -38,7 +38,7 @@ public final class CATInferenceClient {
                 throw InferenceFailure.unauthorized
             }
             let data = try JSONEncoder().encode(request)
-            guard data.count <= InferenceJSON.maximumBytes else { throw InferenceFailure.limitExceeded }
+            guard data.count <= request.operation.requestBytes else { throw InferenceFailure.limitExceeded }
             client.connect(requirement: requirement, data: data)
         } catch {
             client.fail(error as? InferenceFailure ?? .invalid)
@@ -57,7 +57,7 @@ public final class CATInferenceClient {
     }
 
     private func connect(requirement: String, data: Data) {
-        timer.schedule(timeout: request.timeoutSeconds + 15) { [self] in disconnected() }
+        timer.schedule(for: request) { [self] in disconnected() }
         directory.remoteObjectInterface = NSXPCInterface(with: LocalToolEndpoint.self)
         guard let peer = proxy(directory, requirement: requirement) as? LocalToolEndpoint else {
             disconnected()

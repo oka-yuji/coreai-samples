@@ -8,6 +8,7 @@ public actor LocalToolService {
     private let load: Load
     private let inference: InferenceBackend?
     private var model: InferenceModel?
+    private var extendedModel = false
     private var loaded: (tool: LocalTool, run: Run)?
     private var busy = false
     private var expiry: ContinuousClock.Instant?
@@ -54,6 +55,14 @@ public actor LocalToolService {
     public func infer(_ request: InferenceRequest, progress: @escaping @Sendable (String) -> Void) async
         -> InferenceResult
     {
+        await infer(
+            request,
+            updates: InferenceUpdates { value in
+                if case .partial(let text) = value { progress(text) }
+            })
+    }
+
+    public func infer(_ request: InferenceRequest, updates: InferenceUpdates) async -> InferenceResult {
         guard let inference else { return .failure(.unsupported) }
         guard !busy else { return .failure(.busy) }
         busy = true
@@ -64,18 +73,26 @@ public actor LocalToolService {
             let key: String
             switch request.operation {
             case .capabilities: return .capabilities(try await inference.capabilities())
-            case .chat(let id, _, _, _, _), .propose(let id, _, _, _, _), .embed(let id, _, _): key = id
+            case .extendedCapabilities(let expected):
+                let caps = try await inference.capabilities()
+                guard caps.chatModel == expected else { return .failure(.versionMismatch) }
+                return .capabilities(
+                    InferenceCapabilities(chatModel: expected, embeddingModels: caps.embeddingModels, extended: true))
+            case .chat(let id, _, _, _, _), .extendedChat(let id, _, _, _, _),
+                .propose(let id, _, _, _, _), .embed(let id, _, _):
+                key = id
             }
             expiry = nil
             loaded = nil
-            if model?.key != key {
+            if model?.key != key || extendedModel != request.operation.isExtendedChat {
                 await releaseModel()
                 try Task.checkCancellation()
                 model = try await inference.load(request.operation)
+                extendedModel = request.operation.isExtendedChat
             }
             try Task.checkCancellation()
             guard let model, model.key == key else { throw InferenceFailure.versionMismatch }
-            let value = try await model.run(request.operation, progress)
+            let value = try await model.run(request.operation, updates)
             try Task.checkCancellation()
             guard value.isFinal, value.isValid(for: request.operation) else { throw InferenceFailure.invalidOutput }
             if case .failure(let error) = value { throw error }
@@ -83,7 +100,7 @@ public actor LocalToolService {
             return value
         } catch {
             await releaseModel()
-            return .failure(LiveInference.failure(error))
+            return .failure(LiveInference.failure(error, extended: request.operation.isExtendedChat))
         }
     }
 

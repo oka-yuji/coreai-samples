@@ -3,10 +3,18 @@ import ToolContract
 
 public struct InferenceIntegration: Sendable {
     let client: String
-    let perform: ToolServer.Infer
+    let perform: ToolServer.Reporting
     let release: @Sendable () async -> Void
 
     public init?(library: URL, perform: @escaping ToolServer.Infer, release: @escaping @Sendable () async -> Void) {
+        self.init(
+            library: library,
+            reporting: { request, updates in await perform(request) { updates($0) } },
+            release: release)
+    }
+
+    public init?(library: URL, reporting: @escaping ToolServer.Reporting, release: @escaping @Sendable () async -> Void)
+    {
         let url = library.appending(path: "InferenceClient.txt")
         var info = stat()
         guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
@@ -16,7 +24,7 @@ public struct InferenceIntegration: Sendable {
         let id = content.hasSuffix("\n") ? String(content.dropLast()) : content
         guard ToolSignature.isValidIdentifier(id) else { return nil }
         self.client = id
-        self.perform = perform
+        self.perform = reporting
         self.release = release
     }
 }

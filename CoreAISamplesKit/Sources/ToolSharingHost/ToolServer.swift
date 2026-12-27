@@ -4,6 +4,7 @@ import ToolContract
 @MainActor
 public enum ToolServer {
     public typealias Infer = @Sendable (InferenceRequest, @escaping @Sendable (String) -> Void) async -> InferenceResult
+    public typealias Reporting = @Sendable (InferenceRequest, InferenceUpdates) async -> InferenceResult
     public typealias Handler = @Sendable (String, String) async -> Data
 
     public static func run(

@@ -37,8 +37,8 @@ enum DemoAppMain {
             }
             let integration = InferenceIntegration(
                 library: MacModelLibraryServices.root,
-                perform: { request, emit in
-                    await service.infer(request, progress: emit)
+                reporting: { request, emit in
+                    await service.infer(request, updates: emit)
                 }, release: { await service.unload() })
             exit(await ToolServer.run(inference: integration, expire: { await service.expireIdle() }, perform: handle))
         }

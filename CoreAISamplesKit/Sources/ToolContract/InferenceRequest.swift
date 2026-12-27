@@ -15,18 +15,23 @@ public struct InferenceRequest: Codable, Equatable, Sendable {
 
     public func validate() throws {
         guard version == 2 else { throw InferenceFailure.unsupported }
-        guard (1...1800).contains(timeoutSeconds) else { throw InferenceFailure.limitExceeded }
+        let seconds = operation.isExtendedChat ? InferenceCapabilities.extendedSeconds : 1800
+        guard (1...seconds).contains(timeoutSeconds) else { throw InferenceFailure.limitExceeded }
         let text: [String]
         let model: String
         let limit: Int
         switch operation {
         case .capabilities: return
+        case .extendedCapabilities(let key):
+            guard Self.validID(key) else { throw InferenceFailure.invalid }
+            return
         case .embed(let key, _, let input):
             guard input.utf8.count <= ToolText.byteLimit else { throw InferenceFailure.limitExceeded }
             text = [input]
             model = key
             limit = 1
-        case .chat(let key, let prompt, let history, _, let count):
+        case .chat(let key, let prompt, let history, _, let count),
+            .extendedChat(let key, let prompt, let history, _, let count):
             guard history.count < 40 else { throw InferenceFailure.limitExceeded }
             text = [prompt] + history.flatMap { [$0.user, $0.assistant] }
             model = key
@@ -38,7 +43,8 @@ public struct InferenceRequest: Codable, Equatable, Sendable {
             model = key
             limit = count
         }
-        guard (1...4096).contains(limit), text.reduce(0, { $0 + $1.utf8.count }) <= 65_536 else {
+        let maxText = operation.isExtendedChat ? InferenceCapabilities.extendedTextBytes : 65_536
+        guard (1...4096).contains(limit), text.reduce(0, { $0 + $1.utf8.count }) <= maxText else {
             throw InferenceFailure.limitExceeded
         }
         guard Self.validID(model), text.allSatisfy(Self.validText) else { throw InferenceFailure.invalid }
