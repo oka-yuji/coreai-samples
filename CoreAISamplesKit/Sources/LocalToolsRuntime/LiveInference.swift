@@ -14,7 +14,7 @@ struct LiveInference: Sendable {
     }
 
     private func capabilities() async throws -> InferenceCapabilities {
-        let catalog = try MacDemoCatalog.make()
+        let catalog = try MacDemoCatalog.make(library: root)
         let store = ManagedModelStore(root: root)
         func installed(_ id: String) async throws -> [String] {
             guard let model = catalog.model(id) else { return [] }
@@ -47,7 +47,7 @@ struct LiveInference: Sendable {
             id = LocalTool.embed.modelID
             key = value
         }
-        let catalog = try MacDemoCatalog.make()
+        let catalog = try MacDemoCatalog.make(library: root)
         guard let model = catalog.model(id), let artifact = model.artifacts.first(where: { Self.key($0) == key })
         else { throw InferenceFailure.versionMismatch }
         let use = try await ManagedModelStore(root: root).openForInference(model: model, artifact: artifact)
