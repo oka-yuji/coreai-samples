@@ -344,8 +344,16 @@ public actor ManagedModelStore {
     }
 
     public func openForInference(model: LibraryModel, artifact: ModelArtifact) throws -> ModelDirectoryUse {
+        try open(model: model, artifact: artifact, service: false)
+    }
+
+    package func openForService(model: LibraryModel, artifact: ModelArtifact) throws -> ModelDirectoryUse {
+        try open(model: model, artifact: artifact, service: true)
+    }
+
+    private func open(model: LibraryModel, artifact: ModelArtifact, service: Bool) throws -> ModelDirectoryUse {
         let resource = try definition(model, artifact)
-        let use = try ModelDirectoryUse(directory: resource.directory, exclusive: artifact.id == MuseModelArtifact.id)
+        let use = try ModelDirectoryUse(directory: resource.directory, artifactID: artifact.id, service: service)
         do {
             guard try readLedger()?.entries.contains(where: { $0.records(resource) }) == true else {
                 throw ManagedModelStoreError.notInstalled

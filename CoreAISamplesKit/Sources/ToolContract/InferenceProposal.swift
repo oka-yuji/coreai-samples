@@ -11,7 +11,8 @@ public struct InferenceProposal: Codable, Sendable, Equatable {
 
     package func isValid(for sources: [String: String]) -> Bool {
         guard !sourceIDs.isEmpty, Set(sourceIDs).count == sourceIDs.count,
-            sourceIDs.allSatisfy({ sources[$0] != nil }), InferenceRequest.validText(reason)
+            sourceIDs.allSatisfy({ InferenceRequest.validID($0) && sources[$0] != nil }),
+            InferenceRequest.validText(reason)
         else { return false }
         guard decision == .candidate else {
             return change == nil && effect == nil && scope == nil && acceptance == nil

@@ -24,4 +24,18 @@ struct InferenceClientTests {
             #expect(seen == [.partial(text: "A"), .failure(.invalidOutput)])
         }
     }
+
+    @Test("Inference keeps its cleanup allowance at the server limit without extending legacy requests")
+    func deadlineAllowance() throws {
+        let timer = CATDeadline()
+        defer { timer.disable() }
+        timer.schedule(timeout: 1815) {}
+        #expect(timer.seconds == 1800)
+        let request = InferenceRequest(id: UUID(), operation: .capabilities, timeoutSeconds: 1800)
+        try request.validate()
+        timer.schedule(inference: request) {}
+        #expect(timer.seconds == 1815)
+        timer.schedule(inference: InferenceRequest(id: UUID(), operation: .capabilities)) {}
+        #expect(timer.seconds == 615)
+    }
 }
