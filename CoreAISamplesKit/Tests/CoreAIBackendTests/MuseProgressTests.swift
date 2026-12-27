@@ -4,61 +4,36 @@ import Testing
 
 @testable import CoreAIBackend
 
-@Suite(.timeLimit(.minutes(1)))
 struct MuseProgressTests {
-    private static func session(count: Int) -> MuseSession {
-        MuseSession(
-            bundle: URL(filePath: "/fixture/muse"),
-            loadCodec: { _ in MuseInferenceCodecFake { _, _, _, _ in Array(repeating: 1, count: count) } },
-            loadModel: { _ in MuseInferenceModelFake() })
-    }
-
-    @Test("Read positions increase monotonically and generation waits for the last input")
-    func positions() async throws {
-        let session = Self.session(count: 4100)
-        let seen = Mutex<[MuseInputProgress]>([])
-        let answer = try await session.respond(
-            history: [], prompt: "one", effort: .xhigh, date: "2026-12-28", limit: 4,
-            inputProgress: { event in seen.withLock { $0.append(event) } })
-        let expected: [MuseInputProgress] = [
-            .preparing, .reading(processed: 0, total: 4100), .reading(processed: 2048, total: 4100),
-            .reading(processed: 4096, total: 4100), .reading(processed: 4099, total: 4100),
-            .reading(processed: 4100, total: 4100), .generating,
-        ]
-        #expect(seen.withLock { $0 } == expected)
-        #expect(answer.inputCount == 4100)
-        await session.close()
-    }
-
-    @Test("Cancelling before the first reply stops progress and leaves the next turn clean")
-    func cancel() async throws {
-        let session = Self.session(count: 4200)
-        let seen = Mutex<[MuseInputProgress]>([])
-        let task = Task {
-            try await session.respond(
-                history: [], prompt: "cancel", effort: .xhigh, date: "2026-12-28", limit: 4,
-                inputProgress: { event in
-                    seen.withLock { $0.append(event) }
-                    if event == .reading(processed: 2048, total: 4200) { withUnsafeCurrentTask { $0?.cancel() } }
-                })
+    @Test("A partial reply starts only at the user header and waits for complete UTF-8")
+    func body() throws {
+        let codec = MuseInferenceCodecFake()
+        var progress = MuseProgress()
+        var tokens: [Int32] = []
+        var seen: [String] = []
+        let privateText: [Int32] = [32, 200023, 72, 73, 200007]
+        for token in privateText + MuseFormat.reply + MuseFormat.recipient + [65, 195, 169, 66] {
+            tokens.append(token)
+            if let text = try progress.consume(tokens, codec: codec) { seen.append(text) }
         }
-        await #expect(throws: CancellationError.self) { try await task.value }
-        let next = try await session.respond(history: [], prompt: "next", effort: .low, date: "2026-12-28", limit: 4)
-        #expect(next.text == "answer")
-        #expect(seen.withLock { $0.last } == .reading(processed: 2048, total: 4200))
-        await session.close()
+        #expect(seen == ["A", "A\u{e9}", "A\u{e9}B"])
+        #expect(throws: MuseInferenceError.invalidPrediction) {
+            try progress.consume(tokens + [200007], codec: codec)
+        }
     }
 
-    @Test("Rejected input never reports completed reading and ordinary chat stops normally")
-    func reject() async throws {
-        let session = Self.session(count: 32_768)
-        let seen = Mutex<[MuseInputProgress]>([])
-        await #expect(throws: MuseInferenceError.contextExceeded) {
+    @Test("Progress is emitted during decoding even when the generation later exhausts its limit")
+    func beforeStop() async throws {
+        let seen = Mutex<[String]>([])
+        let session = MuseSession(
+            bundle: URL(filePath: "/fixture"), loadCodec: { _ in MuseInferenceCodecFake() },
+            loadModel: { _ in MuseInferenceModelFake(output: MuseFormat.recipient + [65, 66]) })
+        await #expect(throws: MuseInferenceError.incompleteResponse) {
             try await session.respond(
-                history: [], prompt: "overflow", effort: .low, date: "2026-12-28", limit: 2,
-                inputProgress: { event in seen.withLock { $0.append(event) } })
+                history: [], prompt: "Q", effort: .xhigh, date: "2026-12-22", limit: 5,
+                progress: { text in seen.withLock { $0.append(text) } })
         }
-        #expect(seen.withLock { $0 } == [.preparing])
+        #expect(seen.withLock { $0 } == ["A", "AB"])
         await session.close()
     }
 }

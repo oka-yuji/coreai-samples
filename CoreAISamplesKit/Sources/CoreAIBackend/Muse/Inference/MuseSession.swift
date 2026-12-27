@@ -45,7 +45,16 @@ public actor MuseSession {
 
     public func respond(
         history: [MuseTurn], prompt: String, effort: MuseEffort, date: String, limit: Int,
-        inputProgress: (@Sendable (MuseInputProgress) -> Void)?
+        progress: (@Sendable (String) -> Void)?
+    ) async throws -> MuseAnswer {
+        try await respond(
+            history: history, prompt: prompt, effort: effort, date: date, limit: limit, inputProgress: nil,
+            progress: progress)
+    }
+
+    public func respond(
+        history: [MuseTurn], prompt: String, effort: MuseEffort, date: String, limit: Int,
+        inputProgress: (@Sendable (MuseInputProgress) -> Void)?, progress: (@Sendable (String) -> Void)? = nil
     ) async throws -> MuseAnswer {
         try Task.checkCancellation()
         guard !isClosed else { throw MuseInferenceError.closed }
@@ -57,8 +66,8 @@ public actor MuseSession {
             inputProgress?(.preparing)
             try checkActive()
             let response = try await run(
-                history: history, prompt: prompt, effort: effort, date: date, limit: limit, inputProgress: inputProgress
-            )
+                history: history, prompt: prompt, effort: effort, date: date, limit: limit,
+                inputProgress: inputProgress, progress: progress)
             try checkActive()
             return response
         } catch {
@@ -86,7 +95,7 @@ public actor MuseSession {
 
     private func run(
         history: [MuseTurn], prompt: String, effort: MuseEffort, date: String, limit: Int,
-        inputProgress: (@Sendable (MuseInputProgress) -> Void)?
+        inputProgress: (@Sendable (MuseInputProgress) -> Void)?, progress: (@Sendable (String) -> Void)?
     ) async throws -> MuseAnswer {
         if codec == nil {
             codec = try await loadCodec(bundle)
@@ -119,6 +128,7 @@ public actor MuseSession {
                 inputProgress?(.reading(processed: end, total: ids.count))
             }
         }
+        var partial = MuseProgress()
         var next = ids[last]
         var tokens: [Int32] = []
         tokens.reserveCapacity(limit)
@@ -140,6 +150,7 @@ public actor MuseSession {
             }
             guard Self.isText(token) else { throw MuseInferenceError.invalidPrediction }
             tokens.append(token)
+            if let progress, let text = try partial.consume(tokens, codec: codec) { progress(text) }
             next = token
         }
         throw MuseGenerationEnd.exhausted(tokens)

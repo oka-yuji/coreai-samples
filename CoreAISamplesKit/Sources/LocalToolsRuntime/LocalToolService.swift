@@ -6,26 +6,32 @@ public actor LocalToolService {
     typealias Load = @Sendable (LocalTool) async throws -> Run
 
     private let load: Load
+    private let inference: InferenceBackend?
+    private var model: InferenceModel?
     private var loaded: (tool: LocalTool, run: Run)?
     private var busy = false
     private var expiry: ContinuousClock.Instant?
     var resident: LocalTool? { loaded?.tool }
 
-    init(load: @escaping Load) {
+    init(inference: InferenceBackend? = nil, load: @escaping Load) {
+        self.inference = inference
         self.load = load
     }
 
     public init(library: URL) {
+        inference = LiveInference(root: library).backend
         self.load = { try await LiveTools.load($0, library: library) }
     }
 
     public func handle(_ tool: LocalTool, text: String) async -> LocalToolResult {
         guard !busy else { return .failure(.busy) }
         guard Self.valid(text) else { return .failure(.invalid) }
+        guard !Task.isCancelled else { return .failure(.cancelled) }
         busy = true
         defer { busy = false }
         expiry = nil
         do {
+            await releaseModel()
             try Task.checkCancellation()
             if loaded?.tool.modelID != tool.modelID {
                 loaded = nil
@@ -45,14 +51,59 @@ public actor LocalToolService {
         }
     }
 
-    public func expireIdle(at now: ContinuousClock.Instant = .now) {
-        if let expiry, now >= expiry { unload() }
+    public func infer(_ request: InferenceRequest, progress: @escaping @Sendable (String) -> Void) async
+        -> InferenceResult
+    {
+        guard let inference else { return .failure(.unsupported) }
+        guard !busy else { return .failure(.busy) }
+        busy = true
+        defer { busy = false }
+        do {
+            try request.validate()
+            try Task.checkCancellation()
+            let key: String
+            switch request.operation {
+            case .capabilities: return .capabilities(try await inference.capabilities())
+            case .chat(let id, _, _, _, _), .propose(let id, _, _, _, _), .embed(let id, _, _): key = id
+            }
+            expiry = nil
+            loaded = nil
+            if model?.key != key {
+                await releaseModel()
+                try Task.checkCancellation()
+                model = try await inference.load(request.operation)
+            }
+            try Task.checkCancellation()
+            guard let model, model.key == key else { throw InferenceFailure.versionMismatch }
+            let value = try await model.run(request.operation, progress)
+            try Task.checkCancellation()
+            guard value.isFinal, value.isValid(for: request.operation) else { throw InferenceFailure.invalidOutput }
+            if case .failure(let error) = value { throw error }
+            expiry = .now + .seconds(90)
+            return value
+        } catch {
+            await releaseModel()
+            return .failure(LiveInference.failure(error))
+        }
     }
 
-    func unload() {
+    public func expireIdle(at now: ContinuousClock.Instant = .now) async {
+        if let expiry, now >= expiry { await unload() }
+    }
+
+    public func unload() async {
         guard !busy else { return }
+        busy = true
+        defer { busy = false }
         expiry = nil
         loaded = nil
+        await releaseModel()
+    }
+
+    private func releaseModel() async {
+        let previous = model
+        model = nil
+        await previous?.close()
     }
 
     static func valid(_ text: String) -> Bool { ToolText.isValid(text) }
