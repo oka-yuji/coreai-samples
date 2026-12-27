@@ -13,7 +13,8 @@ struct MuseMemory: MuseDecoding {
         self.main = main
         self.prefill = prefill
         let d = main.descriptor
-        guard (8192...MuseSession.contextLimit).contains(capacity), let device = MTLCreateSystemDefaultDevice()
+        guard (8192...MuseContextWindow.maximum.rawValue).contains(capacity),
+            let device = MTLCreateSystemDefaultDevice()
         else { throw MuseInferenceError.invalidRequest }
         func make(_ name: String) throws -> NDArray {
             guard case .ndArray(let spec) = d.stateDescriptor(of: name), spec.scalarType == .float16 else {

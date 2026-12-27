@@ -63,7 +63,7 @@ struct MuseEntry: Sendable {
     }
 
     func positions(_ count: Int) throws -> NDArray {
-        guard (1...MuseSession.contextLimit).contains(count) else { throw MuseInferenceError.invalidRequest }
+        guard (1...MuseContextWindow.maximum.rawValue).contains(count) else { throw MuseInferenceError.invalidRequest }
         var data = NDArray(descriptor: position.resolvingDynamicDimensions([1, count]))
         guard data.interleaveLayout == nil, data.strides.last == 1 else { throw MuseInferenceError.invalidModel }
         data.mutableView(as: Int32.self).withUnsafeMutablePointer { output, _, _ in
