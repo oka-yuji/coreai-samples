@@ -88,3 +88,41 @@ func editDraft(_ text: String, receive: @escaping CATClient.Completion) -> CATCl
 On iOS 27 and macOS 27, select the standalone `FeatureStore` product for state management. Its target has no dependencies. The inference products require macOS 27. Use `CATInput.byteLimit` and `CATInput.isValid(_:)` to check drafts before submission. `CATOperation.modelName` and `modelID` describe the expected model without loading it.
 
 Pin a reviewed revision of this repository in SwiftPM. Link CATKit into the client. Choose the shared service to use the existing installation, or link CATKitModels into the app and CATKitRuntime into its own signed XPC service. The examples above show the entry point and the client call. Use the same dedicated library directory for both app and service. Model installation is explicit. Nothing is downloaded by these APIs.
+
+## Local inference
+
+Use a signed macOS client and configure the [version 2 grant](local-tools.md#local-inference-version-2). The default destination is the shared service. For a private embedded service pass `.embedded(service:)` on each call. Handle callbacks on the main actor.
+
+```swift
+import CATKit
+import Foundation
+
+@MainActor
+func capabilities(_ receive: @escaping CATInferenceClient.Receive) -> CATInferenceClient {
+    CATInferenceClient.start(.init(id: UUID(), operation: .capabilities), receive: receive)
+}
+
+@MainActor
+func ask(_ key: String, receive: @escaping CATInferenceClient.Receive) -> CATInferenceClient {
+    let request = InferenceRequest(id: UUID(), operation: .chat(model: key, prompt: "Explain this change."))
+    return CATInferenceClient.start(request, receive: receive)
+}
+```
+
+Match the returned `chatModel` or one of the `embeddingModels` against the desired revision. Select one operation per request.
+
+```swift
+let question = InferenceOperation.chat(
+    model: chatKey, prompt: "Which check failed?",
+    history: [.init(user: "What changed?", assistant: "The editor changed.")],
+    effort: .high, limit: 1024)
+let proposal = InferenceOperation.propose(
+    model: chatKey, goal: "Keep the draft on a failed save.",
+    observations: ["obs1": "The save test lost its draft."])
+let query = InferenceOperation.embed(model: embeddingKey, purpose: .query, text: "Where is the draft?")
+let document = InferenceOperation.embed(model: embeddingKey, purpose: .document, text: "Draft recovery")
+```
+
+For each callback check `event.id`, retain the latest `event.sequence` and replace the draft with `.partial(text:)`. Commit only `.answer`, `.proposal` or `.embedding` as appropriate. Call `client.cancel()` on the original handle and wait for a terminal event. Treat `.failure(.deliveryUnknown)` as unresolved. For example, a 4,097-token reservation returns `.failure(.limitExceeded)` before connecting. See the [limits and recovery table](local-tools.md#stop-and-recover).
+
+Run `swift test --force-resolved-versions --filter Inference` for client and wire tests and `swift test --package-path CoreAISamplesKit --force-resolved-versions --filter 'Inference|MuseProgress|ToolServer|LocalToolService|DeliveryDiagnosis|ExternalUse'` for service and regression tests. These tests use synthetic inputs. For a signed check, use a dedicated library, an allowed host and a second signing identifier. Check capabilities, a short question, cancellation, a fresh turn, proposal validation and both vector roles under the shared model lock. Confirm the other identifier receives no inference output.

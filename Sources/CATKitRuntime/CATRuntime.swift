@@ -14,7 +14,12 @@ public enum CATRuntime {
             case .failure(let failure): return ToolMessage.error(failure.rawValue)
             }
         }
+        let integration = InferenceIntegration(
+            library: library,
+            perform: { request, emit in
+                await service.infer(request, progress: emit)
+            }, release: { await service.unload() })
         return await ToolServer.runEmbedded(
-            hostID: hostID, expire: { await service.expireIdle() }, perform: handle)
+            hostID: hostID, inference: integration, expire: { await service.expireIdle() }, perform: handle)
     }
 }
