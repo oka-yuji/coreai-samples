@@ -50,7 +50,7 @@ struct LiveInference: Sendable {
         let catalog = try MacDemoCatalog.make(library: root)
         guard let model = catalog.model(id), let artifact = model.artifacts.first(where: { Self.key($0) == key })
         else { throw InferenceFailure.versionMismatch }
-        let use = try await ManagedModelStore(root: root).openForInference(model: model, artifact: artifact)
+        let use = try await ManagedModelStore(root: root).openForService(model: model, artifact: artifact)
         try Task.checkCancellation()
         if id == LocalTool.embed.modelID {
             let embedding = EmbeddingModel()
