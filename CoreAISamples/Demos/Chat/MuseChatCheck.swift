@@ -11,7 +11,8 @@ enum MuseChatCheck {
         do {
             let inputs = try JSONDecoder().decode([String].self, from: Data(contentsOf: file))
             guard inputs.count == 2, inputs.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
-                let entry = try MacDemoCatalog.make().model(MuseDemoCatalog.selection.modelID),
+                let entry = try MacDemoCatalog.make(library: MacModelLibraryServices.root).model(
+                    MuseDemoCatalog.selection.modelID),
                 let artifact = entry.artifacts.first,
                 case .ready(let resource) = try await MacModelLibraryServices.storage.inspect(
                     model: entry, artifact: artifact)
