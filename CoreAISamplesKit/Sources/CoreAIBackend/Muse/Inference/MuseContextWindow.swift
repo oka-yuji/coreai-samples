@@ -5,9 +5,11 @@ public enum MuseContextWindow: Int, Sendable {
 
     func capacity(inputCount: Int, limit: Int) throws -> Int {
         guard inputCount <= rawValue - limit else { throw MuseInferenceError.contextExceeded }
-        var capacity = 8192
-        while capacity < inputCount + limit { capacity *= 2 }
-        return capacity
+        let needed = inputCount + limit
+        if needed <= 8192 { return 8192 }
+        if needed <= 16_384 { return 16_384 }
+        if needed <= Self.standard.rawValue { return Self.standard.rawValue }
+        return (needed + 2047) / 2048 * 2048
     }
 
     static func prefillCount(at start: Int, until end: Int) -> Int {
