@@ -55,7 +55,7 @@ public actor MuseSession {
                 throw CancellationError()
             }
             switch error as? MuseInferenceError {
-            case .invalidRequest, .contextExceeded, .incompleteResponse: break
+            case .invalidRequest, .contextExceeded, .incompleteResponse, .repeatedPrediction, .emptyAnswer: break
             default: model = nil
             }
             throw error
@@ -117,7 +117,7 @@ public actor MuseSession {
             tokens.append(token)
             next = token
         }
-        throw MuseInferenceError.incompleteResponse
+        throw MuseGenerationEnd.exhausted(tokens)
     }
 
     private static func isText(_ token: Int32) -> Bool {

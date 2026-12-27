@@ -7,5 +7,7 @@ public enum MuseInferenceError: Error, Equatable {
     case insufficientMemory
     case invalidModel
     case invalidPrediction
+    case repeatedPrediction
+    case emptyAnswer
     case incompleteResponse
 }
