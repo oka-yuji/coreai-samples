@@ -22,7 +22,7 @@
         static let runtimeUses = Store<ModelRuntimeUses>(initialState: ModelRuntimeUses.State()) { _, _ in }
 
         static func acquire(_ path: String, modelID: String) async throws -> @MainActor () async -> Void {
-            let catalog = try MacDemoCatalog.make()
+            let catalog = try MacDemoCatalog.make(library: MacModelLibraryServices.root)
             guard let model = catalog.model(modelID), let artifact = model.artifacts.first else {
                 throw ManagedModelStoreError.invalidDefinition
             }
