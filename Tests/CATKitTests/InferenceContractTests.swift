@@ -63,4 +63,15 @@ struct InferenceContractTests {
             try InferenceRequest(id: id, operation: .propose(model: "a", goal: "x", observations: [:])).validate()
         }
     }
+
+    @Test("Source identifiers must use the request alphabet even when Swift considers the spelling equivalent")
+    func sourceAlphabet() throws {
+        let records = ["K": "one"]
+        let reply = #"{"decision":"skip","sourceIDs":["\u212a"],"reason":"done"}"#
+        #expect(throws: InferenceFailure.invalidOutput) {
+            try InferenceProposal.parse(reply, sources: records)
+        }
+        let plain = #"{"decision":"skip","sourceIDs":["K"],"reason":"done"}"#
+        #expect(try InferenceProposal.parse(plain, sources: records).sourceIDs == ["K"])
+    }
 }
