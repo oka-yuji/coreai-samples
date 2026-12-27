@@ -27,6 +27,12 @@ public enum ToolServer {
             expire: expire, perform: perform)
     }
 
+    static func pressureSignals(from source: any DispatchSourceProtocol) -> AsyncStream<Void> {
+        let (signals, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        source.setEventHandler { @Sendable in continuation.yield(()) }
+        return signals
+    }
+
     private static func serve(
         _ listener: NSXPCListener, clientRequirement: String?, inference: InferenceIntegration?,
         expire: @escaping @Sendable () async -> Void, perform: @escaping Handler
@@ -36,8 +42,7 @@ public enum ToolServer {
         let delegate = ToolListenerDelegate(
             inbox: inbox, clientRequirement: clientRequirement, endpoint: bridge?.endpoint)
         let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical])
-        let signals = AsyncStream.makeStream(of: Bool.self, bufferingPolicy: .bufferingNewest(1))
-        pressure.setEventHandler { signals.continuation.yield(true) }
+        let signals = pressureSignals(from: pressure)
         pressure.activate()
         listener.delegate = delegate
         defer {
@@ -65,7 +70,7 @@ public enum ToolServer {
                     }
                 }
                 group.addTask {
-                    for await _ in signals.stream {
+                    for await _ in signals {
                         queue.pressure()
                         await inference.release()
                     }

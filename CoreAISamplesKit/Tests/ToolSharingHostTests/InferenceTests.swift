@@ -7,6 +7,19 @@ import ToolContract
 
 @Suite(.timeLimit(.minutes(1)))
 struct InferenceTests {
+    @Test("A dispatch event on the default queue reaches the pressure monitor without main actor isolation")
+    @MainActor
+    func pressureNotification() async {
+        let source = DispatchSource.makeUserDataAddSource()
+        let signals = ToolServer.pressureSignals(from: source)
+        source.activate()
+        defer { source.cancel() }
+        source.add(data: 1)
+        var iterator = signals.makeAsyncIterator()
+        let received = await iterator.next() != nil
+        #expect(received)
+    }
+
     @Test("A single connection receives current text with increasing numbers, then a final answer")
     func snapshots() async throws {
         let box = InferenceInbox()
