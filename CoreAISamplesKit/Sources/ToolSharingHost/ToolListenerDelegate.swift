@@ -5,7 +5,10 @@ final class ToolListenerDelegate: NSObject, NSXPCListenerDelegate {
 
     let clientRequirement: String?
 
-    init(inbox: ToolInbox, clientRequirement: String? = nil) {
+    private let endpoint: NSXPCListenerEndpoint?
+
+    init(inbox: ToolInbox, clientRequirement: String? = nil, endpoint: NSXPCListenerEndpoint? = nil) {
+        self.endpoint = endpoint
         self.inbox = inbox
         self.clientRequirement = clientRequirement
     }
@@ -13,7 +16,7 @@ final class ToolListenerDelegate: NSObject, NSXPCListenerDelegate {
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         guard connection.effectiveUserIdentifier == geteuid() else { return false }
         if let clientRequirement { connection.setCodeSigningRequirement(clientRequirement) }
-        let peer = ToolPeer(inbox: inbox)
+        let peer = ToolPeer(inbox: inbox, endpoint: endpoint)
         connection.exportedInterface = NSXPCInterface(with: LocalToolEndpoint.self)
         connection.exportedObject = peer
         connection.invalidationHandler = { peer.end() }

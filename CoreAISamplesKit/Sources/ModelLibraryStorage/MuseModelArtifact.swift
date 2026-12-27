@@ -28,8 +28,23 @@ public enum MuseModelArtifact {
             localBundle: ModelLocalBundle(manifestSHA256: manifestSHA256, profileID: id, manifestPath: manifestPath))
     }
 
-    static func validateManifest(_ data: Data) throws {
+    public static func selected(in library: URL) throws -> ModelArtifact {
+        let reference = try make()
+        let url = library.appending(path: "MuseRelease.json")
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else {
+            if errno == ENOENT { return reference }
+            throw ManagedModelStoreError.invalidDefinition
+        }
+        guard info.st_mode & S_IFMT == S_IFREG, info.st_size <= 65_536 else {
+            throw ManagedModelStoreError.invalidDefinition
+        }
+        let pin = try JSONDecoder().decode(MuseRelease.self, from: Data(contentsOf: url))
+        return try pin.artifact(matching: reference)
+    }
+
+    static func validateManifest(_ data: Data, expected: String? = manifestSHA256) throws {
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        guard digest == manifestSHA256 else { throw ManagedModelStoreError.contractMismatch("Muse SHA256SUMS") }
+        guard digest == expected else { throw ManagedModelStoreError.contractMismatch("Muse SHA256SUMS") }
     }
 }
