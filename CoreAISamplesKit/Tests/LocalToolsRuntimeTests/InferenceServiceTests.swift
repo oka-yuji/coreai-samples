@@ -47,6 +47,33 @@ struct InferenceServiceTests {
         #expect(states.withLock { $0 } == ["load", "close", "load", "close", "load", "close"])
     }
 
+    @Test("A pre-cancelled legacy request does not erase the idle deadline of a resident model")
+    func cancelledBeforeSwitch() async {
+        let closes = Mutex(0)
+        let backend = InferenceBackend(
+            capabilities: { InferenceCapabilities(chatModel: "sample", embeddingModels: []) },
+            load: { _ in
+                InferenceModel(
+                    key: "sample",
+                    run: { _, _ in .answer(text: "ok", inputTokens: 4, generatedTokens: 2) },
+                    close: { closes.withLock { $0 += 1 } })
+            })
+        let service = LocalToolService(inference: backend) { _ in
+            Issue.record("A cancelled request must not load another model")
+            throw LocalToolFailure.unavailable
+        }
+        let answer = await service.infer(question("test")) { _ in }
+        #expect(answer == .answer(text: "ok", inputTokens: 4, generatedTokens: 2))
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await service.handle(.rewrite, text: "draft")
+        }
+        #expect(await cancelled.value == .failure(.cancelled))
+        #expect(closes.withLock { $0 } == 0)
+        await service.expireIdle(at: .now + .seconds(91))
+        #expect(closes.withLock { $0 } == 1)
+    }
+
     @Test("The service excludes legacy requests during inference and cleanup")
     func release() async throws {
         let gates = AsyncStream.makeStream(of: CheckedContinuation<Void, Never>.self)

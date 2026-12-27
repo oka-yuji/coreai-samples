@@ -26,11 +26,11 @@ public actor LocalToolService {
     public func handle(_ tool: LocalTool, text: String) async -> LocalToolResult {
         guard !busy else { return .failure(.busy) }
         guard Self.valid(text) else { return .failure(.invalid) }
+        guard !Task.isCancelled else { return .failure(.cancelled) }
         busy = true
         defer { busy = false }
         expiry = nil
         do {
-            try Task.checkCancellation()
             await releaseModel()
             try Task.checkCancellation()
             if loaded?.tool.modelID != tool.modelID {
