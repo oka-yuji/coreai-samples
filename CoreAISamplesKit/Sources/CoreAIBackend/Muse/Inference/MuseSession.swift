@@ -39,6 +39,14 @@ public actor MuseSession {
     public func respond(
         history: [MuseTurn], prompt: String, effort: MuseEffort, date: String, limit: Int
     ) async throws -> MuseAnswer {
+        try await respond(
+            history: history, prompt: prompt, effort: effort, date: date, limit: limit, inputProgress: nil)
+    }
+
+    public func respond(
+        history: [MuseTurn], prompt: String, effort: MuseEffort, date: String, limit: Int,
+        inputProgress: (@Sendable (MuseInputProgress) -> Void)?
+    ) async throws -> MuseAnswer {
         try Task.checkCancellation()
         guard !isClosed else { throw MuseInferenceError.closed }
         guard !busy else { throw MuseInferenceError.busy }
@@ -46,7 +54,11 @@ public actor MuseSession {
         busy = true
         defer { finish() }
         do {
-            let response = try await run(history: history, prompt: prompt, effort: effort, date: date, limit: limit)
+            inputProgress?(.preparing)
+            try checkActive()
+            let response = try await run(
+                history: history, prompt: prompt, effort: effort, date: date, limit: limit, inputProgress: inputProgress
+            )
             try checkActive()
             return response
         } catch {
@@ -73,7 +85,8 @@ public actor MuseSession {
     }
 
     private func run(
-        history: [MuseTurn], prompt: String, effort: MuseEffort, date: String, limit: Int
+        history: [MuseTurn], prompt: String, effort: MuseEffort, date: String, limit: Int,
+        inputProgress: (@Sendable (MuseInputProgress) -> Void)?
     ) async throws -> MuseAnswer {
         if codec == nil {
             codec = try await loadCodec(bundle)
@@ -90,6 +103,8 @@ public actor MuseSession {
         }
         guard let model else { throw MuseInferenceError.invalidModel }
         var state = try model.makeState(capacity: capacity)
+        try checkActive()
+        inputProgress?(.reading(processed: 0, total: ids.count))
         var start = 0
         let last = ids.count - 1
         while start < last {
@@ -98,7 +113,11 @@ public actor MuseSession {
             guard try await state.evaluate(ids[start..<end], endingAt: end, prefill: true) == nil else {
                 throw MuseInferenceError.invalidModel
             }
+            try checkActive()
             start = end
+            if end.isMultiple(of: 2048) || end == last {
+                inputProgress?(.reading(processed: end, total: ids.count))
+            }
         }
         var next = ids[last]
         var tokens: [Int32] = []
@@ -109,6 +128,12 @@ public actor MuseSession {
                 throw MuseInferenceError.invalidModel
             }
             try checkActive()
+            if index == 0 {
+                inputProgress?(.reading(processed: ids.count, total: ids.count))
+                try checkActive()
+                inputProgress?(.generating)
+                try checkActive()
+            }
             if token == 200001 || token == 200008 {
                 let text = try codec.answer(tokens: tokens, stop: token)
                 return MuseAnswer(text: text, inputCount: ids.count, outputCount: tokens.count)
