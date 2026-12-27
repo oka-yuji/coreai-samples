@@ -59,7 +59,7 @@ The original endpoint vends an anonymous listener endpoint. The new listener req
 
 ### Request and result rules
 
-Use the Swift types as the wire definition. Request and event envelopes are JSON Data, each limited to 524,288 bytes. One UUID identifies one request on one connection. Choose a new UUID per generation. Retain the mapping to the originating conversation and submission in the calling app. Each request supplies its own completed history. The service retains weights, never conversation history, between requests.
+Use the Swift types as the wire definition. The original operations use JSON request and event envelopes limited to 524,288 bytes. One UUID identifies one request on one connection. Choose a new UUID per generation. Retain the mapping to the originating conversation and submission in the calling app. Each request supplies its own completed history. The service retains weights, never conversation history, between requests.
 
 | Operation | Inputs and limits | Final success |
 | --- | --- | --- |
@@ -88,6 +88,22 @@ The service sends only user-directed text during chat. Each partial event replac
 
 A candidate must supply all seven fields. The other two decisions allow only the three shown. Unknown or duplicate source IDs, duplicate or extra fields, multiple objects, incomplete generations and empty required values are rejected. Existing source IDs establish membership only. They cannot prove a claim.
 
+### Optional extended text requests
+
+Use the extended operations only on an endpoint that supports them, with a trusted, installed model verified for long inputs. First submit `extendedCapabilities(model:)` with the expected model key. Require a matching key and the `extendedChat` operation before submitting a turn. The original `capabilities` and `chat` calls keep their existing limits. An unsupported query must not cause a silent retry or model switch.
+
+| Limit | Extended chat |
+|---|---|
+| Tokenized input plus reservation | 1,048,576 positions, including formatting and history |
+| History and generation | At most 39 completed pairs and a reservation of 1–4,096 tokens |
+| Combined UTF-8 text | 8 MiB |
+| Encoded request | 16 MiB, including JSON escaping and metadata |
+| Server deadline | 1–10,800 seconds. Choose the deadline explicitly for long requests. |
+
+The request uses `extendedChat(model:prompt:history:effort:limit:)`. The size check on the text is independent of the encoded request and the token count. Progress events can report `preparing`, `reading` with the processed and total input counts, or `generating`. A progress event is never a partial answer or a terminal result. Only the latest update may be available. The service checks state memory before allocating. A supported context size does not guarantee memory availability or successful completion before the deadline.
+
+A terminal failure can distinguish `generationLimit`, `repeatedPrediction` at the generation limit, `emptyAnswer`, and `memoryPressure`. Discard unconfirmed output and match the terminal event to the original request.
+
 ### Stop and recover
 
 The server accepts one active inference, including version 1 work. It checks registered files on cold open, keeps at most one loaded model for about 90 seconds of inactivity, and releases it on a switch. A Muse session holds its directory lock through release. Close a conflicting demo before retrying. Cancellation, a deadline, disconnection or memory pressure stops work cooperatively. The service waits for any non-interruptible call before admitting more work. An already committed result can win a cancellation race.
@@ -102,4 +118,4 @@ The server accepts one active inference, including version 1 work. It checks reg
 | invalidOutput, failed | Do not commit a draft or execute a proposal. Inspect the failure before a deliberate retry. |
 | deliveryUnknown | The client lost contact or its watchdog fired after sending. Reconcile the original request with the caller's records. Do not replay or change models automatically. |
 
-Server timeouts are 1–1,800 seconds, default 600. The client watchdog also bounds connection setup and cleanup. A watchdog firing does not prove that the service has released a model. This protocol provides no persistent receipt store or cross-process replay.
+Server timeouts for the original operations are 1–1,800 seconds, default 600. The client watchdog also bounds connection setup and cleanup. A watchdog firing does not prove that the service has released a model. This protocol provides no persistent receipt store or cross-process replay.

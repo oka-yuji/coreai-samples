@@ -24,17 +24,19 @@ final class InferenceInbox: Sendable {
         active?.interrupt(.memoryPressure)
     }
 
-    func process(_ job: Job, perform: @escaping ToolServer.Infer, release: @escaping @Sendable () async -> Void) async {
+    func process(_ job: Job, perform: @escaping ToolServer.Reporting, release: @escaping @Sendable () async -> Void)
+        async
+    {
         let peer = job.peer
         let request = job.request
         let response = await withTaskGroup(of: InferenceResult.self) { group in
             group.addTask {
                 guard !Task.isCancelled, ContinuousClock.now < job.deadline else { return .failure(.deadline) }
                 guard peer.canStart else { return .failure(.cancelled) }
-                let value = await perform(request) { text in
-                    let part = InferenceResult.partial(text: text)
-                    if part.isValid(for: request.operation) { peer.publish(part) }
+                let updates = InferenceUpdates { part in
+                    if !part.isFinal && part.isValid(for: request.operation) { peer.publish(part) }
                 }
+                let value = await perform(request, updates)
                 guard value.isFinal, value.isValid(for: request.operation) else { return .failure(.invalidOutput) }
                 return value
             }
