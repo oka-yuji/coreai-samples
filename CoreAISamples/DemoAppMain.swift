@@ -35,7 +35,12 @@ enum DemoAppMain {
                 case .failure(let error): return ToolMessage.error(error.rawValue)
                 }
             }
-            exit(await ToolServer.run(expire: { await service.expireIdle() }, perform: handle))
+            let integration = InferenceIntegration(
+                library: MacModelLibraryServices.root,
+                perform: { request, emit in
+                    await service.infer(request, progress: emit)
+                }, release: { await service.unload() })
+            exit(await ToolServer.run(inference: integration, expire: { await service.expireIdle() }, perform: handle))
         }
         if let strategy = LaunchArguments.value("--rag-strategy"),
             !["flat", "structure-bm25", "structure-llm"].contains(strategy)
