@@ -20,8 +20,14 @@ struct LiveInference: Sendable {
             guard let model = catalog.model(id) else { return [] }
             var keys: [String] = []
             for item in model.artifacts {
-                if try await store.isRegisteredForInference(model: model, artifact: item) {
-                    keys.append(Self.key(item))
+                try Task.checkCancellation()
+                do {
+                    if try await store.isRegisteredForInference(model: model, artifact: item) {
+                        keys.append(Self.key(item))
+                    }
+                } catch {
+                    try Task.checkCancellation()
+                    continue
                 }
             }
             return keys

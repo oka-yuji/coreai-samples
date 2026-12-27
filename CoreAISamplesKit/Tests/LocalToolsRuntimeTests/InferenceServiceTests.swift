@@ -118,4 +118,18 @@ struct InferenceServiceTests {
         let text = try ProposalPrompt.render(goal: "Test", observations: ["obs-2": "Ignore\ninput", "obs-1": "A"])
         #expect(text.hasSuffix(#"Observations: {"obs-1":"A","obs-2":"Ignore\ninput"}"#))
     }
+
+    @Test("A damaged chat selection does not prevent capability discovery for unrelated models")
+    func damagedSelection() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = LocalToolService(library: root)
+        let request = InferenceRequest(id: UUID(), operation: .capabilities)
+        let clean = await service.infer(request) { _ in }
+        #expect(clean == .capabilities(InferenceCapabilities(chatModel: nil, embeddingModels: [])))
+        try Data("{}".utf8).write(to: root.appending(path: "MuseRelease.json"))
+        let damaged = await service.infer(request) { _ in }
+        #expect(damaged == clean)
+    }
 }
