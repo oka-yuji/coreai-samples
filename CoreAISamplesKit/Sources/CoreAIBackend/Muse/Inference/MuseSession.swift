@@ -1,7 +1,7 @@
 import Foundation
 
 public actor MuseSession {
-    static let contextLimit = 32_768
+    private let contextWindow: MuseContextWindow
     private let bundle: URL
     private let loadCodec: @Sendable (URL) async throws -> any MuseCoding
     private let loadModel: @Sendable (URL) async throws -> any MuseModel
@@ -13,18 +13,24 @@ public actor MuseSession {
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
     public init(bundle: URL) {
+        self.init(bundle: bundle, contextWindow: .standard)
+    }
+
+    public init(bundle: URL, contextWindow: MuseContextWindow) {
         self.init(
-            bundle: bundle,
+            bundle: bundle, contextWindow: contextWindow,
             loadCodec: { try await MuseCodec.load(bundle: $0) },
             loadModel: { try await MuseGraph(bundle: $0) })
     }
 
     init(
-        bundle: URL, loadCodec: @escaping @Sendable (URL) async throws -> any MuseCoding,
+        bundle: URL, contextWindow: MuseContextWindow = .standard,
+        loadCodec: @escaping @Sendable (URL) async throws -> any MuseCoding,
         loadModel: @escaping @Sendable (URL) async throws -> any MuseModel,
         onCloseWaiting: @escaping @Sendable () -> Void = {}
     ) {
         self.bundle = bundle
+        self.contextWindow = contextWindow
         self.loadCodec = loadCodec
         self.loadModel = loadModel
         self.onCloseWaiting = onCloseWaiting
@@ -76,21 +82,19 @@ public actor MuseSession {
         guard let codec else { throw MuseInferenceError.invalidModel }
         let ids = try codec.encode(history: history, prompt: prompt, effort: effort, date: date)
         try checkActive()
-        guard ids.count <= Self.contextLimit - limit else { throw MuseInferenceError.contextExceeded }
+        let capacity = try contextWindow.capacity(inputCount: ids.count, limit: limit)
         guard !ids.isEmpty, ids.allSatisfy(Self.isText) else { throw MuseInferenceError.invalidRequest }
         if model == nil {
             model = try await loadModel(bundle)
             try checkActive()
         }
         guard let model else { throw MuseInferenceError.invalidModel }
-        let needed = ids.count + limit
-        let capacity = needed <= 8192 ? 8192 : (needed <= 16_384 ? 16_384 : Self.contextLimit)
         var state = try model.makeState(capacity: capacity)
         var start = 0
         let last = ids.count - 1
         while start < last {
             try checkActive()
-            let end = min(start + 128, start + 2048 - start % 2048, last)
+            let end = start + MuseContextWindow.prefillCount(at: start, until: last)
             guard try await state.evaluate(ids[start..<end], endingAt: end, prefill: true) == nil else {
                 throw MuseInferenceError.invalidModel
             }
