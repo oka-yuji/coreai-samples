@@ -102,7 +102,7 @@ import Testing
     @Test("Invalid channels and control tokens cannot become visible answers")
     func malformed() {
         let bad: [[Int32]] = [
-            [], [33], [328, 2, 200023, 33], [328, 76976, 200023],
+            [], [33], [328, 2, 200023, 33],
             [328, 76976, 200023, 200000], [328, 76976, 200023, -1],
             [200007, 328, 76976, 200023, 1], [200007, 200022, 140680],
             [200091, 200007, 200022, 140680, 328, 76976, 200023, 1],
@@ -112,7 +112,15 @@ import Testing
                 try MuseFormat.answer(tokens: tokens, stop: 200008) { _ in "hidden" }
             }
         }
-        for text in ["", "\n", "bad\u{FFFD}", "<|start|>assistant"] {
+        #expect(throws: MuseInferenceError.emptyAnswer) {
+            try MuseFormat.answer(tokens: [328, 76976, 200023], stop: 200008) { _ in "hidden" }
+        }
+        for text in ["", "\n"] {
+            #expect(throws: MuseInferenceError.emptyAnswer) {
+                try MuseFormat.answer(tokens: [328, 76976, 200023, 33], stop: 200008) { _ in text }
+            }
+        }
+        for text in ["bad\u{FFFD}", "<|start|>assistant"] {
             #expect(throws: MuseInferenceError.invalidPrediction) {
                 try MuseFormat.answer(tokens: [328, 76976, 200023, 33], stop: 200008) { _ in text }
             }
