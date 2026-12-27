@@ -73,7 +73,7 @@ struct MuseContextTests {
                     $0 += 1
                     return $0
                 }
-                return MuseInferenceModelFake(capacity: 65_536) { _, end, prefill in
+                return MuseInferenceModelFake(capacity: 40_960) { _, end, prefill in
                     if attempt == 1 && prefill && end >= 2048 { throw CancellationError() }
                 }
             })
