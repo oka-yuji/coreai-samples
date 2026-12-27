@@ -33,6 +33,13 @@ public actor MuseSession {
     public func respond(
         history: [MuseTurn], prompt: String, effort: MuseEffort, date: String, limit: Int
     ) async throws -> MuseAnswer {
+        try await respond(history: history, prompt: prompt, effort: effort, date: date, limit: limit, progress: nil)
+    }
+
+    public func respond(
+        history: [MuseTurn], prompt: String, effort: MuseEffort, date: String, limit: Int,
+        progress: (@Sendable (String) -> Void)?
+    ) async throws -> MuseAnswer {
         try Task.checkCancellation()
         guard !isClosed else { throw MuseInferenceError.closed }
         guard !busy else { throw MuseInferenceError.busy }
@@ -40,7 +47,8 @@ public actor MuseSession {
         busy = true
         defer { finish() }
         do {
-            let response = try await run(history: history, prompt: prompt, effort: effort, date: date, limit: limit)
+            let response = try await run(
+                history: history, prompt: prompt, effort: effort, date: date, limit: limit, progress: progress)
             try checkActive()
             return response
         } catch {
@@ -67,7 +75,8 @@ public actor MuseSession {
     }
 
     private func run(
-        history: [MuseTurn], prompt: String, effort: MuseEffort, date: String, limit: Int
+        history: [MuseTurn], prompt: String, effort: MuseEffort, date: String, limit: Int,
+        progress: (@Sendable (String) -> Void)?
     ) async throws -> MuseAnswer {
         if codec == nil {
             codec = try await loadCodec(bundle)
@@ -96,6 +105,7 @@ public actor MuseSession {
             }
             start = end
         }
+        var partial = MuseProgress()
         var next = ids[last]
         var tokens: [Int32] = []
         tokens.reserveCapacity(limit)
@@ -111,6 +121,7 @@ public actor MuseSession {
             }
             guard Self.isText(token) else { throw MuseInferenceError.invalidPrediction }
             tokens.append(token)
+            if let progress, let text = try partial.consume(tokens, codec: codec) { progress(text) }
             next = token
         }
         throw MuseInferenceError.incompleteResponse
