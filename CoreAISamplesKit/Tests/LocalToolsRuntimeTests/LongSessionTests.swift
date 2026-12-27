@@ -49,4 +49,13 @@ struct LongSessionTests {
         #expect(LiveInference.failure(MuseInferenceError.repeatedPrediction) == .invalidOutput)
         #expect(LiveInference.failure(CancellationError(), extended: true) == .cancelled)
     }
+
+    @Test("An extended request for an unregistered version fails before loading")
+    func unregistered() async {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let service = LocalToolService(library: root)
+        let request = InferenceRequest(id: UUID(), operation: .extendedChat(model: "unknown", prompt: "test"))
+        #expect(await service.infer(request) { _ in } == .failure(.versionMismatch))
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+    }
 }
