@@ -20,6 +20,10 @@ public enum InferenceResult: Codable, Equatable, Sendable {
         case (.failure, _): return true
         case (.capabilities(let value), .capabilities):
             return value == InferenceCapabilities(chatModel: value.chatModel, embeddingModels: value.embeddingModels)
+        case (.capabilities(let value), .prefixCapabilities(let key)):
+            return value
+                == InferenceCapabilities(
+                    chatModel: key, embeddingModels: value.embeddingModels, extended: true, prefix: true)
         case (.capabilities(let value), .extendedCapabilities(let key)):
             return value
                 == InferenceCapabilities(chatModel: key, embeddingModels: value.embeddingModels, extended: true)

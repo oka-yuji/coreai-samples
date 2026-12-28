@@ -73,18 +73,23 @@ public actor LocalToolService {
             let key: String
             switch request.operation {
             case .capabilities: return .capabilities(try await inference.capabilities())
-            case .extendedCapabilities(let expected):
+            case .extendedCapabilities(let expected), .prefixCapabilities(let expected):
                 let caps = try await inference.capabilities()
                 guard caps.chatModel == expected else { return .failure(.versionMismatch) }
+                let prefix: Bool
+                if case .prefixCapabilities = request.operation { prefix = true } else { prefix = false }
                 return .capabilities(
-                    InferenceCapabilities(chatModel: expected, embeddingModels: caps.embeddingModels, extended: true))
+                    InferenceCapabilities(
+                        chatModel: expected, embeddingModels: caps.embeddingModels,
+                        extended: true, prefix: prefix))
             case .chat(let id, _, _, _, _), .extendedChat(let id, _, _, _, _),
                 .propose(let id, _, _, _, _), .embed(let id, _, _):
                 key = id
             }
+            let expired = expiry.map { $0 <= .now } ?? false
             expiry = nil
             loaded = nil
-            if model?.key != key || extendedModel != request.operation.isExtendedChat {
+            if expired || model?.key != key || extendedModel != request.operation.isExtendedChat {
                 await releaseModel()
                 try Task.checkCancellation()
                 model = try await inference.load(request.operation)
@@ -92,7 +97,7 @@ public actor LocalToolService {
             }
             try Task.checkCancellation()
             guard let model, model.key == key else { throw InferenceFailure.versionMismatch }
-            let value = try await model.run(request.operation, updates)
+            let value = try await model.run(request, updates)
             try Task.checkCancellation()
             guard value.isFinal, value.isValid(for: request.operation) else { throw InferenceFailure.invalidOutput }
             if case .failure(let error) = value { throw error }

@@ -19,10 +19,11 @@ public struct InferenceCapabilities: Codable, Equatable, Sendable {
     package static let extendedTextBytes = 8 * 1024 * 1024
     package static let extendedSeconds = 10_800
 
-    package init(chatModel: String?, embeddingModels: [String], extended: Bool = false) {
+    package init(chatModel: String?, embeddingModels: [String], extended: Bool = false, prefix: Bool = false) {
         operations =
             ["capabilities", "chat", "propose", "embed"]
             + (extended ? ["extendedCapabilities", "extendedChat"] : [])
+            + (extended && prefix ? ["prefixCapabilities"] : [])
         maximumJSONBytes = extended ? InferenceJSON.extendedBytes : nil
         self.chatModel = chatModel
         self.embeddingModels = embeddingModels

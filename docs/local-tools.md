@@ -104,6 +104,14 @@ The request uses `extendedChat(model:prompt:history:effort:limit:)`. The size ch
 
 A terminal failure can distinguish `generationLimit`, `repeatedPrediction` at the generation limit, `emptyAnswer`, and `memoryPressure`. Discard unconfirmed output and match the terminal event to the original request.
 
+### Optional prefix reuse
+
+A client that can verify the active conversation and its permissions may ask for `prefixCapabilities(model:)` after validating the extended profile. This is a read-only probe. Require the same model and extended profile with `prefixCapabilities` appended to the supported operations. The older capability requests keep their original responses. If an earlier service lacks the new operation, keep using its confirmed profile without a continuation. A failed chat must never be resent as a probe.
+
+On an extended chat, an optional `InferenceContinuation` carries a fresh, unpredictable `retain` UUID. For an immediate follow-up, supply the preceding completed request's retain value as `previous`. Keep these values separate from request IDs. Send the full authorized history and prompt on every turn. A continuation cannot retrieve input, grant permission, or increase the context or byte limits. Forget the previous value on a change of scope, identity or authorization, a break in the accepted history, cancellation, failure or expiry. Never include continuation values in logs.
+
+The service can reuse the latest successful input from the same loaded session. It checks the complete preceding input IDs, date, effort, allocation size and prefill strategy. For long inputs the first reading event may start at a completed window boundary. A miss processes the request from the beginning. The service only keeps state in memory, releases it with the session and does not persist a snapshot or an unfinished answer. The ordinary chat interface never opts in.
+
 ### Stop and recover
 
 The server accepts one active inference, including version 1 work. It checks registered files on cold open, keeps at most one loaded model for about 90 seconds of inactivity, and releases it on a switch. A Muse session holds its directory lock through release. Close a conflicting demo before retrying. Cancellation, a deadline, disconnection or memory pressure stops work cooperatively. The service waits for any non-interruptible call before admitting more work. An already committed result can win a cancellation race.

@@ -45,7 +45,7 @@ struct LiveInference: Sendable {
         let id: String
         let key: String
         switch operation {
-        case .capabilities, .extendedCapabilities: throw InferenceFailure.invalid
+        case .capabilities, .extendedCapabilities, .prefixCapabilities: throw InferenceFailure.invalid
         case .chat(let value, _, _, _, _), .extendedChat(let value, _, _, _, _),
             .propose(let value, _, _, _, _):
             id = MuseDemoCatalog.selection.modelID
@@ -65,7 +65,7 @@ struct LiveInference: Sendable {
             return InferenceModel(
                 key: key,
                 run: { input, _ in
-                    guard case .embed(let requested, let purpose, let text) = input, requested == key else {
+                    guard case .embed(let requested, let purpose, let text) = input.operation, requested == key else {
                         throw InferenceFailure.versionMismatch
                     }
                     let role: EmbeddingTextRole = purpose == .query ? .query : .document
@@ -91,8 +91,9 @@ struct LiveInference: Sendable {
     }
 
     private static func generate(
-        _ operation: InferenceOperation, session: MuseSession, progress: InferenceUpdates
+        _ request: InferenceRequest, session: MuseSession, progress: InferenceUpdates
     ) async throws -> InferenceResult {
+        let operation = request.operation
         let date = Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
         switch operation {
         case .chat(_, let prompt, let history, let effort, let limit),
@@ -101,6 +102,7 @@ struct LiveInference: Sendable {
             let reply = try await session.respond(
                 history: history.map { MuseTurn(user: $0.user, assistant: $0.assistant) },
                 prompt: prompt, effort: level, date: date, limit: limit,
+                continuation: request.continuation.map { MuseContinuation(retain: $0.retain, previous: $0.previous) },
                 inputProgress: { event in
                     guard operation.isExtendedChat else { return }
                     switch event {
