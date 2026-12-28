@@ -1,6 +1,7 @@
 public enum InferenceOperation: Codable, Equatable, Sendable {
     case capabilities
     case extendedCapabilities(model: String)
+    case prefixCapabilities(model: String)
     case extendedChat(
         model: String, prompt: String, history: [InferenceTurn] = [], effort: InferenceEffort = .xhigh,
         limit: Int = 4096)

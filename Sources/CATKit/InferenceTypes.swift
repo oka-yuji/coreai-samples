@@ -1,6 +1,7 @@
 import ToolContract
 
 public typealias InferenceOperation = ToolContract.InferenceOperation
+public typealias InferenceContinuation = ToolContract.InferenceContinuation
 public typealias InferenceRequest = ToolContract.InferenceRequest
 public typealias InferenceEvent = ToolContract.InferenceEvent
 public typealias InferenceResult = ToolContract.InferenceResult

@@ -6,7 +6,17 @@ public struct InferenceRequest: Codable, Equatable, Sendable {
     public let timeoutSeconds: Int
     public let operation: InferenceOperation
 
+    public let continuation: InferenceContinuation?
+
     public init(id: UUID, operation: InferenceOperation, timeoutSeconds: Int = 600) {
+        self.init(id: id, operation: operation, timeoutSeconds: timeoutSeconds, continuation: nil)
+    }
+
+    public init(
+        id: UUID, operation: InferenceOperation, timeoutSeconds: Int = 600,
+        continuation: InferenceContinuation?
+    ) {
+        self.continuation = continuation
         version = 2
         self.id = id
         self.timeoutSeconds = timeoutSeconds
@@ -15,6 +25,13 @@ public struct InferenceRequest: Codable, Equatable, Sendable {
 
     public func validate() throws {
         guard version == 2 else { throw InferenceFailure.unsupported }
+        if let continuation {
+            guard case .extendedChat(_, _, let history, _, _) = operation,
+                continuation.retain != id, continuation.previous != id,
+                continuation.previous != continuation.retain,
+                continuation.previous == nil || !history.isEmpty
+            else { throw InferenceFailure.invalid }
+        }
         let seconds = operation.isExtendedChat ? InferenceCapabilities.extendedSeconds : 1800
         guard (1...seconds).contains(timeoutSeconds) else { throw InferenceFailure.limitExceeded }
         let text: [String]
@@ -22,7 +39,7 @@ public struct InferenceRequest: Codable, Equatable, Sendable {
         let limit: Int
         switch operation {
         case .capabilities: return
-        case .extendedCapabilities(let key):
+        case .extendedCapabilities(let key), .prefixCapabilities(let key):
             guard Self.validID(key) else { throw InferenceFailure.invalid }
             return
         case .embed(let key, _, let input):
