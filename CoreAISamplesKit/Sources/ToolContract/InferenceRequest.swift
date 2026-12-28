@@ -55,7 +55,7 @@ public struct InferenceRequest: Codable, Equatable, Sendable {
             && !["<|", "<image>", "<video>", "\u{FFFD}"].contains { text.contains($0) }
     }
 
-    private static func validID(_ id: String) -> Bool {
+    static func validID(_ id: String) -> Bool {
         (1...160).contains(id.utf8.count)
             && id.utf8.allSatisfy {
                 (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)

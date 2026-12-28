@@ -94,4 +94,25 @@ struct ExternalUseTests {
         use.close()
         #expect(try await owner.delete(identity: resource.identity) > 0)
     }
+
+    @Test("Chat readers can coexist while the inference service and mutations require exclusive access")
+    func chatReaders() throws {
+        let fixture = StoreFixture()
+        defer { fixture.remove() }
+        let directory = fixture.root.appending(path: "model")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let first = try ModelDirectoryUse(directory: directory, artifactID: MuseModelArtifact.id, service: false)
+        let second = try ModelDirectoryUse(directory: directory, artifactID: MuseModelArtifact.id, service: false)
+        first.close()
+        #expect(throws: ManagedModelStoreError.inUse) {
+            try ModelDirectoryUse(directory: directory, artifactID: MuseModelArtifact.id, service: true)
+        }
+        #expect(throws: ManagedModelStoreError.inUse) { try ModelDirectoryUse(directory: directory, exclusive: true) }
+        second.close()
+        let service = try ModelDirectoryUse(directory: directory, artifactID: MuseModelArtifact.id, service: true)
+        defer { service.close() }
+        #expect(throws: ManagedModelStoreError.inUse) {
+            try ModelDirectoryUse(directory: directory, artifactID: MuseModelArtifact.id, service: false)
+        }
+    }
 }

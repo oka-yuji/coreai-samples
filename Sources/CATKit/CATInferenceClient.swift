@@ -57,7 +57,7 @@ public final class CATInferenceClient {
     }
 
     private func connect(requirement: String, data: Data) {
-        timer.schedule(for: request) { [self] in disconnected() }
+        timer.schedule(inference: request) { [self] in disconnected() }
         directory.remoteObjectInterface = NSXPCInterface(with: LocalToolEndpoint.self)
         guard let peer = proxy(directory, requirement: requirement) as? LocalToolEndpoint else {
             disconnected()

@@ -6,15 +6,15 @@ import ToolContract
 
 @MainActor
 struct ExtendedDeadlineTests {
-    @Test("Only long chat allows the client watchdog to exceed 1800 seconds")
+    @Test("Each inference watchdog preserves the teardown margin at its own limit")
     func duration() {
         let timer = CATDeadline()
         let long = InferenceOperation.extendedChat(model: "sample", prompt: "test")
         let normal = InferenceOperation.chat(model: "sample", prompt: "test")
-        let cases = [(long, 10_800, 10_815), (long, 1801, 1816), (normal, 1800, 1800), (normal, 120, 135)]
+        let cases = [(long, 10_800, 10_815), (long, 1801, 1816), (normal, 1800, 1815), (normal, 120, 135)]
         for (operation, timeout, expected) in cases {
             let request = InferenceRequest(id: UUID(), operation: operation, timeoutSeconds: timeout)
-            timer.schedule(for: request) {}
+            timer.schedule(inference: request) {}
             #expect(timer.seconds == expected)
             timer.disable()
         }
