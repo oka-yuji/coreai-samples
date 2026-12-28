@@ -35,7 +35,12 @@ enum DemoAppMain {
                 case .failure(let error): return ToolMessage.error(error.rawValue)
                 }
             }
-            exit(await ToolServer.run(expire: { await service.expireIdle() }, perform: handle))
+            let integration = InferenceIntegration(
+                library: MacModelLibraryServices.root,
+                perform: { request, emit in
+                    await service.infer(request, progress: emit)
+                }, release: { await service.unload() })
+            exit(await ToolServer.run(inference: integration, expire: { await service.expireIdle() }, perform: handle))
         }
         if let strategy = LaunchArguments.value("--rag-strategy"),
             !["flat", "structure-bm25", "structure-llm"].contains(strategy)
@@ -64,7 +69,7 @@ enum DemoAppMain {
                     registry: MacModelLibraryServices.assembly.registry, acquire: LaunchArguments.value("--acquire"),
                     importBundle: LaunchArguments.value("--import-bundle").map { URL(filePath: $0) },
                     unconnectedDemoIDs: MacModelLibraryServices.unconnectedDemoIDs, platform: .macOS,
-                    catalog: { try MacDemoCatalog.make() }))
+                    catalog: { try MacDemoCatalog.make(library: MacModelLibraryServices.root) }))
         }
         if LaunchArguments.flag("--check-localization") {
             var failures = 0

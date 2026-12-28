@@ -26,7 +26,7 @@
 
         init() {
             do {
-                let catalog = try MacDemoCatalog.make()
+                let catalog = try MacDemoCatalog.make(library: MacModelLibraryServices.root)
                 let assembly = MacModelLibraryServices.assembly
                 try catalog.validateConnections(
                     adapterIDs: Array(assembly.registry.connectedDemos),

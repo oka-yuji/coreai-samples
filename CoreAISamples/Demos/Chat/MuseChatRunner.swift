@@ -56,7 +56,8 @@ final class MuseChatRunner {
         if let model, directory?.directory.standardizedFileURL.path == url.standardizedFileURL.path { return model }
         await release()
         let modelID = MuseDemoCatalog.selection.modelID
-        guard let entry = try MacDemoCatalog.make().model(modelID), let artifact = entry.artifacts.first,
+        guard let entry = try MacDemoCatalog.make(library: MacModelLibraryServices.root).model(modelID),
+            let artifact = entry.artifacts.first,
             artifact.id == MuseModelArtifact.id
         else { throw ManagedModelStoreError.invalidDefinition }
         try Task.checkCancellation()

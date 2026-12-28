@@ -43,3 +43,63 @@ For delivery advice, send a short, sanitized description of a failed delivery in
 ```
 
 For repeatable checks, run `swift test --package-path CoreAISamplesKit --force-resolved-versions --filter 'ToolSharingTests|ToolServerTests|LocalToolServiceTests|DeliveryDiagnosisTests|ExternalUseTests'`. For signed integration, pair the installed app with a signed client, check an unsupported operation and a mismatched server requirement, then use a synthetic draft for each prepared operation. Confirm that disconnection cancels the request and that the client handles an unavailable service after disabling integration.
+
+## Local inference version 2
+
+Mac clients can use [CATInferenceClient](catkit.md#local-inference) for text, proposals and retrieval vectors. Version 1 keeps its four operations, signature policy and byte limits. Version 2 requires an additional grant and uses a separate connection. It is disabled by default.
+
+### Configure the service
+
+1. Prepare a supported [local text release](model-library-ui.md#pinning-a-compatible-local-text-release-on-mac) or an EmbeddingGemma 2 artifact in Models. The service does not import, repair or fetch anything.
+2. Stop the service before changing the configuration. For shared integration, use the Mac app's existing library at `~/Library/Application Support/com.coreai-samples.DemoApp/ModelLibrary`. For embedded integration use the library passed to `CATRuntime.serve`.
+3. Place a regular file named `InferenceClient.txt` there, owned by the service user and writable only by that user. Write one trusted code signing identifier such as `org.example.editor` with an optional final newline. Use `codesign -dv --verbose=4` to check the identifier of the intended executable. An embedded service requires the same identifier as its configured host. Restart the service to apply or revoke a grant. Keep grant files and model pins out of input folders.
+4. For shared mode enable App Integration in the signed Mac app as described above. A trusted signed Mac executable links CATKit and submits the request. Closing the app window does not cancel the service. Do not expose the client as an unrestricted proxy.
+
+The original endpoint vends an anonymous listener endpoint. The new listener requires an Apple-anchored signature with the same team and the configured identifier. Both listeners check the effective user. The client pins the server team and identifier on both connections and checks version 2 before submitting text. An older service or an absent grant cannot start inference. A failed handshake can indicate missing registration or signature rejection. Verify the installation and both signatures before changing settings.
+
+### Request and result rules
+
+Use the Swift types as the wire definition. Request and event envelopes are JSON Data, each limited to 524,288 bytes. One UUID identifies one request on one connection. Choose a new UUID per generation. Retain the mapping to the originating conversation and submission in the calling app. Each request supplies its own completed history. The service retains weights, never conversation history, between requests.
+
+| Operation | Inputs and limits | Final success |
+| --- | --- | --- |
+| capabilities | No model load. Reports registered artifacts after a structural check. | Operations, model keys, context, limits, efforts and streaming support |
+| chat | Model key, prompt and up to 39 earlier user/assistant pairs. Up to 65,536 UTF-8 text bytes in total. | Final text, input and generated token counts |
+| propose | Model key, goal and 1–64 observations keyed by unique source ID. Up to 65,536 UTF-8 text bytes in total. | One validated decision |
+| embed | Exact embedding key, query or document, up to 8,192 UTF-8 bytes and 128 tokens including prefix and special tokens | Model key, purpose, 768 finite L2-normalized floats |
+
+Treat model keys as opaque strings. Match the expected artifact and revision before submitting. A local text key uses the artifact ID and SHA256SUMS digest separated by `@`. An embedding key uses the artifact ID and fixed distribution revision. Use the same key and dimensions for a query and its index. The service applies the role prefix internally. Build a new index when changing the key or preprocessing.
+
+Text generation reserves 1–4,096 tokens, default 4,096. The tokenized prompt including the template and history plus that reservation must fit in 32,768 tokens. The model's reasoning consumes part of the reservation. Efforts are low, medium, high and xhigh. This interface defaults to xhigh. The demo's default is unchanged. Do not estimate token count from byte length. Identifier characters are ASCII letters, digits and `-._:@` with a maximum length of 160. Blank text, control markers and bidi controls are rejected.
+
+The service sends only user-directed text during chat. Each partial event replaces the current draft. Sequence numbers increase and can skip as newer drafts replace older ones. A partial event never commits a turn. Only the terminal answer is suitable for future history. Proposal generation never streams fragments. The model receives quoted observation data and no tools. Validate the proposed scope, evidence and authorization separately before acting.
+
+```json
+{"decision":"candidate","sourceIDs":["obs1"],"reason":"The check failed","change":"Restore the assertion","effect":"Detect a regression","scope":"Editor tests","acceptance":["The negative fixture fails"]}
+```
+
+```json
+{"decision":"skip","sourceIDs":["obs1"],"reason":"No remaining change"}
+```
+
+```json
+{"decision":"needsDecision","sourceIDs":["obs1"],"reason":"The intended behavior is unspecified"}
+```
+
+A candidate must supply all seven fields. The other two decisions allow only the three shown. Unknown or duplicate source IDs, duplicate or extra fields, multiple objects, incomplete generations and empty required values are rejected. Existing source IDs establish membership only. They cannot prove a claim.
+
+### Stop and recover
+
+The server accepts one active inference, including version 1 work. It checks registered files on cold open, keeps at most one loaded model for about 90 seconds of inactivity, and releases it on a switch. A Muse session holds its directory lock through release. Close a conflicting demo before retrying. Cancellation, a deadline, disconnection or memory pressure stops work cooperatively. The service waits for any non-interruptible call before admitting more work. An already committed result can win a cancellation race.
+
+| Failure | Caller behavior |
+| --- | --- |
+| invalid, limitExceeded | Correct the input or reservation before submitting again. |
+| notInstalled, versionMismatch | Inspect registration, the configured release and file integrity. Never substitute a different key. |
+| unsupported, unauthorized | Check version, local configuration, service registration, user and signatures. |
+| busy | Keep the current request. Do not queue a duplicate. |
+| cancelled, deadline, memoryPressure | Discard provisional text. After the terminal event a new request can start. |
+| invalidOutput, failed | Do not commit a draft or execute a proposal. Inspect the failure before a deliberate retry. |
+| deliveryUnknown | The client lost contact or its watchdog fired after sending. Reconcile the original request with the caller's records. Do not replay or change models automatically. |
+
+Server timeouts are 1–1,800 seconds, default 600. The client watchdog also bounds connection setup and cleanup. A watchdog firing does not prove that the service has released a model. This protocol provides no persistent receipt store or cross-process replay.

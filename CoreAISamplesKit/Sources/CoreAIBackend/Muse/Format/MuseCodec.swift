@@ -36,12 +36,16 @@ struct MuseCodec: Sendable {
         try MuseFormat.encode(history: history, prompt: prompt, effort: effort, date: date, tokenize: tokenize)
     }
 
+    func append(_ token: Int32, to bytes: inout [UInt8]) throws {
+        guard let piece = bpe.convertIdToToken(Int(token)) else { throw MuseInferenceError.invalidPrediction }
+        try MuseBytes.append(piece, to: &bytes)
+    }
+
     func answer(tokens: [Int32], stop: Int32) throws -> String {
         try MuseFormat.answer(tokens: tokens, stop: stop) { ids in
             var bytes: [UInt8] = []
             for token in ids {
-                guard let piece = bpe.convertIdToToken(Int(token)) else { throw MuseInferenceError.invalidPrediction }
-                try MuseBytes.append(piece, to: &bytes)
+                try append(token, to: &bytes)
             }
             guard let text = String(bytes: bytes, encoding: .utf8) else { throw MuseInferenceError.invalidPrediction }
             return text

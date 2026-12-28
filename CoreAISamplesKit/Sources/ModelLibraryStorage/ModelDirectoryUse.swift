@@ -4,6 +4,10 @@ public final class ModelDirectoryUse: Sendable {
     public let directory: URL
     private let handle: FileHandle
 
+    convenience init(directory: URL, artifactID: String, service: Bool) throws {
+        try self.init(directory: directory, exclusive: service && artifactID == MuseModelArtifact.id)
+    }
+
     init(directory: URL, exclusive: Bool) throws {
         let parent = directory.deletingLastPathComponent()
         let descriptor = open(parent.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)

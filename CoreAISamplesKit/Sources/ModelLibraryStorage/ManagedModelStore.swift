@@ -256,6 +256,7 @@ public actor ManagedModelStore {
         try manager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         let mutation = try ModelDirectoryUse(directory: target, exclusive: true)
         defer { mutation.close() }
+        if artifact.id == MuseModelArtifact.id { _ = try definition(model, artifact) }
         let replacing = itemType(target) != nil
         if replacing { try manager.moveItem(at: target, to: trash) }
         do {
@@ -335,9 +336,24 @@ public actor ManagedModelStore {
         return .inspected(inspection)
     }
 
-    public func openForInference(model: LibraryModel, artifact: ModelArtifact) throws -> ModelDirectoryUse {
+    package func isRegisteredForInference(model: LibraryModel, artifact: ModelArtifact) throws -> Bool {
         let resource = try definition(model, artifact)
-        let use = try ModelDirectoryUse(directory: resource.directory, exclusive: false)
+        guard try readLedger()?.entries.contains(where: { $0.records(resource) }) == true else { return false }
+        try verifyStructure(resource.directory, artifact, allowingExtraneous: false)
+        return true
+    }
+
+    public func openForInference(model: LibraryModel, artifact: ModelArtifact) throws -> ModelDirectoryUse {
+        try open(model: model, artifact: artifact, service: false)
+    }
+
+    package func openForService(model: LibraryModel, artifact: ModelArtifact) throws -> ModelDirectoryUse {
+        try open(model: model, artifact: artifact, service: true)
+    }
+
+    private func open(model: LibraryModel, artifact: ModelArtifact, service: Bool) throws -> ModelDirectoryUse {
+        let resource = try definition(model, artifact)
+        let use = try ModelDirectoryUse(directory: resource.directory, artifactID: artifact.id, service: service)
         do {
             guard try readLedger()?.entries.contains(where: { $0.records(resource) }) == true else {
                 throw ManagedModelStoreError.notInstalled
@@ -515,6 +531,12 @@ public actor ManagedModelStore {
         guard isMuseModel == (artifact.id == MuseModelArtifact.id) else {
             throw ManagedModelStoreError.invalidDefinition
         }
+        if isMuseModel {
+            guard artifact == (try MuseModelArtifact.selected(in: root)) else {
+                throw ManagedModelStoreError.contractMismatch("Muse inventory")
+            }
+            try requireSingleRelease(artifact.id, revision: revision)
+        }
         if case .voxcpm = try family(artifact) {
             let trusted = try voxcpmInventory.map(VoxCPMModelArtifact.make(inventory:)) ?? VoxCPMModelArtifact.make()
             guard try artifact == trusted || artifact == VoxCPMModelArtifact.makeDownload(from: trusted) else {
@@ -525,6 +547,18 @@ public actor ManagedModelStore {
             modelID: model.id, artifactID: artifact.id, contract: artifact.contract, revision: revision,
             upstreamRevision: artifact.upstream?.revision,
             directory: try location("artifacts", artifact.id, revision), sizeBytes: bytes, sourceKind: kind)
+    }
+
+    private func requireSingleRelease(_ id: String, revision: String) throws {
+        let directory = try location("artifacts", id, revision).deletingLastPathComponent()
+        let conflict = ManagedModelStoreError.contractMismatch("Muse release already installed")
+        if try readLedger()?.entries.contains(where: { $0.artifactID == id && $0.revision != revision }) == true {
+            throw conflict
+        }
+        if itemType(directory) != nil {
+            let contents = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            guard contents.allSatisfy({ $0 == revision || $0 == ".DS_Store" }) else { throw conflict }
+        }
     }
 
     private func readLedger() throws -> Ledger? {
@@ -622,7 +656,7 @@ private struct ContractSource: Decodable {
 
 private func family(_ artifact: ModelArtifact) throws -> ContractFamily {
     if artifact.id == MuseModelArtifact.id || artifact.contract == MuseModelArtifact.contract {
-        guard artifact == (try MuseModelArtifact.make()) else {
+        guard artifact.id == MuseModelArtifact.id, artifact.contract == MuseModelArtifact.contract else {
             throw ManagedModelStoreError.contractMismatch("Muse inventory")
         }
         return .muse
@@ -774,7 +808,8 @@ private func verify(_ directory: URL, _ artifact: ModelArtifact) throws {
         try JEVModelArtifact.validateManifest(Data(contentsOf: directory.appending(path: "decision.json")))
     case .muse:
         try MuseModelArtifact.validateManifest(
-            Data(contentsOf: directory.appending(path: MuseModelArtifact.manifestPath)))
+            Data(contentsOf: directory.appending(path: MuseModelArtifact.manifestPath)),
+            expected: artifact.sourceRevision)
     case .language:
         try LanguageModelArtifacts.validateManifest(
             Data(contentsOf: directory.appending(path: "metadata.json")), decision: false)
@@ -863,7 +898,7 @@ private struct ImageBundleComponent: Decodable {
 
 private func verifyLocalManifest(_ raw: Data, _ artifact: ModelArtifact) throws {
     switch try family(artifact) {
-    case .muse: try MuseModelArtifact.validateManifest(raw)
+    case .muse: try MuseModelArtifact.validateManifest(raw, expected: artifact.sourceRevision)
     case .image: try verifyImageManifest(raw, artifact)
     case .speech: try IrodoriBundleInventory.validateManifest(raw)
     case .voxcpm: try VoxCPMModelArtifact.validateManifest(raw)
