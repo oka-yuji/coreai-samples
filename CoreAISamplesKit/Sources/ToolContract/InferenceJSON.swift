@@ -2,12 +2,17 @@ import Foundation
 
 package enum InferenceJSON {
     package static let maximumBytes = 524_288
+    package static let extendedBytes = 16 * 1024 * 1024
 
     package static func decode<T: Codable>(_ type: T.Type, from data: Data) throws -> T {
-        guard data.count <= maximumBytes, String(data: data, encoding: .utf8) != nil else {
+        let byteLimit = type == InferenceRequest.self ? extendedBytes : maximumBytes
+        guard data.count <= byteLimit, String(data: data, encoding: .utf8) != nil else {
             throw InferenceFailure.invalid
         }
         let value = try JSONDecoder().decode(type, from: data)
+        if let request = value as? InferenceRequest, data.count > request.operation.requestBytes {
+            throw InferenceFailure.invalid
+        }
         let normalized = try JSONEncoder().encode(value)
         guard let object = try JSONSerialization.jsonObject(with: data) as? NSDictionary,
             object.isEqual(try JSONSerialization.jsonObject(with: normalized)),

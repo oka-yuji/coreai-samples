@@ -38,7 +38,7 @@ public final class CATInferenceClient {
                 throw InferenceFailure.unauthorized
             }
             let data = try JSONEncoder().encode(request)
-            guard data.count <= InferenceJSON.maximumBytes else { throw InferenceFailure.limitExceeded }
+            guard data.count <= request.operation.requestBytes else { throw InferenceFailure.limitExceeded }
             client.connect(requirement: requirement, data: data)
         } catch {
             client.fail(error as? InferenceFailure ?? .invalid)

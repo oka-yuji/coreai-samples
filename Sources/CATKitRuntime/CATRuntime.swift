@@ -16,8 +16,8 @@ public enum CATRuntime {
         }
         let integration = InferenceIntegration(
             library: library,
-            perform: { request, emit in
-                await service.infer(request, progress: emit)
+            reporting: { request, emit in
+                await service.infer(request, updates: emit)
             }, release: { await service.unload() })
         return await ToolServer.runEmbedded(
             hostID: hostID, inference: integration, expire: { await service.expireIdle() }, perform: handle)

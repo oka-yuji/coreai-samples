@@ -45,8 +45,9 @@ struct LiveInference: Sendable {
         let id: String
         let key: String
         switch operation {
-        case .capabilities: throw InferenceFailure.invalid
-        case .chat(let value, _, _, _, _), .propose(let value, _, _, _, _):
+        case .capabilities, .extendedCapabilities, .prefixCapabilities: throw InferenceFailure.invalid
+        case .chat(let value, _, _, _, _), .extendedChat(let value, _, _, _, _),
+            .propose(let value, _, _, _, _):
             id = MuseDemoCatalog.selection.modelID
             key = value
         case .embed(let value, _, _):
@@ -64,7 +65,7 @@ struct LiveInference: Sendable {
             return InferenceModel(
                 key: key,
                 run: { input, _ in
-                    guard case .embed(let requested, let purpose, let text) = input, requested == key else {
+                    guard case .embed(let requested, let purpose, let text) = input.operation, requested == key else {
                         throw InferenceFailure.versionMismatch
                     }
                     let role: EmbeddingTextRole = purpose == .query ? .query : .document
@@ -76,7 +77,8 @@ struct LiveInference: Sendable {
                     use.close()
                 })
         }
-        let session = MuseSession(bundle: use.directory)
+        let session = MuseSession(
+            bundle: use.directory, contextWindow: operation.isExtendedChat ? .maximum : .standard)
         return InferenceModel(
             key: key,
             run: { input, progress in
@@ -89,15 +91,27 @@ struct LiveInference: Sendable {
     }
 
     private static func generate(
-        _ operation: InferenceOperation, session: MuseSession, progress: @escaping @Sendable (String) -> Void
+        _ request: InferenceRequest, session: MuseSession, progress: InferenceUpdates
     ) async throws -> InferenceResult {
+        let operation = request.operation
         let date = Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
         switch operation {
-        case .chat(_, let prompt, let history, let effort, let limit):
+        case .chat(_, let prompt, let history, let effort, let limit),
+            .extendedChat(_, let prompt, let history, let effort, let limit):
             guard let level = MuseEffort(rawValue: effort.rawValue) else { throw InferenceFailure.unsupported }
             let reply = try await session.respond(
                 history: history.map { MuseTurn(user: $0.user, assistant: $0.assistant) },
-                prompt: prompt, effort: level, date: date, limit: limit, progress: progress)
+                prompt: prompt, effort: level, date: date, limit: limit,
+                continuation: request.continuation.map { MuseContinuation(retain: $0.retain, previous: $0.previous) },
+                inputProgress: { event in
+                    guard operation.isExtendedChat else { return }
+                    switch event {
+                    case .preparing: progress.report(.preparing)
+                    case .reading(let done, let total): progress.report(.reading, processed: done, total: total)
+                    case .generating: progress.report(.generating)
+                    }
+                },
+                progress: { progress($0) })
             return .answer(text: reply.text, inputTokens: reply.inputCount, generatedTokens: reply.outputCount)
         case .propose(_, let goal, let sources, let effort, let limit):
             guard let level = MuseEffort(rawValue: effort.rawValue) else { throw InferenceFailure.unsupported }
@@ -108,7 +122,7 @@ struct LiveInference: Sendable {
         }
     }
 
-    static func failure(_ error: any Error) -> InferenceFailure {
+    static func failure(_ error: any Error, extended: Bool = false) -> InferenceFailure {
         if Task.isCancelled || error is CancellationError { return .cancelled }
         switch error {
         case let failure as InferenceFailure: return failure
@@ -118,7 +132,11 @@ struct LiveInference: Sendable {
         case MuseInferenceError.invalidRequest: return .invalid
         case MuseInferenceError.invalidLimit, MuseInferenceError.contextExceeded, EmbeddingError.tooManyTokens:
             return .limitExceeded
-        case MuseInferenceError.invalidPrediction, MuseInferenceError.incompleteResponse: return .invalidOutput
+        case MuseInferenceError.insufficientMemory: return .memoryPressure
+        case MuseInferenceError.repeatedPrediction: return extended ? .repeatedPrediction : .invalidOutput
+        case MuseInferenceError.emptyAnswer: return extended ? .emptyAnswer : .invalidOutput
+        case MuseInferenceError.incompleteResponse: return extended ? .generationLimit : .invalidOutput
+        case MuseInferenceError.invalidPrediction: return .invalidOutput
         default: return .failed
         }
     }

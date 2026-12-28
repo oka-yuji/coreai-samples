@@ -1,11 +1,14 @@
 @testable import CoreAIBackend
 
 struct MuseInferenceCodecFake: MuseCoding {
+    private let expected: [Int32]
     let input: @Sendable ([MuseTurn], String, MuseEffort, String) throws -> [Int32]
 
     init(
+        expected: [Int32] = [42],
         _ input: @escaping @Sendable ([MuseTurn], String, MuseEffort, String) throws -> [Int32] = { _, _, _, _ in [3] }
     ) {
+        self.expected = expected
         self.input = input
     }
 
@@ -19,7 +22,7 @@ struct MuseInferenceCodecFake: MuseCoding {
     }
 
     func answer(tokens: [Int32], stop: Int32) throws -> String {
-        guard tokens == [42], stop == 200008 || stop == 200001 else { throw MuseInferenceError.invalidPrediction }
+        guard tokens == expected, stop == 200008 || stop == 200001 else { throw MuseInferenceError.invalidPrediction }
         return "answer"
     }
 }

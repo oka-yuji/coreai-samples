@@ -8,21 +8,34 @@ struct MuseMemory: MuseDecoding {
     private var value: NDArray
     private var ringKey: NDArray
     private var ringValue: NDArray
+    private var snapshot: MuseRingSnapshot?
 
     init(main: MuseEntry, prefill: MuseEntry, capacity: Int) throws {
         self.main = main
         self.prefill = prefill
         let d = main.descriptor
-        guard (8192...MuseSession.contextLimit).contains(capacity), let device = MTLCreateSystemDefaultDevice()
+        guard (8192...MuseContextWindow.maximum.rawValue).contains(capacity),
+            let device = MTLCreateSystemDefaultDevice()
         else { throw MuseInferenceError.invalidRequest }
-        func make(_ name: String) throws -> NDArray {
+        func descriptor(_ name: String) throws -> NDArrayDescriptor {
             guard case .ndArray(let spec) = d.stateDescriptor(of: name), spec.scalarType == .float16 else {
                 throw MuseInferenceError.invalidModel
             }
             let resolved = spec.resolvingDynamicDimensions(spec.shape.map { $0 < 0 ? capacity : $0 })
             let wanted = resolved.shape.reduce(1, *) * MemoryLayout<Float16>.stride
-            guard resolved.minimumByteCount >= wanted, resolved.minimumByteCount <= device.maxBufferLength
-            else { throw MuseInferenceError.invalidModel }
+            guard resolved.minimumByteCount >= wanted else { throw MuseInferenceError.invalidModel }
+            return resolved
+        }
+        let keys = try descriptor("keyCache")
+        let values = try descriptor("valueCache")
+        let ringKeys = try descriptor("slidingKeyCache")
+        let ringValues = try descriptor("slidingValueCache")
+        try MuseStateBudget.validate(
+            sizes: [keys, values, ringKeys, ringValues].map { $0.minimumByteCount },
+            maximumBuffer: device.maxBufferLength, allocated: device.currentAllocatedSize,
+            recommended: device.recommendedMaxWorkingSetSize)
+        func make(_ resolved: NDArrayDescriptor) throws -> NDArray {
+            try Task.checkCancellation()
             var a = NDArray(descriptor: resolved)
             guard a.interleaveLayout == nil, a.strides.last == 1,
                 a.strides[3] == 128, a.strides[2] == a.shape[3] * 128,
@@ -33,10 +46,29 @@ struct MuseMemory: MuseDecoding {
             }
             return a
         }
-        key = try make("keyCache")
-        value = try make("valueCache")
-        ringKey = try make("slidingKeyCache")
-        ringValue = try make("slidingValueCache")
+        key = try make(keys)
+        value = try make(values)
+        ringKey = try make(ringKeys)
+        ringValue = try make(ringValues)
+    }
+
+    mutating func preserve() -> Bool {
+        guard let device = MTLCreateSystemDefaultDevice(),
+            (try? MuseStateBudget.validate(
+                sizes: [ringKey.shape[0] * 2 * 2048 * 256, ringValue.shape[0] * 2 * 2048 * 256],
+                maximumBuffer: device.maxBufferLength, allocated: device.currentAllocatedSize,
+                recommended: device.recommendedMaxWorkingSetSize)) != nil
+        else { return false }
+        snapshot = MuseRingSnapshot(keys: ringKey, values: ringValue)
+        return snapshot != nil
+    }
+
+    mutating func rewind(to position: Int) -> Bool {
+        defer { snapshot = nil }
+        guard let snapshot, position.isMultiple(of: 2048),
+            MuseRingSnapshot.clearTail(&key, from: position), MuseRingSnapshot.clearTail(&value, from: position)
+        else { return false }
+        return snapshot.restore(keys: &ringKey, values: &ringValue)
     }
 
     mutating func evaluate(_ ids: ArraySlice<Int32>, endingAt end: Int, prefill: Bool) async throws -> Int32? {

@@ -86,7 +86,7 @@ final class MuseChatRunner {
         switch error as? MuseInferenceError {
         case .contextExceeded: return .contextLimit
         case .invalidRequest: return .invalidInput
-        case .incompleteResponse: return .unfinished
+        case .incompleteResponse, .repeatedPrediction: return .unfinished
         case .invalidModel: return .unavailable
         default: return .inference
         }

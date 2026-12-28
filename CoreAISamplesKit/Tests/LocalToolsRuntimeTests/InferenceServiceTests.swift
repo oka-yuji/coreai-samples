@@ -22,7 +22,7 @@ struct InferenceServiceTests {
                 return InferenceModel(
                     key: "sample",
                     run: { input, emit in
-                        guard case .chat(_, let text, let history, let effort, _) = input, history.isEmpty,
+                        guard case .chat(_, let text, let history, let effort, _) = input.operation, history.isEmpty,
                             effort == .xhigh
                         else {
                             throw InferenceFailure.invalid

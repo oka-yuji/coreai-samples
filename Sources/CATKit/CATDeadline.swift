@@ -12,7 +12,8 @@ final class CATDeadline {
     }
 
     func schedule(inference request: InferenceRequest, action: @escaping @MainActor () -> Void) {
-        arm(seconds: min(1800, max(1, request.timeoutSeconds)) + 15, action: action)
+        let limit = request.operation.isExtendedChat ? InferenceCapabilities.extendedSeconds : 1800
+        arm(seconds: min(limit, max(1, request.timeoutSeconds)) + 15, action: action)
     }
 
     private func arm(seconds: Int, action: @escaping @MainActor () -> Void) {

@@ -13,19 +13,29 @@ public struct InferenceCapabilities: Codable, Equatable, Sendable {
     public let streamsAnswers: Bool
     public let maximumSeconds: Int
 
-    package init(chatModel: String?, embeddingModels: [String]) {
-        operations = ["capabilities", "chat", "propose", "embed"]
+    public let maximumJSONBytes: Int?
+
+    package static let extendedTokens = 1_048_576
+    package static let extendedTextBytes = 8 * 1024 * 1024
+    package static let extendedSeconds = 10_800
+
+    package init(chatModel: String?, embeddingModels: [String], extended: Bool = false, prefix: Bool = false) {
+        operations =
+            ["capabilities", "chat", "propose", "embed"]
+            + (extended ? ["extendedCapabilities", "extendedChat"] : [])
+            + (extended && prefix ? ["prefixCapabilities"] : [])
+        maximumJSONBytes = extended ? InferenceJSON.extendedBytes : nil
         self.chatModel = chatModel
         self.embeddingModels = embeddingModels
-        contextTokens = 32_768
+        contextTokens = extended ? Self.extendedTokens : 32_768
         maximumGeneration = 4096
-        inputBytes = 65_536
+        inputBytes = extended ? Self.extendedTextBytes : 65_536
         embeddingBytes = ToolText.byteLimit
         embeddingTokens = 128
         dimensions = 768
         normalization = "l2"
         efforts = InferenceEffort.allCases
         streamsAnswers = true
-        maximumSeconds = 1800
+        maximumSeconds = extended ? Self.extendedSeconds : 1800
     }
 }

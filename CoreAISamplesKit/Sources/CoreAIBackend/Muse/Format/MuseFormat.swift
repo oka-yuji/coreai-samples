@@ -52,8 +52,10 @@ enum MuseFormat {
         }
         guard message.starts(with: recipient) else { throw MuseInferenceError.invalidPrediction }
         let body = message.dropFirst(recipient.count)
-        guard !body.isEmpty, body.allSatisfy({ $0 < 200000 }) else { throw MuseInferenceError.invalidPrediction }
+        guard !body.isEmpty else { throw MuseInferenceError.emptyAnswer }
+        guard body.allSatisfy({ $0 < 200000 }) else { throw MuseInferenceError.invalidPrediction }
         let text = try decode(body).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw MuseInferenceError.emptyAnswer }
         guard validText(text), !text.unicodeScalars.contains("\u{FFFD}") else {
             throw MuseInferenceError.invalidPrediction
         }
