@@ -8,6 +8,7 @@ public actor MuseSession {
     private let onCloseWaiting: @Sendable () -> Void
     private var codec: (any MuseCoding)?
     private var model: (any MuseModel)?
+    private var prefix: MusePrefix?
     private var busy = false
     private var isClosed = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -56,21 +57,33 @@ public actor MuseSession {
         history: [MuseTurn], prompt: String, effort: MuseEffort, date: String, limit: Int,
         inputProgress: (@Sendable (MuseInputProgress) -> Void)?, progress: (@Sendable (String) -> Void)? = nil
     ) async throws -> MuseAnswer {
-        try Task.checkCancellation()
+        try await respond(
+            history: history, prompt: prompt, effort: effort, date: date, limit: limit, continuation: nil,
+            inputProgress: inputProgress, progress: progress)
+    }
+
+    package func respond(
+        history: [MuseTurn], prompt: String, effort: MuseEffort, date: String, limit: Int,
+        continuation: MuseContinuation?, inputProgress: (@Sendable (MuseInputProgress) -> Void)?,
+        progress: (@Sendable (String) -> Void)? = nil
+    ) async throws -> MuseAnswer {
         guard !isClosed else { throw MuseInferenceError.closed }
         guard !busy else { throw MuseInferenceError.busy }
-        guard (1...4096).contains(limit) else { throw MuseInferenceError.invalidLimit }
         busy = true
         defer { finish() }
         do {
+            try Task.checkCancellation()
+            guard (1...4096).contains(limit) else { throw MuseInferenceError.invalidLimit }
             inputProgress?(.preparing)
             try checkActive()
             let response = try await run(
                 history: history, prompt: prompt, effort: effort, date: date, limit: limit,
+                continuation: contextWindow == .maximum ? continuation : nil,
                 inputProgress: inputProgress, progress: progress)
             try checkActive()
             return response
         } catch {
+            prefix = nil
             if isClosed || Task.isCancelled || error is CancellationError {
                 model = nil
                 throw CancellationError()
@@ -93,8 +106,19 @@ public actor MuseSession {
         }
     }
 
+    private func takePrefix(
+        _ link: MuseContinuation?, ids: [Int32], capacity: Int, date: String, effort: MuseEffort
+    ) -> MusePrefix? {
+        defer { prefix = nil }
+        guard let link, let prefix,
+            prefix.accepts(link, input: ids, capacity: capacity, date: date, effort: effort)
+        else { return nil }
+        return prefix
+    }
+
     private func run(
         history: [MuseTurn], prompt: String, effort: MuseEffort, date: String, limit: Int,
+        continuation: MuseContinuation?,
         inputProgress: (@Sendable (MuseInputProgress) -> Void)?, progress: (@Sendable (String) -> Void)?
     ) async throws -> MuseAnswer {
         if codec == nil {
@@ -111,12 +135,23 @@ public actor MuseSession {
             try checkActive()
         }
         guard let model else { throw MuseInferenceError.invalidModel }
-        var state = try model.makeState(capacity: capacity)
-        try checkActive()
-        inputProgress?(.reading(processed: 0, total: ids.count))
+        var state: any MuseDecoding
         var start = 0
+        if let previous = takePrefix(
+            history.isEmpty ? nil : continuation, ids: ids, capacity: capacity, date: date, effort: effort)
+        {
+            start = previous.position
+            state = previous.state
+        } else {
+            state = try model.makeState(capacity: capacity)
+        }
+        try checkActive()
+        inputProgress?(.reading(processed: start, total: ids.count))
         let last = ids.count - 1
+        let checkpoint = continuation != nil && last >= 4096 ? last / 2048 * 2048 : -1
+        var saved = false
         while start < last {
+            if start == checkpoint { saved = state.preserve() }
             try checkActive()
             let end = start + MuseContextWindow.prefillCount(at: start, until: last)
             guard try await state.evaluate(ids[start..<end], endingAt: end, prefill: true) == nil else {
@@ -128,6 +163,7 @@ public actor MuseSession {
                 inputProgress?(.reading(processed: end, total: ids.count))
             }
         }
+        if last == checkpoint { saved = state.preserve() }
         var partial = MuseProgress()
         var next = ids[last]
         var tokens: [Int32] = []
@@ -146,6 +182,11 @@ public actor MuseSession {
             }
             if token == 200001 || token == 200008 {
                 let text = try codec.answer(tokens: tokens, stop: token)
+                if let continuation, saved, state.rewind(to: checkpoint) {
+                    prefix = MusePrefix(
+                        id: continuation.retain, input: ids, position: checkpoint, capacity: capacity, date: date,
+                        effort: effort, state: state)
+                }
                 return MuseAnswer(text: text, inputCount: ids.count, outputCount: tokens.count)
             }
             guard Self.isText(token) else { throw MuseInferenceError.invalidPrediction }
@@ -171,6 +212,7 @@ public actor MuseSession {
     }
 
     private func release() {
+        prefix = nil
         model = nil
         codec = nil
         let pending = waiters

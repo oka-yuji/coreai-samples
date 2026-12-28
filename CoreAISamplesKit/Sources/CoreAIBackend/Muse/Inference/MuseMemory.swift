@@ -8,6 +8,7 @@ struct MuseMemory: MuseDecoding {
     private var value: NDArray
     private var ringKey: NDArray
     private var ringValue: NDArray
+    private var snapshot: MuseRingSnapshot?
 
     init(main: MuseEntry, prefill: MuseEntry, capacity: Int) throws {
         self.main = main
@@ -49,6 +50,25 @@ struct MuseMemory: MuseDecoding {
         value = try make(values)
         ringKey = try make(ringKeys)
         ringValue = try make(ringValues)
+    }
+
+    mutating func preserve() -> Bool {
+        guard let device = MTLCreateSystemDefaultDevice(),
+            (try? MuseStateBudget.validate(
+                sizes: [ringKey.shape[0] * 2 * 2048 * 256, ringValue.shape[0] * 2 * 2048 * 256],
+                maximumBuffer: device.maxBufferLength, allocated: device.currentAllocatedSize,
+                recommended: device.recommendedMaxWorkingSetSize)) != nil
+        else { return false }
+        snapshot = MuseRingSnapshot(keys: ringKey, values: ringValue)
+        return snapshot != nil
+    }
+
+    mutating func rewind(to position: Int) -> Bool {
+        defer { snapshot = nil }
+        guard let snapshot, position.isMultiple(of: 2048),
+            MuseRingSnapshot.clearTail(&key, from: position), MuseRingSnapshot.clearTail(&value, from: position)
+        else { return false }
+        return snapshot.restore(keys: &ringKey, values: &ringValue)
     }
 
     mutating func evaluate(_ ids: ArraySlice<Int32>, endingAt end: Int, prefill: Bool) async throws -> Int32? {
