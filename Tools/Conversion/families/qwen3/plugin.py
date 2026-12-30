@@ -24,4 +24,5 @@ def setup(workspace, recipe, snapshot, lock):
 
 
 FAMILY = Family(("pinned.py", "export_llm.py", "reference_llm.py", "verify_llm.py"), ("test_adapters.py",), setup=setup,
-                parameters=("fixture", "criteria"))
+                parameters=("fixture", "criteria"),
+                test_python="upstream/coreai-models/.venv/bin/python")

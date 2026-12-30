@@ -22,7 +22,8 @@ def check_pack(pack):
         raise PipelineError("Regenerate the 1.7B workflow from the Qwen3-TTS recipe")
 
 
-FAMILY = Family(("qwen3_tts",), ("test_qwen3_tts*.py",), check_pack=check_pack)
+FAMILY = Family(("qwen3_tts",), ("test_qwen3_tts*.py",), check_pack=check_pack,
+                test_python="qwen3_tts/.venv/bin/python")
 
 
 if __name__ == "__main__":

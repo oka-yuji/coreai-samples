@@ -98,10 +98,10 @@ class FrameworkTests(unittest.TestCase):
         selected = scheduler.affected(models, {registry.TOOL / "adapters/qwen3_tts/source.py"})
         self.assertEqual({m.id for m in selected}, {"qwen3_tts", "qwen3_tts_17b"})
         plans = scheduler.test_commands(models, selected)
-        self.assertEqual(len(plans), 1)
-        self.assertIn("test_qwen3_tts", plans[0][1])
-        self.assertIn("test_pipeline", plans[0][1])
-        self.assertNotIn("test_teleocr", plans[0][1])
+        modules = [arg for _, cmd in plans for arg in cmd]
+        self.assertEqual(modules.count("test_qwen3_tts"), 1)
+        self.assertIn("test_pipeline", modules)
+        self.assertNotIn("test_teleocr", modules)
         for file in ("core/cache.py", "components/tokenizer.py", "unclassified.py"):
             self.assertEqual(scheduler.affected(models, {registry.TOOL / file}), models)
         self.assertEqual(scheduler.test_commands(models, []), [])
@@ -130,6 +130,30 @@ class FrameworkTests(unittest.TestCase):
                                        "--workspace", str(self.root)]))
         runner.assert_not_called()
         self.assertFalse(list(self.root.iterdir()))
+
+    def test_a_shared_file_selects_different_pinned_interpreters(self):
+        models = list(registry.registered())
+        selected = scheduler.affected(models, {registry.TOOL / "adapters/pinned.py"})
+        commands = scheduler.test_commands(models, selected, self.root)
+        def interpreters(module):
+            return [Path(cmd[0]).relative_to(self.root).as_posix() for _, cmd in commands if module in cmd]
+        self.assertEqual(interpreters("test_chronos2_wrapper"), ["chronos2/.venv/bin/python"])
+        self.assertEqual(interpreters("test_jev27b_merge"), ["jev27b/.venv/bin/python"])
+        self.assertEqual(interpreters("test_jev27b_backbone"), ["upstream-jev27b/coreai-models/.venv/bin/python"])
+        with patch("subprocess.run") as run, contextlib.redirect_stdout(io.StringIO()), self.assertRaises(PipelineError):
+            scheduler.run_tests(models, selected, False, self.root)
+        run.assert_not_called()
+
+    def test_skipped_and_empty_test_runs_return_nonzero(self):
+        worker = self.root / "test_sample.py"
+        command = [sys.executable, "-B", "-m", "Tools.Conversion.core.suite", "test_sample"]
+        for code, outcome in (("raise unittest.SkipTest('missing converter')", 1),
+                              ("class Suite(unittest.TestCase):\n    @unittest.skip('missing converter')\n    def test_record(self): pass", 1),
+                              ("", 1), ("class Suite(unittest.TestCase):\n    def test_record(self): pass", 0)):
+            worker.write_text("import unittest\n" + code)
+            result = subprocess.run(command, cwd=self.root, capture_output=True,
+                                    env=dict(os.environ, PYTHONPATH=str(registry.ROOT)))
+            self.assertEqual(result.returncode, outcome, result.stderr)
 
     def test_a_draft_is_exclusive_and_has_no_source_identity_or_quality_claim(self):
         original = registry.lookup("qwen3_tts")

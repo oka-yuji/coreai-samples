@@ -1,5 +1,5 @@
 from ...storage import PipelineError, directory_lock, read_json, write_json
-from ...core.registry import Family
+from ...core.registry import Family, TestEnvironment
 
 
 def setup(workspace, recipe, snapshot, lock):
@@ -48,4 +48,11 @@ def setup(workspace, recipe, snapshot, lock):
         print(f"Local bindings: {bindings}")
 
 
-FAMILY = Family(("jev27b",), ("test_jev27b*.py",), setup=setup)
+FAMILY = Family(
+    ("jev27b",), ("test_jev27b*.py",), setup=setup, test_python="jev27b/.venv/bin/python",
+    additional_tests=(TestEnvironment(
+        "upstream-jev27b/coreai-models/.venv/bin/python",
+        ("test_jev27b_backbone.py", "test_jev27b_last_token.py", "test_jev27b_variant.py"),
+        dedicated=True,
+    ),),
+)

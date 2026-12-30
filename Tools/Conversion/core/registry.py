@@ -23,6 +23,7 @@ class Setup(Protocol):
 class TestEnvironment:
     python: str
     tests: tuple[str, ...]
+    dedicated: bool = False
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,7 @@ class Family:
     shared_lock: bool = False
     nested_setup: bool = False
     parameters: tuple[str, ...] = ()
+    test_python: str | None = None
     additional_tests: tuple[TestEnvironment, ...] = ()
 
 

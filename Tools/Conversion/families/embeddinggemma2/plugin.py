@@ -36,4 +36,5 @@ def setup(workspace, recipe, snapshot, lock):
         print(f"Local bindings: {bindings}")
 
 
-FAMILY = Family(("embeddinggemma2",), ("test_embedding*.py",), setup=setup)
+FAMILY = Family(("embeddinggemma2",), ("test_embedding*.py",), setup=setup,
+                test_python="embeddinggemma2/.venv/bin/python")

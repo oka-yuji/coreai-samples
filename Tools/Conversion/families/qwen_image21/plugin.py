@@ -9,4 +9,5 @@ def check_pack(pack):
         generate(pack, check=True)
 
 
-FAMILY = Family(("qwen_image21",), ("test_image*.py",), setup=setup, shared_lock=True, check_pack=check_pack)
+FAMILY = Family(("qwen_image21",), ("test_image*.py",), setup=setup, shared_lock=True, check_pack=check_pack,
+                test_python="qwen_image21/.venv/bin/python")

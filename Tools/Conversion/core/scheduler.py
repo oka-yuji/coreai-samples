@@ -89,11 +89,17 @@ def test_commands(models, selected, workspace=ROOT / ".local/conversion"):
         for path in sorted(files):
             groups.setdefault((str(python), path.parent), set()).add(path.stem)
 
-    add(sys.executable, shared.union(*(primary_tests(m) for m in selected)))
+    add(sys.executable, shared)
     for model in selected:
+        primary = primary_tests(model)
         for env in model.plugin.additional_tests:
-            add(workspace / env.python, matched_tests(env.tests))
-    return [(directory, [python, "-B", "-m", "unittest", "-v", *sorted(modules)])
+            files = matched_tests(env.tests)
+            if env.dedicated:
+                primary -= files
+            add(workspace / env.python, files)
+        python = model.plugin.test_python
+        add(workspace / python if python else sys.executable, primary)
+    return [(directory, [python, "-B", "-m", "Tools.Conversion.core.suite", *sorted(modules)])
             for (python, directory), modules in groups.items()]
 
 
@@ -102,14 +108,14 @@ def run_tests(models, selected, dry_run, workspace):
     print("Affected models:", ", ".join(m.id for m in selected) or "none", flush=True)
     if not dry_run:
         for _, command in commands:
-            if not os.access(command[0], os.X_OK):
+            if not Path(command[0]).is_file() or not os.access(command[0], os.X_OK):
                 raise PipelineError(f"Missing test interpreter: {command[0]}. Prepare the pinned environment first.")
     for directory, command in commands:
         if dry_run:
             print(directory.relative_to(ROOT), *command)
             continue
         environment = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
-        if command[0] == sys.executable:
+        if not any(name.startswith("export_") for name in command[4:]):
             subprocess.run(command, cwd=directory, env=environment, check=True)
         else:
             with directory_lock(default_lock(), {"operation": "conversion-tests", "suite": command[-1]}):

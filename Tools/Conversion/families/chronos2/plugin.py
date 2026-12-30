@@ -13,4 +13,5 @@ def setup(workspace, recipe, snapshot, lock):
     return prepare(workspace, recipe, snapshot, lock)
 
 
-FAMILY = Family(("chronos2",), ("test_chronos2*.py",), setup=setup, check_workspace=reject_links)
+FAMILY = Family(("chronos2",), ("test_chronos2*.py",), setup=setup, check_workspace=reject_links,
+                test_python="chronos2/.venv/bin/python")

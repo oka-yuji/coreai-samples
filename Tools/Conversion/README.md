@@ -108,13 +108,16 @@ python3 -m Tools.Conversion test --affected --base origin/main
 
 Validation checks registered packs, pinned identities, recipe graph structure,
 repository inputs, test discovery and generated files without loading weights.
-Use the matching environments for numerical tests. Test selection includes
-shared tests and both sizes of a shared adapter. Unknown or shared changes
-select the full suite. A skipped suite needs its own environment.
-For Gemma 4, use the reference Python to run `test --model gemma4_31b`. It also
-selects the export suite in the workspace's pinned upstream interpreter. Use
-`--workspace` for a nondefault location. A missing interpreter stops execution.
-Use `--dry-run` to see the required interpreters and modules before running.
+Test selection includes shared tests, both sizes of a shared adapter and the
+families that import a changed helper. Unknown or shared changes select the full
+suite. The CLI runs shared tests in its own Python and dispatches numerical tests
+to family environments under `--workspace` (default `.local/conversion`). JEV uses
+separate reference and converter environments. Gemma 4 runs the layer checks
+in both and runs export tests in the converter. The two image profiles share
+their pinned base environment, as do the two Qwen3-TTS sizes.
+Use `--dry-run` to see the exact interpreters and modules. Missing interpreters
+stop the batch before any tests run. Empty or skipped suites return nonzero.
+The lower-level unittest discovery command still reports conditional skips.
 
 For Qwen3-TTS, edit the 0.6B stages and the family generator, then use
 `python3 -m Tools.Conversion.families.qwen3_tts.plugin --write` to update 1.7B.
