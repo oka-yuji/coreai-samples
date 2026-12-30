@@ -8,6 +8,7 @@ import re
 import shutil
 from string import Template
 
+from .core.cache import dependencies
 from .storage import PipelineError, contained, file_hash, read_json
 
 
@@ -31,6 +32,11 @@ def strings(value, label, *, nonempty=False):
         raise PipelineError(f"{label} must be a {'nonempty ' if nonempty else ''}list")
     if any(not isinstance(v, str) or not v for v in value):
         raise PipelineError(f"{label} must contain nonempty strings")
+
+
+def identifiers(value):
+    return {match["named"] or match["braced"] for match in Template.pattern.finditer(value)
+            if match["named"] or match["braced"]}
 
 
 def expand(value, variables):
@@ -138,7 +144,7 @@ def load_recipe(path, bindings, repo):
                         "out": "/stage/output", "scratch": "/stage/scratch"}
         expand(stage, placeholders)
         for pattern in stage["inputs"]:
-            if any(v in Template(pattern).get_identifiers() for v in [*seen, "out", "scratch"]):
+            if identifiers(pattern) & (seen | {"out", "scratch"}):
                 raise PipelineError("inputs are source files; declare stage artifacts through depends")
         seen.add(name)
         steps.append({**stage, "depends": dependencies, "checks": checks,
@@ -204,6 +210,7 @@ def preflight(recipe):
     variables = recipe["variables"]
     environment = runtime_environment(recipe)
     for stage in recipe["steps"]:
+        dependencies(stage, variables)
         paths = source_paths(stage, variables)
         for path in paths:
             inspect_source(path)

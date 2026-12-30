@@ -71,3 +71,16 @@ class ConversionDependencies(unittest.TestCase):
                          "Path(sys.argv[1], 'value').write_text(str(m.VALUE))")
         self.assertEqual(execute(), ("executed", "3"))
         self.assertEqual(execute(), ("executed", "3"))
+
+    def test_a_late_missing_module_is_rejected_before_the_first_worker_starts(self):
+        script = self.code / "first.py"
+        script.write_text("from pathlib import Path\nPath('result').write_text('done')")
+        first = {"id": "first", "role": "prepare", "command": [sys.executable, str(script)],
+                 "inputs": [str(script)], "outputs": ["result"]}
+        second = dict(first, id="second", command=[sys.executable, "-m", "Tools.Conversion.adapters.missing"],
+                      depends=["first"], cwd="$repo")
+        path = self.root / "broken.json"
+        path.write_text(json.dumps({"version": 1, "name": "broken", "steps": [first, second]}))
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "missing"):
+            runner.run(load_recipe(path, {}, self.root), self.root / "cache")
+        self.assertFalse((self.root / "cache").exists())
