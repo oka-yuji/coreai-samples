@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "qwen_image21",
+  "family": "qwen_image21",
+  "task": "image",
+  "layout": "legacy",
+  "default": "fp32",
+  "guides": [
+    "29",
+    "17"
+  ],
+  "report": "qwen-image21",
+  "legacy_default": "fp16_safe",
+  "variants": [
+    {
+      "id": "fp32",
+      "file": "recipe.json",
+      "precision": "fp32"
+    }
+  ]
+}

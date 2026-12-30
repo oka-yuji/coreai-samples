@@ -131,16 +131,12 @@ def recipe(candidate, *, export_only=False, reviewed=False, owner_review=False):
             "steps": steps}
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-    root = Path(__file__).parents[2] / "recipes"
-    target = root / "qwen_image21_mobile"
-    if not args.check:
+def generate(target, *, check):
+    root = target.parent
+    if not check:
         target.mkdir(exist_ok=True)
     for name in ("model.json", "pyproject.toml", "uv.lock"):
-        if args.check:
+        if check:
             if (root / "qwen_image21" / name).read_bytes() != (target / name).read_bytes():
                 raise ValueError("The copied source specification or dependency lock changed: " + name)
         else:
@@ -150,11 +146,18 @@ def main():
         for mode in modes:
             filename = "recipe" + mode + ("" if candidate == "w4" else "-" + candidate) + ".json"
             expected = recipe(candidate, export_only=mode == "-export", reviewed=mode == "-reviewed", owner_review=mode == "-owner-reviewed")
-            if args.check:
+            if check:
                 if json.loads((target / filename).read_text()) != expected:
                     raise ValueError("A generated mobile recipe is out of date: " + filename)
             else:
                 save_json(target / filename, expected)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    generate(Path(__file__).parents[2] / "recipes/qwen_image21_mobile", check=args.check)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "name": "muse_glimmer_int8",
+  "description": "Offline text export with file and tokenizer checks. Numerical comparison is a separate step.",
+  "variables": {
+    "depth": "4"
+  },
+  "python": "$python",
+  "steps": [
+    {
+      "id": "export",
+      "role": "export",
+      "command": [
+        "$python",
+        "-I",
+        "-B",
+        "$repo/Tools/MuseLab/Recipe/convert.py",
+        "$snapshot",
+        "$out/export",
+        "int8",
+        "--depth",
+        "$depth",
+        "--scratch",
+        "$scratch"
+      ],
+      "cwd": "$repo",
+      "inputs": [
+        "$recipe_dir/model.json",
+        "$repo/Tools/MuseLab/Recipe/convert.py",
+        "$repo/Tools/MuseLab/Recipe/pinned.json",
+        "$snapshot"
+      ],
+      "outputs": [
+        "export",
+        "export/files.json"
+      ],
+      "cache": false,
+      "heavy": true,
+      "timeout_s": 21600
+    }
+  ]
+}

@@ -139,7 +139,7 @@ def class_model(snapshot, layers, taps, contract):
     import coreai_models
     import torch
 
-    from ...local import check_checkout
+    from ...components.workspace import check_checkout
     from .model import Gemma4ForCausalLM
 
     check_checkout(Path(coreai_models.__file__).resolve().parents[3], contract["upstream_revision"])

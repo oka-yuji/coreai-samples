@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "chronos2",
+  "family": "chronos2",
+  "task": "forecast",
+  "layout": "legacy",
+  "default": "fp32",
+  "guides": [
+    "17",
+    "11"
+  ],
+  "report": "chronos2",
+  "variants": [
+    {
+      "id": "fp32",
+      "file": "recipe.json",
+      "precision": "fp32"
+    }
+  ]
+}

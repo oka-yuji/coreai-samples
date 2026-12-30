@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "id": "muse_glimmer",
+  "family": "muse_glimmer",
+  "task": "language",
+  "layout": "nested",
+  "default": "mixed",
+  "guides": [
+    "02",
+    "03",
+    "22"
+  ],
+  "variants": [
+    {
+      "id": "mixed",
+      "file": "recipe.json",
+      "precision": "mixed"
+    },
+    {
+      "id": "int8",
+      "file": "recipe-int8.json",
+      "precision": "int8",
+      "work_suffix": "-int8"
+    },
+    {
+      "id": "fp16",
+      "file": "recipe-fp16.json",
+      "precision": "fp16",
+      "work_suffix": "-fp16"
+    }
+  ]
+}

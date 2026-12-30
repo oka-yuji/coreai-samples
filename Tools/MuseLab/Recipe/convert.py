@@ -124,6 +124,7 @@ def main():
     parser.add_argument("recipe", choices=["fp16", "int8", "mixed"])
     parser.add_argument("--depth", type=int, choices=[4, 52], default=4)
     parser.add_argument("--plan", action="store_true")
+    parser.add_argument("--scratch", type=Path)
     args = parser.parse_args()
     os.umask(0o077)
     output = args.output.absolute()
@@ -131,6 +132,10 @@ def main():
     record = json.loads(PIN.read_text())
     if record["revision"] != REVISION:
         raise ValueError("Wrong revision")
+    if args.scratch is not None:
+        args.scratch = args.scratch.resolve(strict=True)
+        if args.scratch.is_relative_to(source) or args.scratch.is_relative_to(output.resolve()):
+            raise ValueError("Scratch must be separate from the snapshot and output")
     reserve(source, output)
     verify(source, record["files"])
     with chdir(output):
@@ -138,7 +143,7 @@ def main():
 
 
 def export_verified(args, output, source, record):
-    cache = output / "offline"
+    cache = (args.scratch or output) / "offline"
     repo = cache / "hub" / ("models--" + MODEL.replace("/", "--"))
     view = repo / "snapshots" / REVISION
     view.mkdir(parents=True)

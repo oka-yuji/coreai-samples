@@ -1,0 +1,191 @@
+{
+  "version": 1,
+  "id": "qwen_image21_mobile",
+  "family": "qwen_image21",
+  "task": "image",
+  "layout": "legacy",
+  "default": "w4",
+  "guides": [
+    "29",
+    "22",
+    "P11-29"
+  ],
+  "report": "qwen-image21",
+  "variants": [
+    {
+      "id": "w4",
+      "file": "recipe.json",
+      "precision": "w4"
+    },
+    {
+      "id": "export-w4",
+      "file": "recipe-export.json",
+      "precision": "w4"
+    },
+    {
+      "id": "reviewed-w4",
+      "file": "recipe-reviewed.json",
+      "precision": "w4"
+    },
+    {
+      "id": "fp16",
+      "file": "recipe-fp16.json",
+      "precision": "fp16"
+    },
+    {
+      "id": "export-fp16",
+      "file": "recipe-export-fp16.json",
+      "precision": "fp16"
+    },
+    {
+      "id": "reviewed-fp16",
+      "file": "recipe-reviewed-fp16.json",
+      "precision": "fp16"
+    },
+    {
+      "id": "bf16",
+      "file": "recipe-bf16.json",
+      "precision": "bf16"
+    },
+    {
+      "id": "export-bf16",
+      "file": "recipe-export-bf16.json",
+      "precision": "bf16"
+    },
+    {
+      "id": "reviewed-bf16",
+      "file": "recipe-reviewed-bf16.json",
+      "precision": "bf16"
+    },
+    {
+      "id": "mixed",
+      "file": "recipe-mixed.json",
+      "precision": "mixed"
+    },
+    {
+      "id": "export-mixed",
+      "file": "recipe-export-mixed.json",
+      "precision": "mixed"
+    },
+    {
+      "id": "reviewed-mixed",
+      "file": "recipe-reviewed-mixed.json",
+      "precision": "mixed"
+    },
+    {
+      "id": "w8",
+      "file": "recipe-w8.json",
+      "precision": "w8"
+    },
+    {
+      "id": "export-w8",
+      "file": "recipe-export-w8.json",
+      "precision": "w8"
+    },
+    {
+      "id": "reviewed-w8",
+      "file": "recipe-reviewed-w8.json",
+      "precision": "w8"
+    },
+    {
+      "id": "mixed-f32",
+      "file": "recipe-mixed-f32.json",
+      "precision": "mixed-f32"
+    },
+    {
+      "id": "export-mixed-f32",
+      "file": "recipe-export-mixed-f32.json",
+      "precision": "mixed-f32"
+    },
+    {
+      "id": "reviewed-mixed-f32",
+      "file": "recipe-reviewed-mixed-f32.json",
+      "precision": "mixed-f32"
+    },
+    {
+      "id": "w4-f32",
+      "file": "recipe-w4-f32.json",
+      "precision": "w4-f32"
+    },
+    {
+      "id": "export-w4-f32",
+      "file": "recipe-export-w4-f32.json",
+      "precision": "w4-f32"
+    },
+    {
+      "id": "reviewed-w4-f32",
+      "file": "recipe-reviewed-w4-f32.json",
+      "precision": "w4-f32"
+    },
+    {
+      "id": "w4-blocks20-21-f32",
+      "file": "recipe-w4-blocks20-21-f32.json",
+      "precision": "w4-blocks20-21-f32"
+    },
+    {
+      "id": "export-w4-blocks20-21-f32",
+      "file": "recipe-export-w4-blocks20-21-f32.json",
+      "precision": "w4-blocks20-21-f32"
+    },
+    {
+      "id": "reviewed-w4-blocks20-21-f32",
+      "file": "recipe-reviewed-w4-blocks20-21-f32.json",
+      "precision": "w4-blocks20-21-f32"
+    },
+    {
+      "id": "w4-blocks16-23-f32",
+      "file": "recipe-w4-blocks16-23-f32.json",
+      "precision": "w4-blocks16-23-f32"
+    },
+    {
+      "id": "export-w4-blocks16-23-f32",
+      "file": "recipe-export-w4-blocks16-23-f32.json",
+      "precision": "w4-blocks16-23-f32"
+    },
+    {
+      "id": "reviewed-w4-blocks16-23-f32",
+      "file": "recipe-reviewed-w4-blocks16-23-f32.json",
+      "precision": "w4-blocks16-23-f32"
+    },
+    {
+      "id": "w4-dit-g16-blocks16-23-f32",
+      "file": "recipe-w4-dit-g16-blocks16-23-f32.json",
+      "precision": "w4-dit-g16-blocks16-23-f32"
+    },
+    {
+      "id": "export-w4-dit-g16-blocks16-23-f32",
+      "file": "recipe-export-w4-dit-g16-blocks16-23-f32.json",
+      "precision": "w4-dit-g16-blocks16-23-f32"
+    },
+    {
+      "id": "reviewed-w4-dit-g16-blocks16-23-f32",
+      "file": "recipe-reviewed-w4-dit-g16-blocks16-23-f32.json",
+      "precision": "w4-dit-g16-blocks16-23-f32"
+    },
+    {
+      "id": "owner-reviewed-w4-dit-g16-blocks16-23-f32",
+      "file": "recipe-owner-reviewed-w4-dit-g16-blocks16-23-f32.json",
+      "precision": "w4-dit-g16-blocks16-23-f32"
+    },
+    {
+      "id": "w4-dit-g16-native-complex-blocks16-23-f32",
+      "file": "recipe-w4-dit-g16-native-complex-blocks16-23-f32.json",
+      "precision": "w4-dit-g16-native-complex-blocks16-23-f32"
+    },
+    {
+      "id": "export-w4-dit-g16-native-complex-blocks16-23-f32",
+      "file": "recipe-export-w4-dit-g16-native-complex-blocks16-23-f32.json",
+      "precision": "w4-dit-g16-native-complex-blocks16-23-f32"
+    },
+    {
+      "id": "reviewed-w4-dit-g16-native-complex-blocks16-23-f32",
+      "file": "recipe-reviewed-w4-dit-g16-native-complex-blocks16-23-f32.json",
+      "precision": "w4-dit-g16-native-complex-blocks16-23-f32"
+    },
+    {
+      "id": "owner-reviewed-w4-dit-g16-native-complex-blocks16-23-f32",
+      "file": "recipe-owner-reviewed-w4-dit-g16-native-complex-blocks16-23-f32.json",
+      "precision": "w4-dit-g16-native-complex-blocks16-23-f32"
+    }
+  ]
+}

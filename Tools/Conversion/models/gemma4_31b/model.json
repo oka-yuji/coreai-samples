@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "gemma4_31b",
+  "family": "gemma4",
+  "task": "language",
+  "layout": "legacy",
+  "default": "reference",
+  "guides": [
+    "02",
+    "03",
+    "11"
+  ],
+  "legacy_default": "fp16_safe",
+  "variants": [
+    {
+      "id": "reference",
+      "file": "recipe.json",
+      "precision": "bf16+fp32+fp16"
+    },
+    {
+      "id": "fp16",
+      "file": "recipe-fp16.json",
+      "precision": "fp16",
+      "work_suffix": "-fp16"
+    },
+    {
+      "id": "8bit",
+      "file": "recipe-8bit.json",
+      "precision": "8bit",
+      "work_suffix": "-8bit"
+    }
+  ]
+}

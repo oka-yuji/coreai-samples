@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "voxcpm2",
+  "family": "voxcpm2",
+  "task": "speech",
+  "layout": "legacy",
+  "default": "components",
+  "guides": [
+    "28",
+    "17"
+  ],
+  "report": "voxcpm2",
+  "legacy_default": "fp16_safe",
+  "variants": [
+    {
+      "id": "components",
+      "file": "recipe.json",
+      "precision": "fp32+fp16"
+    }
+  ]
+}

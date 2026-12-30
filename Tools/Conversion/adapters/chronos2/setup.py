@@ -60,7 +60,7 @@ def check_setup(recipe, stamp):
 
 
 def setup(workspace, recipe, snapshot, lock=None):
-    from ...local import command, default_lock, default_snapshot
+    from ...components.workspace import command, default_lock, default_snapshot
 
     workspace = reject_links(workspace)
     recipe = reject_links(recipe)

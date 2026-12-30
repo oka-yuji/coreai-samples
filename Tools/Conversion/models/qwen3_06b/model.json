@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "qwen3_06b",
+  "family": "qwen3",
+  "task": "language",
+  "layout": "legacy",
+  "default": "fp16",
+  "guides": [
+    "02",
+    "03",
+    "11"
+  ],
+  "legacy_default": "fp16_safe",
+  "variants": [
+    {
+      "id": "fp16",
+      "file": "recipe.json",
+      "precision": "fp16"
+    }
+  ]
+}
