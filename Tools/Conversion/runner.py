@@ -14,6 +14,7 @@ import subprocess
 import time
 import uuid
 
+from .core.cache import dependencies, engine_identity
 from .recipe import executable_path, expand, preflight, runtime_environment, source_paths
 from .storage import (
     PipelineError, ProcessCleanupError, blocked_signals, check_results, cleanup_failure, contained, digest, directory_lock, file_hash,
@@ -45,8 +46,10 @@ def host_identity(recipe, environment):
     return result
 
 
-def inventory(stage, variables):
-    return {str(path): tree_hash(path) for path in source_paths(stage, variables)}
+def inventory(stage, variables, code=None):
+    code = code or dependencies(stage, variables)
+    sources = set(source_paths(stage, variables)) | code.files
+    return {str(path): tree_hash(path) for path in sorted(sources)}
 
 
 def outputs(stage, root):
@@ -261,7 +264,7 @@ def run_locked(recipe, work, *, refresh):
     host_started = time.perf_counter()
     host = host_identity(recipe, environment)
     host_s = time.perf_counter() - host_started
-    engine = {p.name: file_hash(p) for p in sorted(Path(__file__).parent.glob("*.py"))}
+    engine = engine_identity(Path(__file__).parent)
     identifier = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
     run_dir = work / "runs" / identifier
     run_dir.mkdir(parents=True)
@@ -276,7 +279,10 @@ def run_locked(recipe, work, *, refresh):
         for stage in recipe["steps"]:
             label = stage["id"]
             stage_started = time.perf_counter()
-            source = inventory(stage, bindings)
+            code = dependencies(stage, bindings)
+            if not code.complete:
+                stage = {**stage, "cache": False}
+            source = inventory(stage, bindings, code)
             dependency_data = {
                 d: {"key": manifests[d]["key"], "outputs": manifests[d]["outputs"]}
                 for d in stage["depends"]
@@ -324,7 +330,7 @@ def run_locked(recipe, work, *, refresh):
                     check_results(artifacts, stage["checks"])
                     artifact_inventory = outputs(stage, artifacts)
                     if (inventory(stage, bindings) != source or host_identity(recipe, environment) != host
-                            or file_hash(executable) != executable_hash):
+                            or file_hash(executable) != executable_hash or engine_identity(Path(__file__).parent) != engine):
                         raise PipelineError("Inputs or toolchain changed during execution; result not cached")
                     for dependency in stage["depends"]:
                         if outputs(next(s for s in recipe["steps"] if s["id"] == dependency),

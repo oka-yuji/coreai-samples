@@ -1,5 +1,4 @@
 import argparse
-import importlib
 import importlib.metadata
 from pathlib import Path
 import platform
@@ -13,8 +12,6 @@ from .artifacts import load_contract, read_artifact, reject_links, require_equal
 
 
 ROOT = Path(__file__).resolve().parents[4]
-IMPORTS = ("chronos", "coreai.runtime", "coreai_torch", "numpy", "torch", "torchao", "transformers",
-           "huggingface_hub", "safetensors")
 
 
 def environment_inputs(recipe):
@@ -115,8 +112,15 @@ def main():
     parser.add_argument("--recipe", type=Path, required=True)
     args = parser.parse_args()
     environment = installed_environment(args.recipe)
-    for module in IMPORTS:
-        importlib.import_module(module)
+    import chronos
+    import coreai.runtime
+    import coreai_torch
+    import numpy
+    import torch
+    import torchao
+    import transformers
+    import huggingface_hub
+    import safetensors
     write_new(args.probe, environment)
 
 
