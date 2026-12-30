@@ -1,14 +1,25 @@
 import argparse
+import ast
 import json
 from pathlib import Path
 import shutil
 
 from .fixtures import save_json
 from .mobile_acceptance import OWNER_IDENTICAL_REVIEW, OWNER_REVIEW
-from .mobile_artifacts import CONVERTER_FILES
 from .mobile_profile import CANDIDATES, NATIVE_COMPLEX_CANDIDATE, comparison_candidate
 
 
+def converter_files():
+    module = Path(__file__).with_name("mobile_artifacts.py")
+    for node in ast.parse(module.read_bytes()).body:
+        if isinstance(node, ast.Assign) and any(isinstance(n, ast.Name) and n.id == "CONVERTER_FILES" for n in node.targets):
+            files = ast.literal_eval(node.value)
+            if isinstance(files, tuple) and files and all(isinstance(v, str) and Path(v).name == v for v in files):
+                return files
+    raise ValueError("Expected a literal converter file inventory")
+
+
+CONVERTER_FILES = converter_files()
 OWNER_METHODS = {"w4-dit-g16-blocks16-23-f32": OWNER_REVIEW, NATIVE_COMPLEX_CANDIDATE: OWNER_IDENTICAL_REVIEW}
 
 

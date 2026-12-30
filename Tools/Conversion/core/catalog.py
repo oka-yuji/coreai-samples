@@ -27,6 +27,7 @@ def describe(model):
         "contract_sha256": file_hash(model.pack / "model.json")["sha256"],
         "environment": [p.relative_to(ROOT).as_posix() for p in sorted(model.pack.glob("*.lock"))],
         "tests": [p.relative_to(ROOT).as_posix() for p in sorted(tests(model))],
+        "additional_tests": [{"python": e.python, "patterns": list(e.tests)} for e in model.plugin.additional_tests],
         "adapters": [p.relative_to(ROOT).as_posix() for p in locations(model)],
         "report": f"docs/model-reports/records/{model.report}.json" if model.report else None,
         "variants": variants,

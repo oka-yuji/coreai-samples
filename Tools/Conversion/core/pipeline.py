@@ -2,11 +2,10 @@ from dataclasses import dataclass
 import glob
 from pathlib import Path
 import re
-from string import Template
 
 from .cache import dependencies
 from .registry import Model, ROOT, Variant, regular
-from ..recipe import expand, load_recipe
+from ..recipe import expand, identifiers, load_recipe
 from ..storage import PipelineError, read_json
 
 
@@ -32,7 +31,7 @@ class Workflow:
 
 def names(value):
     if isinstance(value, str):
-        yield from Template(value).get_identifiers()
+        yield from identifiers(value)
     elif isinstance(value, dict):
         for child in value.values():
             yield from names(child)
@@ -111,7 +110,7 @@ def bind(workflow, workspace, lock, file, overrides):
         raise PipelineError("Bindings must be a JSON object")
     data = read_json(workflow.path)
     required = set(external_variables(data))
-    fixed = set(data.get("variables", {})) - required
+    fixed = set(data.get("variables", {})) - required - set(model.plugin.parameters)
     if overwritten := bindings.keys() & fixed:
         raise PipelineError(f"Bindings replace recipe constants: {sorted(overwritten)}")
     for key, value in overrides.items():

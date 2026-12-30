@@ -106,6 +106,31 @@ class FrameworkTests(unittest.TestCase):
             self.assertEqual(scheduler.affected(models, {registry.TOOL / file}), models)
         self.assertEqual(scheduler.test_commands(models, []), [])
 
+    def test_shared_pin_and_converter_changes_select_the_dependent_suites(self):
+        models = list(registry.registered())
+        selected = scheduler.affected(models, {registry.TOOL / "adapters/pinned.py"})
+        self.assertLessEqual({"qwen3_06b", "chronos2", "embeddinggemma2", "gemma4_31b", "jev27b"},
+                             {m.id for m in selected})
+        commands = scheduler.test_commands(models, [registry.lookup("gemma4_31b")])
+        exports = [cmd for _, cmd in commands if "export_gemma4_31b_model" in cmd]
+        self.assertEqual(len(exports), 1)
+        self.assertTrue(exports[0][0].endswith("upstream-gemma4-31b/coreai-models/.venv/bin/python"))
+        self.assertIn("test_gemma4_31b_layers", exports[0])
+        self.assertLessEqual({p.stem for p in (registry.TOOL / "tests").glob("export_*.py")}, set(exports[0]))
+
+    def test_registered_alternate_inputs_still_match_the_explicit_recipe(self):
+        values = dict(snapshot="/example/snapshot", upstream="/example/exporter",
+                      fixture="/different/inputs.json", criteria="/different/gates.json")
+        model = registry.lookup("qwen3_06b")
+        workflow = Workflow(model, model.select())
+        resolved = bind(workflow, self.root, self.root / "lock", None, values)
+        self.assertEqual(resolved, load_recipe(workflow.path, values, registry.ROOT))
+        with self.assertRaisesRegex(PipelineError, "separate bindings"), patch.object(cli, "run") as runner:
+            cli.dispatch(cli.arguments(["setup", "--model", "jev27b", "--variant", "last-token",
+                                       "--workspace", str(self.root)]))
+        runner.assert_not_called()
+        self.assertFalse(list(self.root.iterdir()))
+
     def test_a_draft_is_exclusive_and_has_no_source_identity_or_quality_claim(self):
         original = registry.lookup("qwen3_tts")
         target = initialize(original, "new_tts", directory=self.root)
@@ -120,6 +145,26 @@ class FrameworkTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             initialize(original, "new_tts", directory=self.root)
         self.assertEqual(read_json(target / "model.draft.json"), draft)
+
+    def test_validate_does_not_require_the_converter_or_numpy(self):
+        python = "/usr/bin/python3" if sys.platform == "darwin" else sys.executable
+        subprocess.run([python, "-B", "-S", "-m", "Tools.Conversion", "validate"], cwd=registry.ROOT,
+                       stdout=subprocess.PIPE, check=True, env={k: v for k, v in os.environ.items() if k != "PYTHONPATH"})
+
+    def test_pack_sources_and_synthetic_fixtures_survive_a_git_checkout_without_weights(self):
+        tool = self.root / "Tools/Conversion"
+        pack = tool / "models/example/recipes"
+        (pack / "fixtures").mkdir(parents=True)
+        shutil.copyfile(registry.ROOT / ".gitignore", self.root / ".gitignore")
+        shutil.copyfile(registry.TOOL / ".gitignore", tool / ".gitignore")
+        for file in ["worker.py", "fixtures/tokens.json", "weights.safetensors", "fixtures/weights.safetensors"]:
+            (pack / file).write_text("synthetic")
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        names = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard"],
+                                        cwd=self.root, text=True).splitlines()
+        self.assertIn("Tools/Conversion/models/example/recipes/worker.py", names)
+        self.assertIn("Tools/Conversion/models/example/recipes/fixtures/tokens.json", names)
+        self.assertFalse(any("weights" in name for name in names))
 
     def test_synthetic_model_joins_the_cli_without_an_engine_edit(self):
         package = self.root / "Tools/Conversion"

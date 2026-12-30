@@ -23,4 +23,5 @@ def setup(workspace, recipe, snapshot, lock):
         print(f"Local bindings: {bindings}")
 
 
-FAMILY = Family(("pinned.py", "export_llm.py", "reference_llm.py", "verify_llm.py"), ("test_adapters.py",), setup=setup)
+FAMILY = Family(("pinned.py", "export_llm.py", "reference_llm.py", "verify_llm.py"), ("test_adapters.py",), setup=setup,
+                parameters=("fixture", "criteria"))

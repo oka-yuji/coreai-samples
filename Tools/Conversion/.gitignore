@@ -12,3 +12,6 @@ models/**
 !models/*/recipes/*.yaml
 !models/*/tests/
 !models/*/tests/test_*.py
+!models/*/recipes/*.py
+!models/*/recipes/fixtures/
+!models/*/recipes/fixtures/*.json

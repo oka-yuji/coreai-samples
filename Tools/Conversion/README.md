@@ -7,7 +7,8 @@ maintenance tool. The sample app has no Python dependency.
 ## Find a workflow
 
 Run from the repository root with Python 3.11 or newer. These commands need no
-model weights, network access or converter packages.
+model weights, network access or converter packages. The catalog validation
+used by `check.sh` also works with Apple's Python 3.9.
 
 ~~~sh
 python3 -m Tools.Conversion list
@@ -49,7 +50,8 @@ python3 -m Tools.Conversion plan --model gemma4_31b --variant 8bit \
 
 The framework accepts local bindings and explicit parameters such as JEV's
 `--set verify=/path/to/coreai-verify`. Preserve the separate last-token bindings
-and output directory. The Qwen Image mobile workflows deliberately share one
+and output directory. The last-token variant requires the manual inputs from
+[the JEV recipe](recipes/jev27b/README.md) after the default setup. The Qwen Image mobile workflows deliberately share one
 working directory so identical predecessor stages can be reused. The Muse
 Glimmer [export](models/muse_glimmer/recipes/README.md) uses its own isolated
 Python, a temporary offline cache and no stage reuse. Compare its outputs separately.
@@ -109,6 +111,10 @@ repository inputs, test discovery and generated files without loading weights.
 Use the matching environments for numerical tests. Test selection includes
 shared tests and both sizes of a shared adapter. Unknown or shared changes
 select the full suite. A skipped suite needs its own environment.
+For Gemma 4, use the reference Python to run `test --model gemma4_31b`. It also
+selects the export suite in the workspace's pinned upstream interpreter. Use
+`--workspace` for a nondefault location. A missing interpreter stops execution.
+Use `--dry-run` to see the required interpreters and modules before running.
 
 For Qwen3-TTS, edit the 0.6B stages and the family generator, then use
 `python3 -m Tools.Conversion.families.qwen3_tts.plugin --write` to update 1.7B.

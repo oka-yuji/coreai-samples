@@ -4,7 +4,9 @@ import subprocess
 import sys
 
 from .registry import ROOT, TOOL, regular
-from ..storage import PipelineError
+from .cache import dependencies
+from ..components.workspace import default_lock
+from ..storage import PipelineError, directory_lock
 
 
 def locations(model):
@@ -15,18 +17,28 @@ def locations(model):
         yield path
 
 
-def tests(model):
+def matched_tests(patterns):
     result = set()
-    for pattern in model.plugin.tests:
+    for pattern in patterns:
         directory = ROOT if pattern.startswith("Tools/") else TOOL / "tests"
         matches = set(directory.glob(pattern))
         if not matches:
-            raise PipelineError(f"No tests for {model.id}: {pattern}")
+            raise PipelineError(f"No tests for pattern: {pattern}")
         result.update(matches)
+    return {regular(p) for p in result}
+
+
+def primary_tests(model):
+    result = matched_tests(model.plugin.tests)
     result.update((TOOL / "models" / model.id / "tests").glob("test_*.py"))
     if not result:
         raise PipelineError(f"No test suite: {model.id}")
     return {regular(p) for p in result}
+
+
+def tests(model):
+    suites = model.plugin.additional_tests
+    return primary_tests(model).union(*(matched_tests(env.tests) for env in suites))
 
 
 def changed(base):
@@ -52,28 +64,53 @@ def affected(models, paths):
         if not matches:
             return models
         selected.update(matches)
+    if any(path.is_relative_to(TOOL / "adapters") for path in paths):
+        for model in models:
+            if model.id in selected:
+                continue
+            for root in locations(model):
+                modules = [root] if root.is_file() else root.rglob("*.py")
+                for module in modules:
+                    refs = dependencies({"command": [str(module)]}, {"repo": str(ROOT)})
+                    if not refs.complete or refs.files.intersection(paths):
+                        selected.add(model.id)
+                        break
     return [m for m in models if m.id in selected]
 
 
-def test_commands(models, selected):
+def test_commands(models, selected, workspace=ROOT / ".local/conversion"):
     if not selected:
         return []
     covered = set().union(*(tests(m) for m in models))
     shared = set((TOOL / "tests").glob("test_*.py")) - covered
-    files = shared.union(*(tests(m) for m in selected))
     groups = {}
-    for path in sorted(files):
-        groups.setdefault(path.parent, []).append(path.stem)
-    return [(directory, [sys.executable, "-B", "-m", "unittest", "-v", *modules])
-            for directory, modules in groups.items()]
+
+    def add(python, files):
+        for path in sorted(files):
+            groups.setdefault((str(python), path.parent), set()).add(path.stem)
+
+    add(sys.executable, shared.union(*(primary_tests(m) for m in selected)))
+    for model in selected:
+        for env in model.plugin.additional_tests:
+            add(workspace / env.python, matched_tests(env.tests))
+    return [(directory, [python, "-B", "-m", "unittest", "-v", *sorted(modules)])
+            for (python, directory), modules in groups.items()]
 
 
-def run_tests(models, selected, dry_run):
-    commands = test_commands(models, selected)
+def run_tests(models, selected, dry_run, workspace):
+    commands = test_commands(models, selected, workspace.expanduser().resolve())
     print("Affected models:", ", ".join(m.id for m in selected) or "none", flush=True)
+    if not dry_run:
+        for _, command in commands:
+            if not os.access(command[0], os.X_OK):
+                raise PipelineError(f"Missing test interpreter: {command[0]}. Prepare the pinned environment first.")
     for directory, command in commands:
         if dry_run:
-            print(directory.relative_to(ROOT), *command[1:])
-        else:
-            environment = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
+            print(directory.relative_to(ROOT), *command)
+            continue
+        environment = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
+        if command[0] == sys.executable:
             subprocess.run(command, cwd=directory, env=environment, check=True)
+        else:
+            with directory_lock(default_lock(), {"operation": "conversion-tests", "suite": command[-1]}):
+                subprocess.run(command, cwd=directory, env=environment, check=True)

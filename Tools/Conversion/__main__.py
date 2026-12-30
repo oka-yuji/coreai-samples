@@ -48,6 +48,7 @@ def arguments(argv):
     group = tests.add_mutually_exclusive_group()
     group.add_argument("--model")
     group.add_argument("--affected", action="store_true")
+    tests.add_argument("--workspace", type=Path, default=ROOT / ".local/conversion")
     tests.add_argument("--base", default="origin/main")
     tests.add_argument("--dry-run", action="store_true")
     setup = commands.add_parser("setup", help="Prepare a managed local environment")
@@ -139,7 +140,7 @@ def dispatch(args):
             selected = scheduler.affected(models, scheduler.changed(args.base))
         else:
             selected = models
-        return scheduler.run_tests(models, selected, args.dry_run)
+        return scheduler.run_tests(models, selected, args.dry_run, args.workspace)
     if args.action == "setup":
         from .local import setup
 

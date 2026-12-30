@@ -1,5 +1,10 @@
-from ...adapters.chronos2.artifacts import reject_links
 from ...core.registry import Family
+
+
+def reject_links(workspace):
+    from ...adapters.chronos2.artifacts import reject_links as check
+
+    return check(workspace)
 
 
 def setup(workspace, recipe, snapshot, lock):

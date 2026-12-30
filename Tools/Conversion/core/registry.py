@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
@@ -18,6 +20,12 @@ class Setup(Protocol):
 
 
 @dataclass(frozen=True)
+class TestEnvironment:
+    python: str
+    tests: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Family:
     adapters: tuple[str, ...]
     tests: tuple[str, ...]
@@ -27,6 +35,7 @@ class Family:
     shared_lock: bool = False
     nested_setup: bool = False
     parameters: tuple[str, ...] = ()
+    additional_tests: tuple[TestEnvironment, ...] = ()
 
 
 @dataclass(frozen=True)
