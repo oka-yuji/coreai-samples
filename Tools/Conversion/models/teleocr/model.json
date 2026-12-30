@@ -3,6 +3,7 @@
   "id": "teleocr",
   "family": "teleocr",
   "task": "ocr",
+  "setup": "managed",
   "layout": "legacy",
   "default": "fp16",
   "guides": [

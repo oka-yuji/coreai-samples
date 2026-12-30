@@ -3,6 +3,7 @@
   "id": "jev27b",
   "family": "jev27b",
   "task": "decision",
+  "setup": "managed",
   "layout": "legacy",
   "default": "int4",
   "guides": [

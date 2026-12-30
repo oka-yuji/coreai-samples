@@ -3,6 +3,7 @@
   "id": "qwen_image21_mobile",
   "family": "qwen_image21",
   "task": "image",
+  "setup": "managed",
   "layout": "legacy",
   "default": "w4",
   "guides": [

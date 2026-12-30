@@ -9,4 +9,4 @@ def check_pack(pack):
         raise PipelineError("Muse Glimmer must use the pinned offline source")
 
 
-FAMILY = Family(("Tools/MuseLab/Recipe",), ("Tools/MuseLab/Recipe/test_convert.py",), check_pack=check_pack)
+FAMILY = Family(("Tools/MuseLab/Recipe",), ("Tools/MuseLab/Recipe/test_convert.py",), check_pack=check_pack, parameters=("depth",))

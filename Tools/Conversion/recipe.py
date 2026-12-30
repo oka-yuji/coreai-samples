@@ -8,7 +8,7 @@ import re
 import shutil
 from string import Template
 
-from .storage import PipelineError, contained, read_json
+from .storage import PipelineError, contained, file_hash, read_json
 
 
 IDENTIFIER = re.compile(r"[a-zA-Z_][a-zA-Z_0-9]*\Z")
@@ -48,7 +48,10 @@ def expand(value, variables):
 
 def load_recipe(path, bindings, repo):
     path = Path(path).resolve()
+    identity = file_hash(path)
     data = read_json(path)
+    if file_hash(path) != identity:
+        raise PipelineError("Recipe changed during loading")
     keys(data, {"version", "name", "steps"}, {"variables", "environment", "python", "description"}, "recipe")
     if type(data["version"]) is not int or data["version"] != 1:
         raise PipelineError("Only recipe version 1 is supported")
@@ -145,6 +148,7 @@ def load_recipe(path, bindings, repo):
     if python and not isinstance(python, str):
         raise PipelineError("python must be an executable path")
     return {"name": data["name"], "steps": steps, "variables": resolved,
+            "definition": {"file": path.name, "sha256": identity["sha256"]},
             "environment": expand(environment, resolved), "python": python}
 
 

@@ -15,6 +15,7 @@ import time
 import uuid
 
 from .core.cache import dependencies, engine_identity
+from .core.reporting import save_report
 from .recipe import executable_path, expand, preflight, runtime_environment, source_paths
 from .storage import (
     PipelineError, ProcessCleanupError, blocked_signals, check_results, cleanup_failure, contained, digest, directory_lock, file_hash,
@@ -223,24 +224,6 @@ def cached_object(work, key):
         return None
 
 
-def save_report(path, report):
-    write_json(path, report)
-    rows = ["# Core AI pipeline run", "",
-            f"- Recipe: {report['recipe']}",
-            f"- Status: {report['status']}",
-            f"- Started: {report['started']}",
-            f"- Verification: {report['verification']}",
-            "- A completed pipeline is not a production-readiness certification.", "",
-            "| Stage | Result | Prepare/hash seconds | Execute seconds | Origin |",
-            "|---|---|---:|---:|---|"]
-    for stage in report["stages"]:
-        rows.append(f"| {stage['id']} | {stage['status']} | {stage.get('prepare_s', 0):.3f} | "
-                    f"{stage.get('execute_s', 0):.3f} | {stage.get('origin', '')} |")
-    if "error" in report:
-        rows.extend(["", "Error:", "", "    " + report["error"].replace("\n", "\n    ")])
-    path.with_suffix(".md").write_text("\n".join(rows) + "\n")
-
-
 def run(recipe, work_dir, *, lock_dir=None, refresh=False):
     preflight(recipe)
     work = Path(work_dir).resolve()
@@ -269,7 +252,8 @@ def run_locked(recipe, work, *, refresh):
     run_dir = work / "runs" / identifier
     run_dir.mkdir(parents=True)
     report_path = run_dir / "report.json"
-    report = {"version": 1, "recipe": recipe["name"], "run_id": identifier, "started": now(),
+    report = {"version": 1, "recipe": recipe["name"], "definition": recipe.get("definition"),
+              "run_id": identifier, "started": now(),
               "status": "running", "verification": "not_run", "host": host,
               "host_hash_s": host_s, "stages": []}
     bindings = dict(recipe["variables"])
@@ -300,6 +284,8 @@ def run_locked(recipe, work, *, refresh):
                           "host": host, "engine": engine, "executable": executable_hash})
             object_dir = cached_object(work, key)
             row = {"id": label, "role": stage["role"], "key": key, "status": "running"}
+            if not code.complete:
+                row["cache_disabled"] = "dynamic_import"
             report["stages"].append(row)
             save_report(report_path, report)
             with directory_lock(work / "locks" / key, {"run": identifier, "stage": label}):

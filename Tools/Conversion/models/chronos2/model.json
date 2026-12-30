@@ -3,6 +3,7 @@
   "id": "chronos2",
   "family": "chronos2",
   "task": "forecast",
+  "setup": "managed",
   "layout": "legacy",
   "default": "fp32",
   "guides": [

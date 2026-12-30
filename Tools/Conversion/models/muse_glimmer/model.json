@@ -3,6 +3,7 @@
   "id": "muse_glimmer",
   "family": "muse_glimmer",
   "task": "language",
+  "setup": "manual",
   "layout": "nested",
   "default": "mixed",
   "guides": [

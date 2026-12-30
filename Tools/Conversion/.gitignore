@@ -2,6 +2,7 @@
 models/**
 !models/*/
 !models/*/model.json
+!models/*/model.draft.json
 !models/*/README.md
 !models/*/recipes/
 !models/*/recipes/*.json

@@ -3,6 +3,7 @@
   "id": "voxcpm2",
   "family": "voxcpm2",
   "task": "speech",
+  "setup": "manual",
   "layout": "legacy",
   "default": "components",
   "guides": [

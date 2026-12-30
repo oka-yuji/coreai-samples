@@ -3,6 +3,7 @@
   "id": "magpie",
   "family": "magpie",
   "task": "speech",
+  "setup": "manual",
   "layout": "legacy",
   "default": "fp32",
   "guides": [

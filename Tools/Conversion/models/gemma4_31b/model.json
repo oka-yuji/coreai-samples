@@ -3,6 +3,7 @@
   "id": "gemma4_31b",
   "family": "gemma4",
   "task": "language",
+  "setup": "managed",
   "layout": "legacy",
   "default": "reference",
   "guides": [

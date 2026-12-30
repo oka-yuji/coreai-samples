@@ -49,7 +49,7 @@ def selection(recipe):
 
 def setup(workspace, recipe, snapshot, lock=None):
     model, _ = selection(recipe)
-    if not model.plugin.setup:
+    if model.setup != "managed":
         raise PipelineError(f"Use the pinned environment and local bindings in {model.pack}/README.md")
     return model.plugin.setup(workspace, recipe, snapshot, lock)
 

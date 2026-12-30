@@ -3,6 +3,7 @@
   "id": "qwen3_06b",
   "family": "qwen3",
   "task": "language",
+  "setup": "managed",
   "layout": "legacy",
   "default": "fp16",
   "guides": [

@@ -64,12 +64,16 @@ def digest(value):
 
 
 def write_json(path, value):
+    write_bytes(path, json.dumps(value, indent=2, sort_keys=True, allow_nan=False).encode() + b"\n")
+
+
+def write_bytes(path, data):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
     try:
         with temporary.open("xb") as handle:
-            handle.write(json.dumps(value, indent=2, sort_keys=True, allow_nan=False).encode() + b"\n")
+            handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, path)

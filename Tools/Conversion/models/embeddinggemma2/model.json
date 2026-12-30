@@ -3,6 +3,7 @@
   "id": "embeddinggemma2",
   "family": "embeddinggemma2",
   "task": "retrieval",
+  "setup": "managed",
   "layout": "legacy",
   "default": "fp16",
   "guides": [

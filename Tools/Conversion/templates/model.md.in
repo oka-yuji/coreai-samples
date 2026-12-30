@@ -1,0 +1,17 @@
+# $name
+
+This draft is based on the $source workflow. Its adapter belongs to the
+`$family` family. Confirm that the architecture and tokenizer are supported.
+
+1. Replace `model.json` here with a reviewed source contract. Use the exact
+   upstream revision and regenerate input checksums and fixtures for this model.
+2. Review every command, expected shape, numerical gate and environment pin.
+   Add the required local files and synthetic regression cases. Do not copy
+   model weights, local bindings, reports or previous quality claims.
+3. Rename the parent `model.draft.json` to `model.json` when ready.
+   Run `python3 -m Tools.Conversion catalog`, `python3 -m Tools.Conversion validate`
+   and `python3 -m Tools.Conversion test --model $name` from the repository root.
+4. Use `.local/conversion/$name.paths.json` for local bindings. Read
+   `python3 -m Tools.Conversion show --model $name` before the first plan.
+
+A successful plan does not check conversion fidelity.

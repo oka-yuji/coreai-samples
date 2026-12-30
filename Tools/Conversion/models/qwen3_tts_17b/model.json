@@ -3,6 +3,7 @@
   "id": "qwen3_tts_17b",
   "family": "qwen3_tts",
   "task": "speech",
+  "setup": "manual",
   "layout": "legacy",
   "default": "fp32",
   "guides": [

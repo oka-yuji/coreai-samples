@@ -20,6 +20,10 @@ def imports(source: bytes, package: str):
     names = set()
     complete = True
     required = set()
+    dynamic = {"import_module", "__import__", "exec_module", "run_module", "run_path"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            dynamic.update(alias.asname for alias in node.names if alias.name in dynamic and alias.asname)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             required.update(a.name for a in node.names)
@@ -33,7 +37,7 @@ def imports(source: bytes, package: str):
             name = getattr(node.func, "id", getattr(node.func, "attr", None))
             if name == "run_module" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
                 required.add(node.args[0].value)
-            elif name in {"import_module", "__import__", "exec_module", "run_module", "run_path"}:
+            elif name in dynamic:
                 complete = False
     return names | required, required, complete
 
@@ -54,12 +58,12 @@ def dependencies(stage, variables):
         path = pending.pop()
         if path in files:
             continue
-        if not path.is_file() or not path.resolve().is_relative_to(tool.resolve()):
+        if not path.is_file() or path.resolve() != path or not path.is_relative_to(tool):
             raise PipelineError(f"Unresolved conversion module: {path}")
         files.add(path)
         package = ".".join(path.parent.relative_to(root).parts)
         for parent in path.parents:
-            if parent == root:
+            if parent == tool.parent:
                 break
             init = parent / "__init__.py"
             if init.is_file():
