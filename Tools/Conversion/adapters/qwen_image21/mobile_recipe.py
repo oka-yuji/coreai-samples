@@ -38,7 +38,7 @@ def recipe(candidate, *, export_only=False, reviewed=False, owner_review=False):
             "command": ["$python", "-m", "Tools.Conversion.adapters.qwen_image21.mobile_convert", "export",
                         "--snapshot", "$snapshot", "--profile", "$profile/profile.json", "--dependency-lock", "$recipe_dir/uv.lock",
                         "--kind", kind, "--output", "$out"],
-            "inputs": [*source_inputs, f"$snapshot/{group}", "$snapshot/processor", "$snapshot/scheduler",
+            "inputs": [*source_inputs, prefix + "fixtures.py", f"$snapshot/{group}", "$snapshot/processor", "$snapshot/scheduler",
                        "$recipe_dir/model.json", "$recipe_dir/uv.lock", "$snapshot/LICENSE", "$snapshot/model_index.json"],
             "outputs": ["component.json", "compression.json", kind + ".aimodel"],
             "checks": [{"file": "component.json", "key": ["conversion_complete"], "equals": True}],
