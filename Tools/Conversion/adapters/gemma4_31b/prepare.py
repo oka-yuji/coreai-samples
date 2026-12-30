@@ -9,7 +9,7 @@ import sys
 import tomllib
 
 from ...storage import canonical, read_json, write_json
-from ..jev27b.prepare import tokenizer_sections
+from ...components.tokenizer import tokenizer_sections
 from ..pinned import apple_toolchain, sha256
 
 HEX40 = re.compile(r"[0-9a-f]{40}")

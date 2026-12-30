@@ -43,7 +43,7 @@
         "$adapters/backbone_gdnfp32.py",
         "$adapters/backbone_last_token.py",
         "$adapters/decision.py",
-        "$adapters/monitor.py",
+        "$repo/Tools/Conversion/components/monitoring.py",
         "$adapters/prepare.py",
         "$adapters/typed_head.py",
         "$repo/Tools/Conversion/adapters/pinned.py",

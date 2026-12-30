@@ -235,7 +235,7 @@
       "cwd": "$repo",
       "inputs": [
         "$adapters/export.py",
-        "$adapters/monitor.py",
+        "$repo/Tools/Conversion/components/monitoring.py",
         "$adapters/backbone.py",
         "$adapters/decision.py",
         "$adapters/prepare.py",
@@ -269,7 +269,7 @@
       "cwd": "$repo",
       "inputs": [
         "$adapters/export.py",
-        "$adapters/monitor.py",
+        "$repo/Tools/Conversion/components/monitoring.py",
         "$adapters/backbone.py",
         "$adapters/decision.py",
         "$adapters/prepare.py",
@@ -315,7 +315,7 @@
         "$adapters/export_variant.py",
         "$adapters/backbone_gdnfp32.py",
         "$adapters/export.py",
-        "$adapters/monitor.py",
+        "$repo/Tools/Conversion/components/monitoring.py",
         "$adapters/backbone.py",
         "$adapters/decision.py",
         "$adapters/prepare.py",
@@ -363,7 +363,7 @@
       "cwd": "$repo",
       "inputs": [
         "$adapters/probe.py",
-        "$adapters/monitor.py",
+        "$repo/Tools/Conversion/components/monitoring.py",
         "$adapters/backbone.py",
         "$adapters/decision.py",
         "$adapters/fixtures.py",
@@ -409,7 +409,7 @@
       "cwd": "$repo",
       "inputs": [
         "$adapters/probe.py",
-        "$adapters/monitor.py",
+        "$repo/Tools/Conversion/components/monitoring.py",
         "$adapters/backbone.py",
         "$adapters/decision.py",
         "$adapters/fixtures.py",

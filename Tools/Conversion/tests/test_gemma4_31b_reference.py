@@ -32,7 +32,7 @@ from Tools.Conversion.adapters.pinned import sha256
 from Tools.Conversion.storage import PipelineError
 
 RECIPE = Path(__file__).resolve().parents[1] / "recipes/gemma4_31b"
-MONITOR = "Tools.Conversion.adapters.jev27b.monitor"
+MONITOR = "Tools.Conversion.components.monitoring"
 CASES = ["ja_question", "ja_system", "ja_two_turns", "en_question", "en_system", "code_python", "code_swift", "json_ja",
          "json_en", "ja_long", "one_word", "raw_text"]
 VOCABULARY = 8

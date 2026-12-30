@@ -27,7 +27,7 @@ except ImportError:
 from Tools.Conversion.adapters.gemma4_31b import export, layers, native
 from Tools.Conversion.adapters.gemma4_31b.prepare import TOKENIZER_FILES, load_contract
 from Tools.Conversion.adapters.gemma4_31b.reference import SWAP_INCREASE_LIMIT_BYTES
-from Tools.Conversion.adapters.jev27b import monitor as shared
+from Tools.Conversion.components import monitoring as shared
 from Tools.Conversion.adapters.pinned import sha256
 from Tools.Conversion.storage import digest, file_hash, read_json, write_json
 

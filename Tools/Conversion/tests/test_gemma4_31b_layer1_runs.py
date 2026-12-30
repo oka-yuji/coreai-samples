@@ -112,7 +112,7 @@ import time
 from pathlib import Path
 
 from Tools.Conversion.adapters.gemma4_31b import layer1_anchor, reference
-from Tools.Conversion.adapters.jev27b import monitor as shared
+from Tools.Conversion.components import monitoring as shared
 
 folder, steps = Path(sys.argv[1]), []
 shared.INTERVAL_S, shared.KILL_AFTER_S = 0.05, 60

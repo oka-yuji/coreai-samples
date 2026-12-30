@@ -11,7 +11,7 @@ import time
 from Tools.LLMEvaluation import items as evaluation, layer1
 from ...runner import deferred_interrupts
 from ...storage import canonical, write_json
-from ..jev27b.monitor import swap_used
+from ...components.monitoring import swap_used
 from . import anchor, layers, native, reference
 from .prepare import checked_contract
 
