@@ -1,4 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -10,6 +12,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
+from Tools.Conversion import __main__ as cli
 from Tools.Conversion.core import registry, scaffold
 from Tools.Conversion.storage import read_json, write_json
 
@@ -105,6 +108,37 @@ class ScaffoldTests(unittest.TestCase):
         self.assertEqual(read_json(target / "model.draft.json")["id"], "shared")
         self.assertEqual(read_json(target / "recipes/recipe.json")["steps"],
                          read_json(registry.lookup(winners[0]).pack / "recipe.json")["steps"])
+
+    def test_a_direct_path_cannot_start_an_inactive_muse_export(self):
+        models = self.root / "Tools/Conversion/models"
+        models.mkdir(parents=True)
+        source = registry.lookup("muse_glimmer")
+        draft = scaffold.initialize(source, "example", directory=models)
+        recipe = draft / "recipes/recipe.json"
+        link = self.root / "alias.json"
+        link.symlink_to(recipe)
+        snapshot = self.root / "snapshot"
+        snapshot.mkdir()
+        (snapshot / "example").write_bytes(b"synthetic")
+        shutil.copytree(registry.ROOT / "Tools/MuseLab/Recipe", self.root / "Tools/MuseLab/Recipe")
+        args = ["--set", f"python={sys.executable}", "--set", f"snapshot={snapshot}",
+                "--work-dir", str(self.root / "work"), "--lock-dir", str(self.root / "unused")]
+        with patch.object(cli, "ROOT", self.root), patch.object(cli, "run") as run, \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            for target in (recipe, link):
+                for action in ("plan", "run"):
+                    with self.subTest(action=action, target=target):
+                        self.assertEqual(cli.main([action, str(target), *args]), 1)
+            run.assert_not_called()
+            self.assertFalse((self.root / "work").exists())
+            shutil.copyfile(source.pack / "model.json", recipe.parent / "model.json")
+            shutil.copyfile(draft / "model.draft.json", draft / "model.json")
+            self.assertEqual(cli.main(["run", str(recipe), *args]), 1)
+            run.assert_not_called()
+            (draft / "model.draft.json").unlink()
+            self.assertEqual(cli.main(["plan", str(recipe), *args]), 0)
+            self.assertEqual(cli.main(["run", str(recipe), *args]), 0)
+            run.assert_called_once()
 
     def test_crash_during_creation_does_not_block_catalog_commands_or_a_retry(self):
         tool = self.root / "Tools/Conversion"
