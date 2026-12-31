@@ -78,6 +78,21 @@ def affected(models, paths):
     return [m for m in models if m.id in selected]
 
 
+def executable(path):
+    return Path(path).is_file() and os.access(path, os.X_OK)
+
+
+def primary_interpreter(plugin, selected_ids, workspace):
+    if not plugin.test_python:
+        return sys.executable
+    primary = workspace / plugin.test_python
+    if plugin.fallback_test_python and not executable(primary):
+        alternative = plugin.fallback_test_python(selected_ids)
+        if alternative and executable(workspace / alternative):
+            return workspace / alternative
+    return primary
+
+
 def test_commands(models, selected, workspace=ROOT / ".local/conversion"):
     if not selected:
         return []
@@ -90,6 +105,8 @@ def test_commands(models, selected, workspace=ROOT / ".local/conversion"):
             groups.setdefault((str(python), path.parent), set()).add(path.stem)
 
     add(sys.executable, shared)
+    selected_ids = frozenset(m.id for m in selected)
+    interpreters = {}
     for model in selected:
         primary = primary_tests(model)
         for env in model.plugin.additional_tests:
@@ -97,8 +114,9 @@ def test_commands(models, selected, workspace=ROOT / ".local/conversion"):
             if env.dedicated:
                 primary -= files
             add(workspace / env.python, files)
-        python = model.plugin.test_python
-        add(workspace / python if python else sys.executable, primary)
+        if model.family not in interpreters:
+            interpreters[model.family] = primary_interpreter(model.plugin, selected_ids, workspace)
+        add(interpreters[model.family], primary)
     return [(directory, [python, "-B", "-m", "Tools.Conversion.core.suite", *sorted(modules)])
             for (python, directory), modules in groups.items()]
 
@@ -108,7 +126,7 @@ def run_tests(models, selected, dry_run, workspace):
     print("Affected models:", ", ".join(m.id for m in selected) or "none", flush=True)
     if not dry_run:
         for _, command in commands:
-            if not Path(command[0]).is_file() or not os.access(command[0], os.X_OK):
+            if not executable(command[0]):
                 raise PipelineError(f"Missing test interpreter: {command[0]}. Prepare the pinned environment first.")
     for directory, command in commands:
         if dry_run:

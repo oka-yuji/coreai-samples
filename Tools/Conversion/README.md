@@ -121,8 +121,15 @@ families that import a changed helper. Unknown or shared changes select the full
 suite. The CLI runs shared tests in its own Python and dispatches numerical tests
 to family environments under `--workspace` (default `.local/conversion`). JEV uses
 separate reference and converter environments. Gemma 4 runs the layer checks
-in both and runs export tests in the converter. The two image profiles share
-their pinned base environment, as do the two Qwen3-TTS sizes.
+in both and runs export tests in the converter. The two Qwen3-TTS sizes share
+one pinned environment.
+
+For Qwen Image, tests prefer `qwen_image21/.venv/bin/python` in the workspace.
+When the selection includes `qwen_image21_mobile` and the shared interpreter
+is unavailable, the scheduler checks the mobile recipe, source and dependency
+pins against the base pack before using `qwen_image21_mobile/.venv/bin/python`.
+Selecting both profiles runs their shared tests once. A base-only selection
+still requires the base environment. The conversion setup paths are unchanged.
 Use `--dry-run` to see the exact interpreters and modules. Missing interpreters
 stop the batch before any tests run. Empty or skipped suites return nonzero.
 The lower-level unittest discovery command still reports conditional skips.
