@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 from Tools.Conversion import local
+from Tools.Conversion.components import workspace as workspace_tools
 from Tools.Conversion.adapters.gemma4_31b.prepare import (
     TOKENIZER_FILES, check_config, check_hashes, check_record, check_setup, check_special_tokens, checked_contract,
     load_contract,
@@ -198,7 +199,7 @@ class SetupTests(unittest.TestCase):
     def test_setup_checks_the_snapshot_before_creating_the_environment(self):
         with tempfile.TemporaryDirectory() as folder:
             workspace = Path(folder) / "workspace"
-            with mock.patch.object(local, "command") as command, self.assertRaises((OSError, ValueError)):
+            with mock.patch.object(workspace_tools, "command") as command, self.assertRaises((OSError, ValueError)):
                 local.setup(workspace, local.recipe_path("gemma4_31b"), Path(folder) / "missing", Path(folder) / "lock")
             command.assert_not_called()
             self.assertFalse(workspace.exists())
@@ -214,8 +215,8 @@ class SetupTests(unittest.TestCase):
                 raise PipelineError("Existing exporter must be a clean checkout of the recipe's public revision")
 
         with mock.patch("Tools.Conversion.adapters.gemma4_31b.setup.check_record"), \
-                mock.patch.object(local, "command", side_effect=command), \
-                mock.patch.object(local, "check_checkout", side_effect=check):
+                mock.patch.object(workspace_tools, "command", side_effect=command), \
+                mock.patch.object(workspace_tools, "check_checkout", side_effect=check):
             local.setup(Path(folder) / "workspace", local.recipe_path("gemma4_31b"), Path(folder) / "model",
                         Path(folder) / "lock")
 

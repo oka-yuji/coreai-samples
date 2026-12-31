@@ -4,7 +4,7 @@
   "description": "Export the first layers of the pinned Gemma 4 31B snapshot to a dynamic-shape FP16 Core AI bundle for macOS and inspect the asset.",
   "variables": {
     "adapters": "$repo/Tools/Conversion/adapters/gemma4_31b",
-    "shared": "$repo/Tools/Conversion/adapters/jev27b",
+    "shared": "$repo/Tools/Conversion/components",
     "converter": "$upstream/.venv/bin/python",
     "context": "16896"
   },
@@ -31,8 +31,7 @@
       "cwd": "$repo",
       "inputs": [
         "$adapters/prepare.py",
-        "$shared/prepare.py",
-        "$shared/typed_head.py",
+        "$shared/tokenizer.py",
         "$repo/Tools/Conversion/adapters/pinned.py",
         "$repo/Tools/Conversion/storage.py",
         "$recipe_dir/model.json",
@@ -74,9 +73,8 @@
         "$adapters/compare.py",
         "$adapters/prepare.py",
         "$adapters/reference.py",
-        "$shared/monitor.py",
-        "$shared/prepare.py",
-        "$shared/typed_head.py",
+        "$shared/monitoring.py",
+        "$shared/tokenizer.py",
         "$repo/Tools/Conversion/adapters/pinned.py",
         "$repo/Tools/Conversion/storage.py",
         "$recipe_dir/model.json",

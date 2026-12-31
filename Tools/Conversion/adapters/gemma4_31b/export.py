@@ -354,7 +354,7 @@ def run(args, contract, kinds, functions, taps, disk):
     from coreai_models.export.metadata import build_aimodel_metadata
     import torch
 
-    from ...local import check_checkout
+    from ...components.workspace import check_checkout
     from .model import Gemma4ForCausalLM
 
     marks = [("start", time.perf_counter())]

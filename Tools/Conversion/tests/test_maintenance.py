@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from Tools.Conversion.components import workspace as environment
 from Tools.Conversion import local, summary
 from Tools.Conversion.adapters.qwen_image21.mobile_profile import CANDIDATES
 from Tools.Conversion.storage import PipelineError
@@ -99,7 +100,7 @@ class MaintenanceTests(unittest.TestCase):
                                     (local.UPSTREAM, "b" * 40, "")):
             with tempfile.TemporaryDirectory() as folder:
                 results = [subprocess.CompletedProcess([], 0, stdout=value) for value in (origin, head, dirty)]
-                with mock.patch.object(local, "command", side_effect=results) as command:
+                with mock.patch.object(environment, "command", side_effect=results) as command:
                     with self.assertRaises(PipelineError):
                         local.check_checkout(Path(folder), revision)
                     self.assertEqual(command.call_count, 3)

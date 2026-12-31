@@ -1,13 +1,129 @@
-# Conversion maintenance
+# Model conversion framework
 
-This is the repository maintainer's conversion workspace, not a separately supported
-package or a stable public API. It is optional: the sample app does not depend on Python
-or this tooling. Model-specific conversion and reference checks share one entry point. Successful
-stages can be reused after their inputs, environment and outputs have been checked again.
-The pipeline does not choose a model's precision or relax its verification criteria.
+Start with the [workflow catalog](generated/README.md). It lists the defaults, exact
+variant IDs, source contracts, test suites and links to each recipe. The CLI is a
+maintenance tool. The sample app has no Python dependency.
 
-Python 3.11+ is sufficient for the orchestrator and model-free tests. Each recipe can
-select a separate Python environment for its model commands.
+## Find a workflow
+
+Run from the repository root with Python 3.11 or newer. These commands need no
+model weights, network access or converter packages. The catalog validation
+used by `check.sh` also works with Apple's Python 3.9.
+
+~~~sh
+python3 -m Tools.Conversion list
+python3 -m Tools.Conversion search --architecture qwen --task speech
+python3 -m Tools.Conversion show --model gemma4_31b
+python3 -m Tools.Conversion validate
+python3 -m Tools.Conversion test --affected --base origin/main --dry-run
+~~~
+
+Use `--json` with list or search. The identifier for a workflow is the pair
+`model/variant`. A recipe's internal name can recur across export, numeric
+comparison and reviewed variants. The private run report records the actual
+definition filename and SHA-256. The [coverage table](generated/compatibility.json)
+counts declared stages. It makes no claim about device support or numerical fidelity.
+Follow the linked model reports for measured results, failures and untested cases.
+
+## Run a workflow
+
+Read the model's README to prepare its immutable source and any reference inputs.
+Managed families provide setup. Manual families require their pinned environment
+and a local bindings JSON. `show` lists the required variables, default bindings
+file, precision, free-space checks and verification stages for each variant.
+
+~~~sh
+python3 -m Tools.Conversion setup --model chronos2 --snapshot /path/to/existing/snapshot
+python3 -m Tools.Conversion plan --model chronos2
+python3 -m Tools.Conversion run --model chronos2
+~~~
+
+Plan checks source paths and executables without running a converter. Run holds the
+existing machine lock for heavy stages. Use `--variant` for an exact selection or
+`--precision` when a precision maps to exactly one workflow. For example, Gemma
+4 31B defaults to reference diagnostics. Its 8-bit export requires extra settings.
+
+~~~sh
+python3 -m Tools.Conversion plan --model gemma4_31b --variant 8bit \
+  --set layers=6 --set functions=main,prefill --set taps=1,2,3,4,5
+~~~
+
+The framework accepts local bindings and explicit parameters such as JEV's
+`--set verify=/path/to/coreai-verify`. Preserve the separate last-token bindings
+and output directory. The last-token variant requires the manual inputs from
+[the JEV recipe](recipes/jev27b/README.md) after the default setup. The Qwen Image mobile workflows deliberately share one
+working directory so identical predecessor stages can be reused. The Muse
+Glimmer [export](models/muse_glimmer/recipes/README.md) uses its own isolated
+Python, a temporary offline cache and no stage reuse. Compare its outputs separately.
+
+## Add a model
+
+~~~sh
+python3 -m Tools.Conversion init --from qwen3_tts --model example_speech
+~~~
+
+The command reserves a new directory exclusively. It copies the selected family's
+workflow definitions and environment pins. It leaves an empty source identity and
+a disabled `model.draft.json`. Follow the generated instructions. Check the source
+identity, fixtures, model-specific code, memory limits and all tolerances before
+activating the registration. A new architecture requires a compatible adapter.
+To activate, rename the draft to `model.json` and run the checks below.
+
+| Location | Responsibility |
+|---|---|
+| [models](models) | One registration per model, including defaults, guide keys and variant names |
+| [schemas](schemas/model.schema.json) | Closed registration schema with a versioned shape |
+| [families](families) | Trusted Python plugins implementing the [Family contract](core/registry.py) |
+| [components](components) | Shared environment, monitoring and tokenizer helpers |
+| [adapters](adapters) | Model-specific conversion kernels, input checks and comparisons |
+| [core](core) | Registration, recipe resolution, dependency discovery, test selection and reports |
+| [runner.py](runner.py) | Stage execution, process groups, locks, cancellation and artifact publication |
+| [generated](generated) | Derived catalogs, never used as the execution source |
+
+New packs live under `models/<id>/recipes/`. Existing packs stay at their original
+paths in [recipes](recipes) to preserve documented invocations, fixtures and pinned
+environment checks. Each pack owns its upstream contract in its own `model.json`.
+The registration one level under `models/` only selects the pack and its variants.
+Keep model tests under `models/<id>/tests/test_*.py` or use the family suites.
+Track only reviewed definitions and synthetic data. Keep weights, source checkouts,
+environments, raw output and logs outside the registry.
+
+A new family supplies `families/<family>/plugin.py` exporting a typed `FAMILY`.
+Specify adapter locations and test patterns. Setup and validation hooks are
+optional. Use lazy imports for heavyweight dependencies. A nested setup hook
+must opt in with `nested_setup=True` and own the correct model's workspace.
+A plugin is reviewed, executable repository code. Never load external plugins or
+recipes from a model snapshot. Knowledge references are opaque chapter or issue
+keys. Check a local guide with `validate --guide /path/to/guide-root`. Its contents
+and local paths stay out of the generated catalog.
+
+## Maintain the registry
+
+~~~sh
+python3 -m Tools.Conversion catalog
+python3 -m Tools.Conversion validate
+python3 -m Tools.Conversion test --model qwen3_tts
+python3 -m Tools.Conversion test --affected --base origin/main
+~~~
+
+Validation checks registered packs, pinned identities, recipe graph structure,
+repository inputs, test discovery and generated files without loading weights.
+Test selection includes shared tests, both sizes of a shared adapter and the
+families that import a changed helper. Unknown or shared changes select the full
+suite. The CLI runs shared tests in its own Python and dispatches numerical tests
+to family environments under `--workspace` (default `.local/conversion`). JEV uses
+separate reference and converter environments. Gemma 4 runs the layer checks
+in both and runs export tests in the converter. The two image profiles share
+their pinned base environment, as do the two Qwen3-TTS sizes.
+Use `--dry-run` to see the exact interpreters and modules. Missing interpreters
+stop the batch before any tests run. Empty or skipped suites return nonzero.
+The lower-level unittest discovery command still reports conditional skips.
+
+For Qwen3-TTS, edit the 0.6B stages and the family generator, then use
+`python3 -m Tools.Conversion.families.qwen3_tts.plugin --write` to update 1.7B.
+For mobile image variants, use the [mobile generator](recipes/qwen_image21_mobile/README.md).
+Refresh the catalog after either change. Existing explicit recipe invocations
+are still available.
 
 ~~~sh
 python3 -m Tools.Conversion plan path/to/recipe.json --bindings .local/conversion/local-paths.json
@@ -210,7 +326,12 @@ Successful scratch directories are removed before publication.
 No source model, previous experiment, global HF reference or published bundle is
 intentionally rewritten by the runner.
 
-Cache reuse is only as complete as the declared dependency boundary. External commands
+For Python steps in Tools/Conversion, the runner also follows local static imports,
+including relative and transitive references. Recognized dynamic imports disable
+reuse for the step. Keep data files, external programs, editable checkouts and
+runtime-discovered sources explicit in inputs. If they cannot be bounded, set
+`cache` to false. The first run after an engine change computes fresh keys.
+Previously published objects remain in place. External commands
 must not read undeclared changing files, clock/random state without fixed seeds,
 unrecorded services or hidden working-directory configuration. Declare those inputs
 or disable caching for that stage. A recipe's successful checks describe their stated
@@ -255,8 +376,7 @@ generates speech from text with the assets: it compares the FP32 generation with
 the original and records FP32 and FP16 configurations with audio for listening. The
 last stages remove debug information from the assets, assemble three app bundles
 (`fp32`, `fp16` and `fp16_proj32`) with a manifest and fixed inventories, scan them
-for absolute paths and compare the FP32 bundle with the original again. No app reads
-the bundles yet.
+for absolute paths and compare the FP32 bundle with the original again. See the Mac app's model guide for runtime coverage.
 
 The [TeleOCR recipe](recipes/teleocr/README.md) exports the pinned TeleOCR vision encoder, token
 embedding and decoder as macOS Core AI assets with a separate Transformers 4.57.3 environment. Select it
@@ -276,4 +396,4 @@ diagnostic inputs: the greedy tokens and the logits of every position of the for
 by the greedy output; the scored positions are part of them). Further steps compute the same forced inputs in
 FP32 from the BF16 weights and from float16-cast weights, and in float16, for the Core AI comparison that follows. Its `prepare` step hashes every pinned file again, and its heavy steps stop when swap grows by more than
 2,000,000,000 B. Set it up with `--recipe gemma4_31b`; `local plan|run`
-use its bindings. It does not convert the model or evaluate its quality.
+use its bindings. Select the separate FP16 or 8-bit export variants for conversion.

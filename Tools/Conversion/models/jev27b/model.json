@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "id": "jev27b",
+  "family": "jev27b",
+  "task": "decision",
+  "setup": "managed",
+  "layout": "legacy",
+  "default": "int4",
+  "guides": [
+    "12",
+    "17",
+    "22"
+  ],
+  "report": "jev27b",
+  "legacy_default": "fp16_safe",
+  "variants": [
+    {
+      "id": "int4",
+      "file": "recipe.json",
+      "precision": "int4"
+    },
+    {
+      "id": "last-token",
+      "file": "last-token.json",
+      "precision": "int4",
+      "work_suffix": "-last-token",
+      "binding_suffix": "-last-token"
+    }
+  ]
+}

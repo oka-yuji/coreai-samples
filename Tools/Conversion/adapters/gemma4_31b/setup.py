@@ -6,7 +6,7 @@ from .prepare import ENVIRONMENT_FILES, check_record, load_contract
 
 
 def setup(workspace, recipe, snapshot, lock=None):
-    from ...local import UPSTREAM, check_checkout, check_workspace_paths, command, default_lock
+    from ...components.workspace import UPSTREAM, check_checkout, check_workspace_paths, command, default_lock
 
     contract = load_contract(recipe.parent / "model.json")
     snapshot = (snapshot or workspace / "models" / contract["model_id"].replace("/", "--")).expanduser().resolve()

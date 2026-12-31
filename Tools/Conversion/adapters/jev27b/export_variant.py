@@ -12,7 +12,7 @@ from ..pinned import apple_toolchain, check_upstream, pinned_hub, sha256
 from .decision import DECISION, LAST_OUTPUT, compare_hashes, listing, validate, write_sums
 from .export import (arguments, asset_bytes, durations, expected_functions, finish_bundle, inspect_asset, instrument,
                      merged_identity)
-from .monitor import Monitor
+from ...components.monitoring import Monitor
 
 VARIANT = "gdn-fp32"
 ANCHOR = "- The merged text backbone was quantized"

@@ -10,7 +10,7 @@ import threading
 import time
 
 from ...storage import read_json, write_json
-from ..jev27b import monitor as shared
+from ...components import monitoring as shared
 from ..pinned import sha256
 from .prepare import TOKENIZER_FILES, check_folder, load_contract, runtime_tokenizer
 

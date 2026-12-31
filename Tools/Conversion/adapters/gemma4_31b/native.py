@@ -15,7 +15,7 @@ import time
 
 from ...runner import deferred_interrupts
 from ...storage import PipelineError, canonical, digest, write_json
-from ..jev27b.monitor import FREE_PERCENT, INTERVAL_S, STREAK, SWAP_LIMIT_BYTES
+from ...components.monitoring import FREE_PERCENT, INTERVAL_S, STREAK, SWAP_LIMIT_BYTES
 from ..pinned import sha256
 from .anchor import parse
 from .compare import BLOCK_ROWS, CONTRACT

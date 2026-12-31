@@ -5,6 +5,7 @@ import tomllib
 import unittest
 from unittest.mock import patch
 
+from Tools.Conversion.components import workspace as environment
 from Tools.Conversion import local
 from Tools.Conversion.adapters.chronos2 import prepare, setup
 from Tools.Conversion.recipe import load_recipe, source_paths
@@ -85,7 +86,7 @@ class SetupTests(ChronosFiles, unittest.TestCase):
             write_json(args[args.index("--probe") + 1], self.environment)
 
     def test_setup_uses_dedicated_environment_and_publishes_bindings_after_checks(self):
-        with patch.object(local, "command", side_effect=self.fake_command) as command, \
+        with patch.object(environment, "command", side_effect=self.fake_command) as command, \
                 patch.object(setup, "toolchain_identity", return_value=self.toolchain):
             binding_path = setup.setup(self.root / "workspace", self.recipe / "recipe.json", self.snapshot,
                                        self.root / "heavy-job")
@@ -103,7 +104,7 @@ class SetupTests(ChronosFiles, unittest.TestCase):
             if args[0] == "uv":
                 with (self.recipe / "uv.lock").open("a") as handle:
                     handle.write("\n")
-        with patch.object(local, "command", side_effect=changed), \
+        with patch.object(environment, "command", side_effect=changed), \
                 patch.object(setup, "toolchain_identity", return_value=self.toolchain), self.assertRaises(ValueError):
             setup.setup(self.root / "workspace", self.recipe / "recipe.json", self.snapshot, self.root / "heavy-job")
         self.assertFalse((self.root / "workspace/chronos2.paths.json").exists())
@@ -118,7 +119,7 @@ class SetupTests(ChronosFiles, unittest.TestCase):
             with self.subTest(name=name):
                 link = workspace / name
                 link.symlink_to(target, target_is_directory=True)
-                with patch.object(local, "command") as command, self.assertRaises(ValueError):
+                with patch.object(environment, "command") as command, self.assertRaises(ValueError):
                     setup.setup(workspace, self.recipe / "recipe.json", self.snapshot, self.root / "heavy-job")
                 command.assert_not_called()
                 link.unlink()

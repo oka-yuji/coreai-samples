@@ -71,7 +71,7 @@ For an iPhone build, signing, or the separate speech app, follow the [app setup 
 - [Swift API and language-generation runtime](docs/runtime.md): converting your own bundle, CLI, supported requests, cache and context behavior, and repository layout.
 - [Verification and measurements](docs/verification.md): build/test commands, runtime comparisons and the conditions behind results.
 - [Demo app](docs/demo-app.md): building, headless checks, screen checks and logs.
-- [Conversion tools](Tools/Conversion/README.md): reproducible conversion recipes and maintenance workflow.
+- [Conversion tools](Tools/Conversion/README.md) and [workflow catalog](Tools/Conversion/generated/README.md) for model-specific setup, export and verification.
 - [Model-first specification](docs/specs/model-first-demo.html), [iOS design](docs/designs/model-first-ios.html), [macOS design](docs/designs/model-first-macos.html), and [feature-screen designs](docs/designs/function-screens.html): proposals and implementation tracking. These HTML documents are in Japanese; open the local files in a browser for the formatted view.
 
 ## Related

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "magpie",
+  "family": "magpie",
+  "task": "speech",
+  "setup": "manual",
+  "layout": "legacy",
+  "default": "fp32",
+  "guides": [
+    "28",
+    "17"
+  ],
+  "report": "magpie-tts",
+  "legacy_default": "fp16_safe",
+  "variants": [
+    {
+      "id": "fp32",
+      "file": "recipe.json",
+      "precision": "fp32"
+    }
+  ]
+}

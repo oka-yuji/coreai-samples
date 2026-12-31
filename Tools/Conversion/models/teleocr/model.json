@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "id": "teleocr",
+  "family": "teleocr",
+  "task": "ocr",
+  "setup": "managed",
+  "layout": "legacy",
+  "default": "fp16",
+  "guides": [
+    "29",
+    "19",
+    "P11-14"
+  ],
+  "report": "teleocr",
+  "legacy_default": "fp16_safe",
+  "variants": [
+    {
+      "id": "fp16",
+      "file": "recipe.json",
+      "precision": "fp16"
+    },
+    {
+      "id": "int4_int8",
+      "file": "recipe-quantized.json",
+      "precision": "int4_int8",
+      "work_suffix": "-quantized"
+    },
+    {
+      "id": "ios",
+      "file": "recipe-ios.json",
+      "precision": "fp16+pal4",
+      "work_suffix": "-ios"
+    }
+  ]
+}

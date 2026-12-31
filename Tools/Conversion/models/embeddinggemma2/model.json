@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "id": "embeddinggemma2",
+  "family": "embeddinggemma2",
+  "task": "retrieval",
+  "setup": "managed",
+  "layout": "legacy",
+  "default": "fp16",
+  "guides": [
+    "23",
+    "17",
+    "22"
+  ],
+  "report": "embeddinggemma2",
+  "legacy_default": "fp16_safe",
+  "variants": [
+    {
+      "id": "fp16",
+      "file": "recipe.json",
+      "precision": "fp16_safe"
+    },
+    {
+      "id": "int4_int8",
+      "file": "recipe-int4-int8.json",
+      "precision": "int4_int8",
+      "work_suffix": "-int4-int8"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "qwen3_tts",
+  "family": "qwen3_tts",
+  "task": "speech",
+  "setup": "manual",
+  "layout": "legacy",
+  "default": "fp32",
+  "guides": [
+    "28",
+    "17"
+  ],
+  "report": "qwen3-tts-06b",
+  "legacy_default": "fp16_safe",
+  "variants": [
+    {
+      "id": "fp32",
+      "file": "recipe.json",
+      "precision": "fp32"
+    }
+  ]
+}

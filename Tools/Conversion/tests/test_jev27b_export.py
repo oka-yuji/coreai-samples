@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from Tools.Conversion.adapters.jev27b import export, monitor
+from Tools.Conversion.adapters.jev27b import export
+from Tools.Conversion.components import monitoring as monitor
 
 
 class AssetTypeTests(unittest.TestCase):

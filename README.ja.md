@@ -71,7 +71,7 @@ iPhone向けのビルド・署名、別アプリの音声デモは[アプリの�
 - [Swift APIと言語生成ランタイム](docs/runtime.ja.md): 自分で変換する手順、CLI、対応する依頼、キャッシュと文脈、リポジトリ構成。
 - [検証と計測](docs/verification.ja.md): ビルド・テスト、ランタイム比較、結果の計測条件。
 - [デモアプリ（英語）](docs/demo-app.md): ビルド、ヘッドレス検証、画面確認、ログ。
-- [変換ツール（英語）](Tools/Conversion/README.md): 再現可能な変換レシピと保守手順。
+- [変換ツール](Tools/Conversion/README.md)と[変換レシピ一覧](Tools/Conversion/generated/README.md)で、モデル別の準備、変換、検証の手順を確認できます（英語）。
 - [モデル中心の仕様書](docs/specs/model-first-demo.html)、[iOSデザイン](docs/designs/model-first-ios.html)、[macOSデザイン](docs/designs/model-first-macos.html)、[機能画面デザイン](docs/designs/function-screens.html): 設計案と実装状況。HTMLはローカルのファイルをブラウザで開くと整形して読めます。
 
 ## 関連

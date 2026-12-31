@@ -8,7 +8,8 @@ import re
 import shutil
 from string import Template
 
-from .storage import PipelineError, contained, read_json
+from .core.cache import dependencies
+from .storage import PipelineError, contained, file_hash, read_json
 
 
 IDENTIFIER = re.compile(r"[a-zA-Z_][a-zA-Z_0-9]*\Z")
@@ -33,6 +34,11 @@ def strings(value, label, *, nonempty=False):
         raise PipelineError(f"{label} must contain nonempty strings")
 
 
+def identifiers(value):
+    return {match["named"] or match["braced"] for match in Template.pattern.finditer(value)
+            if match["named"] or match["braced"]}
+
+
 def expand(value, variables):
     if isinstance(value, str):
         try:
@@ -48,7 +54,10 @@ def expand(value, variables):
 
 def load_recipe(path, bindings, repo):
     path = Path(path).resolve()
+    identity = file_hash(path)
     data = read_json(path)
+    if file_hash(path) != identity:
+        raise PipelineError("Recipe changed during loading")
     keys(data, {"version", "name", "steps"}, {"variables", "environment", "python", "description"}, "recipe")
     if type(data["version"]) is not int or data["version"] != 1:
         raise PipelineError("Only recipe version 1 is supported")
@@ -135,7 +144,7 @@ def load_recipe(path, bindings, repo):
                         "out": "/stage/output", "scratch": "/stage/scratch"}
         expand(stage, placeholders)
         for pattern in stage["inputs"]:
-            if any(v in Template(pattern).get_identifiers() for v in [*seen, "out", "scratch"]):
+            if identifiers(pattern) & (seen | {"out", "scratch"}):
                 raise PipelineError("inputs are source files; declare stage artifacts through depends")
         seen.add(name)
         steps.append({**stage, "depends": dependencies, "checks": checks,
@@ -145,6 +154,7 @@ def load_recipe(path, bindings, repo):
     if python and not isinstance(python, str):
         raise PipelineError("python must be an executable path")
     return {"name": data["name"], "steps": steps, "variables": resolved,
+            "definition": {"file": path.name, "sha256": identity["sha256"]},
             "environment": expand(environment, resolved), "python": python}
 
 
@@ -200,6 +210,7 @@ def preflight(recipe):
     variables = recipe["variables"]
     environment = runtime_environment(recipe)
     for stage in recipe["steps"]:
+        dependencies(stage, variables)
         paths = source_paths(stage, variables)
         for path in paths:
             inspect_source(path)

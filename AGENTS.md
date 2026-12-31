@@ -161,11 +161,12 @@
 - READMEのモデル表とモデル別の共通検証表は生成する。`python3 -m Tools.ModelReports render` の後に `python3 -m Tools.ModelReports check` と `python3 -m unittest discover -s Tools/ModelReports/tests -v` を実行する。`check.sh` にも含む。生成ブロックを手で更新しない。公開の判断と本人受入は自動検査とは別に扱う。
 
 - Core AIの今後の開発・変換ツールの正本はこのリポジトリ。CoreLLMは過去の記録として保管し、新しいコード・計測を追加しない。
-- 変換の保守用入口は `python3 -m Tools.Conversion.local setup`、`plan`、`run`。手順は `Tools/Conversion/README.md`。一般向けの安定APIや全モデル対応を約束する製品ではない。
+- 変換の保守用入口は `python3 -m Tools.Conversion` の `list`、`show --model <id>`、`setup`、`plan`、`run`。従来の `Tools.Conversion.local` とレシピ直接指定も維持する。手順は `Tools/Conversion/README.md`。一般向けの安定APIや全モデル対応を約束する製品ではない。
 - 個人用の設定・依存ツール・モデル・生ログ・実行キャッシュは `.local/conversion/` に置き、Gitへ追加しない。共通処理とテストは履歴管理する。モデルの重みは従来どおり別配布する。
 - 変換と参照計算は上記と同じ機械内のheavy-jobロックを使う。`COREAI_HEAVY_JOB_LOCK`で変更する場合は、このMacで動く全モデルジョブの取得先をそろえる。移行前から動いているジョブの終了を確認してから新しい場所を使い、既存ロックを削除・奪取しない。
 - GLiNERの任意fixture試験は `GLINER_FIXTURES_DIR` で参照データの場所を指定できる。既定は `~/Library/Caches/coreai-samples/reference/models/coreai/gliner`。以前のラボを自動検索しない。fixture内の相対パスで参照する `reference/docs/results/` の構造も保つ。
 - 公開用の数値記録は `python3 -m Tools.Conversion.summary <report.json>` で抽出し、公開前に内容を確認する。生のreport・manifest・process.logには環境変数・コマンド・入力本文が入り得るため、そのままコミットしない。
+- 変換定義は `Tools/Conversion/models/<id>/model.json` に登録し、系列で共有する処理は `families/` と `components/` に置く。変更時に `python3 -m Tools.Conversion catalog` で一覧を生成し、`python3 -m Tools.Conversion validate` で照合する。生成物を手で直さない。
 - 変換コードを変更した場合は専用環境で `python -m unittest discover -s Tools/Conversion/tests -v` も実行する。NumPy未導入でスキップされた数値試験を合格として扱わない。
 
 ## Irodori runtime

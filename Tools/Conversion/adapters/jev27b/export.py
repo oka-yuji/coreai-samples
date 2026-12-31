@@ -14,7 +14,7 @@ import time
 from ...storage import read_json, write_json
 from ..pinned import apple_toolchain, check_upstream, pinned_hub, sha256
 from .decision import DECISION, document, listing, validate, write_sums
-from .monitor import Monitor
+from ...components.monitoring import Monitor
 from .prepare import TOKENIZER_FILES, load_contract
 
 REFERENCE_BUNDLE = {"model": "Qwen/Qwen3.8-27B 4bit", "bundle_bytes": 16859646207, "main_mlirb_bytes": 16839645784}

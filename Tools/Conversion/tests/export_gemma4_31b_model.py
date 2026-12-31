@@ -12,7 +12,7 @@ import torch
 from torch.export.graph_signature import OutputKind
 from transformers.models.gemma4.configuration_gemma4 import Gemma4TextConfig
 
-from Tools.Conversion import local
+from Tools.Conversion.components import workspace as environment
 from Tools.Conversion.adapters.gemma4_31b import layers, model
 from Tools.Conversion.storage import PipelineError
 from Tools.Conversion.tests.test_gemma4_31b_layers import FULL, SLIDING, TEXT, original, write_snapshot
@@ -284,7 +284,7 @@ class RunTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             snapshot, contract = write_snapshot(folder)
-            with mock.patch.object(local, "check_checkout", side_effect=PipelineError("another revision")), \
+            with mock.patch.object(environment, "check_checkout", side_effect=PipelineError("another revision")), \
                     mock.patch.object(model.Gemma4ForCausalLM, "from_hf_memory_efficient") as load, \
                     self.assertRaises(PipelineError):
                 layers.run("class", contract, snapshot, TEXT["num_hidden_layers"], "1", folder / "refused", "float16",

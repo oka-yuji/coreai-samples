@@ -1,14 +1,25 @@
 import argparse
+import ast
 import json
 from pathlib import Path
 import shutil
 
 from .fixtures import save_json
 from .mobile_acceptance import OWNER_IDENTICAL_REVIEW, OWNER_REVIEW
-from .mobile_artifacts import CONVERTER_FILES
 from .mobile_profile import CANDIDATES, NATIVE_COMPLEX_CANDIDATE, comparison_candidate
 
 
+def converter_files():
+    module = Path(__file__).with_name("mobile_artifacts.py")
+    for node in ast.parse(module.read_bytes()).body:
+        if isinstance(node, ast.Assign) and any(isinstance(n, ast.Name) and n.id == "CONVERTER_FILES" for n in node.targets):
+            files = ast.literal_eval(node.value)
+            if isinstance(files, tuple) and files and all(isinstance(v, str) and Path(v).name == v for v in files):
+                return files
+    raise ValueError("Expected a literal converter file inventory")
+
+
+CONVERTER_FILES = converter_files()
 OWNER_METHODS = {"w4-dit-g16-blocks16-23-f32": OWNER_REVIEW, NATIVE_COMPLEX_CANDIDATE: OWNER_IDENTICAL_REVIEW}
 
 
@@ -38,7 +49,7 @@ def recipe(candidate, *, export_only=False, reviewed=False, owner_review=False):
             "command": ["$python", "-m", "Tools.Conversion.adapters.qwen_image21.mobile_convert", "export",
                         "--snapshot", "$snapshot", "--profile", "$profile/profile.json", "--dependency-lock", "$recipe_dir/uv.lock",
                         "--kind", kind, "--output", "$out"],
-            "inputs": [*source_inputs, f"$snapshot/{group}", "$snapshot/processor", "$snapshot/scheduler",
+            "inputs": [*source_inputs, prefix + "fixtures.py", f"$snapshot/{group}", "$snapshot/processor", "$snapshot/scheduler",
                        "$recipe_dir/model.json", "$recipe_dir/uv.lock", "$snapshot/LICENSE", "$snapshot/model_index.json"],
             "outputs": ["component.json", "compression.json", kind + ".aimodel"],
             "checks": [{"file": "component.json", "key": ["conversion_complete"], "equals": True}],
@@ -131,16 +142,12 @@ def recipe(candidate, *, export_only=False, reviewed=False, owner_review=False):
             "steps": steps}
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-    root = Path(__file__).parents[2] / "recipes"
-    target = root / "qwen_image21_mobile"
-    if not args.check:
+def generate(target, *, check):
+    root = target.parent
+    if not check:
         target.mkdir(exist_ok=True)
     for name in ("model.json", "pyproject.toml", "uv.lock"):
-        if args.check:
+        if check:
             if (root / "qwen_image21" / name).read_bytes() != (target / name).read_bytes():
                 raise ValueError("The copied source specification or dependency lock changed: " + name)
         else:
@@ -150,11 +157,18 @@ def main():
         for mode in modes:
             filename = "recipe" + mode + ("" if candidate == "w4" else "-" + candidate) + ".json"
             expected = recipe(candidate, export_only=mode == "-export", reviewed=mode == "-reviewed", owner_review=mode == "-owner-reviewed")
-            if args.check:
+            if check:
                 if json.loads((target / filename).read_text()) != expected:
                     raise ValueError("A generated mobile recipe is out of date: " + filename)
             else:
                 save_json(target / filename, expected)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    generate(Path(__file__).parents[2] / "recipes/qwen_image21_mobile", check=args.check)
 
 
 if __name__ == "__main__":
