@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "spec": "https://github.com/oka-yuji/coreai-samples/issues/878",
+  "spec_sha256": "46dc7ccb6c4ffbd6809f52c7dd4c2af2ee237471684e08b59de3116b341d2c24",
+  "conditions": [
+    {
+      "id": "AC-1",
+      "verification": "test",
+      "text": "既存の全レシピとMuse Glimmerを検索でき、各方式の入力、実行方法、検証範囲と関連資料が分かる。"
+    },
+    {
+      "id": "AC-2",
+      "verification": "test",
+      "text": "既存の入口と新しい入口で対応する変換が一致し、不正な定義と未対応の選択を実行前に拒否する。"
+    },
+    {
+      "id": "AC-3",
+      "verification": "test",
+      "text": "同系列のモデルを雛形から追加しても既存モデルを上書きせず、共通の実行部を編集せずに登録と検査ができる。"
+    },
+    {
+      "id": "AC-4",
+      "verification": "test",
+      "text": "モバイル画像変換の記録処理を変えると5部品の旧結果を再利用せず、変更のない入力の再利用と失敗後の再開ができる。"
+    },
+    {
+      "id": "AC-5",
+      "verification": "test",
+      "text": "差分から必要な回帰試験を選択でき、生成した一覧と実際の定義の不一致を検出できる。"
+    },
+    {
+      "id": "AC-6",
+      "verification": "cmd",
+      "text": "`python3 -m Tools.Conversion validate` が全登録を検査し、`python -m unittest discover -s Tools/Conversion/tests -v` が専用環境で成功する。"
+    }
+  ]
+}
