@@ -15,3 +15,4 @@ models/**
 !models/*/recipes/*.py
 !models/*/recipes/fixtures/
 !models/*/recipes/fixtures/*.json
+models/.init-*/

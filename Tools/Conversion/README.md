@@ -62,7 +62,15 @@ Python, a temporary offline cache and no stage reuse. Compare its outputs separa
 python3 -m Tools.Conversion init --from qwen3_tts --model example_speech
 ~~~
 
-The command reserves a new directory exclusively. It copies the selected family's
+The command prepares the draft under a unique hidden directory inside `models/`.
+A single exclusive rename publishes the complete draft. An existing name, even
+an empty directory or a dangling link, stops the operation. A normal failure
+cleans up only that attempt. A killed process can leave a hidden `.init-*`
+directory. The catalog ignores it, and retrying does not delete it. If a previous
+version left an incomplete visible directory, confirm its origin and move it
+outside `models/` for inspection. Missing or invalid registrations remain errors.
+
+The command copies the selected family's
 workflow definitions and environment pins. It leaves an empty source identity and
 a disabled `model.draft.json`. Follow the generated instructions. Check the source
 identity, fixtures, model-specific code, memory limits and all tolerances before
