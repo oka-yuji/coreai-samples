@@ -52,8 +52,27 @@ def expand(value, variables):
     return value
 
 
+def require_active_recipe(path, repo):
+    models = repo / "Tools/Conversion/models"
+    if path.is_relative_to(models):
+        relative = path.relative_to(models)
+        if not relative.parts or relative.parts[0].startswith("."):
+            raise PipelineError("A staged recipe cannot run")
+        folder = models / relative.parts[0]
+        if not (folder / "model.json").is_file() or (folder / "model.json").is_symlink():
+            raise PipelineError(f"Missing active registration: {folder.name}")
+    elif path.parent.name == "recipes":
+        folder = path.parent.parent
+    else:
+        return
+    if os.path.lexists(folder / "model.draft.json"):
+        raise PipelineError(f"Unfinished model draft: {folder.name}")
+
+
 def load_recipe(path, bindings, repo):
+    repo = Path(repo).resolve()
     path = Path(path).resolve()
+    require_active_recipe(path, repo)
     identity = file_hash(path)
     data = read_json(path)
     if file_hash(path) != identity:
@@ -71,7 +90,7 @@ def load_recipe(path, bindings, repo):
         raise PipelineError("Invalid or reserved variable name")
     if any(not isinstance(v, str) for v in supplied.values()):
         raise PipelineError("Variable values must be strings")
-    resolved = {"repo": str(Path(repo).resolve()), "recipe_dir": str(path.parent)}
+    resolved = {"repo": str(repo), "recipe_dir": str(path.parent)}
     while supplied:
         advanced = False
         for name, value in list(supplied.items()):

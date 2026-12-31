@@ -38,6 +38,7 @@ class Family:
     parameters: tuple[str, ...] = ()
     test_python: str | None = None
     additional_tests: tuple[TestEnvironment, ...] = ()
+    fallback_test_python: Callable[[frozenset[str]], str | None] | None = None
 
 
 @dataclass(frozen=True)

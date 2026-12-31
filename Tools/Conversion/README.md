@@ -62,7 +62,15 @@ Python, a temporary offline cache and no stage reuse. Compare its outputs separa
 python3 -m Tools.Conversion init --from qwen3_tts --model example_speech
 ~~~
 
-The command reserves a new directory exclusively. It copies the selected family's
+The command prepares the draft under a unique hidden directory inside `models/`.
+A single exclusive rename publishes the complete draft. An existing name, even
+an empty directory or a dangling link, stops the operation. A normal failure
+cleans up only that attempt. A killed process can leave a hidden `.init-*`
+directory. The catalog ignores it, and retrying does not delete it. If a previous
+version left an incomplete visible directory, confirm its origin and move it
+outside `models/` for inspection. Missing or invalid registrations remain errors.
+
+The command copies the selected family's
 workflow definitions and environment pins. It leaves an empty source identity and
 a disabled `model.draft.json`. Follow the generated instructions. Check the source
 identity, fixtures, model-specific code, memory limits and all tolerances before
@@ -113,8 +121,15 @@ families that import a changed helper. Unknown or shared changes select the full
 suite. The CLI runs shared tests in its own Python and dispatches numerical tests
 to family environments under `--workspace` (default `.local/conversion`). JEV uses
 separate reference and converter environments. Gemma 4 runs the layer checks
-in both and runs export tests in the converter. The two image profiles share
-their pinned base environment, as do the two Qwen3-TTS sizes.
+in both and runs export tests in the converter. The two Qwen3-TTS sizes share
+one pinned environment.
+
+For Qwen Image, tests prefer `qwen_image21/.venv/bin/python` in the workspace.
+When the selection includes `qwen_image21_mobile` and the shared interpreter
+is unavailable, the scheduler checks the mobile recipe, source and dependency
+pins against the base pack before using `qwen_image21_mobile/.venv/bin/python`.
+Selecting both profiles runs their shared tests once. A base-only selection
+still requires the base environment. The conversion setup paths are unchanged.
 Use `--dry-run` to see the exact interpreters and modules. Missing interpreters
 stop the batch before any tests run. Empty or skipped suites return nonzero.
 The lower-level unittest discovery command still reports conditional skips.
