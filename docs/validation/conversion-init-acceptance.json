@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "spec": "https://github.com/oka-yuji/coreai-samples/issues/880",
+  "spec_sha256": "d1fab6eff48eb8ea1fe1833459eee878bf2fcbfe7464cd9d81d1793741228127",
+  "conditions": [
+    {
+      "id": "AC-1",
+      "verification": "test",
+      "text": "雛形の作成中、書き込み失敗後、強制終了後も既存の一覧・検索・台帳生成・検査が使え、同じ名前で再試行できる。"
+    },
+    {
+      "id": "AC-2",
+      "verification": "test",
+      "text": "同名を同時に作成しても完成した下書きは一つだけで、既存の登録、下書き、空のフォルダ、リンクや前の作業の残りを上書きしない。"
+    },
+    {
+      "id": "AC-3",
+      "verification": "test",
+      "text": "完成した下書きは有効化まで実行できず、破損した登録は引き続き検査で拒否される。"
+    },
+    {
+      "id": "AC-4",
+      "verification": "test",
+      "text": "モバイル画像の試験は共用環境を優先し、モバイル用しかない場合にも同じ依存条件で起動でき、環境の欠落時には試験を開始しない。"
+    },
+    {
+      "id": "AC-5",
+      "verification": "cmd",
+      "text": "`python3 -m Tools.Conversion validate` が13登録・55定義を検査し、専用環境の `python -m unittest discover -s Tools/Conversion/tests -v` が成功する。"
+    }
+  ]
+}
