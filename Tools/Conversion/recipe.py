@@ -231,7 +231,7 @@ def checked_dependencies(stage, variables, environment, python, paths=None):
     if not code.direct:
         return code
     return check_external(code, executable, environment, python,
-                          paths if paths is not None else source_paths(stage, variables))
+                          paths if paths is not None else source_paths(stage, variables), Path(variables["repo"]))
 
 
 def preflight(recipe):

@@ -246,3 +246,106 @@ class DirectImportTests(unittest.TestCase):
         self.assertEqual(self.execute(), ("executed", "11"))
         (extra / "helper.py").write_text("VALUE = 12")
         self.assertEqual(self.execute(), ("executed", "12"))
+
+    def test_explicit_recipe_elsewhere_tracks_the_script_directory(self):
+        self.worker = self.root / "reference.py"
+        self.helper = self.root / "helper.py"
+        self.helper.write_text("VALUE=1")
+        self.write_worker("from helper import VALUE")
+        self.stage.update(command=[sys.executable, "$repo/reference.py", "$out"], inputs=["$repo/reference.py"])
+        self.assertEqual(self.execute(), ("executed", "1"))
+        self.helper.write_text("VALUE=2")
+        self.assertEqual(self.execute(), ("executed", "2"))
+
+    def installed(self):
+        env = self.root / "env"
+        venv.create(env, with_pip=False)
+        self.data["python"] = self.stage["command"][0] = str(env / "bin/python")
+        return next((env / "lib").glob("python*/site-packages"))
+
+    def test_dotted_external_target_is_checked_without_importing_its_parent(self):
+        package = self.installed() / "example_source"
+        package.mkdir()
+        (package / "__init__.py").write_text("raise AssertionError('imported during preflight')")
+        target = package / "export.py"
+        target.write_text("VALUE = 4")
+        self.write_worker("import runpy\nVALUE = runpy.run_module('example_source.export')['VALUE']")
+        preflight(self.recipe())
+        target.unlink()
+        with self.assertRaisesRegex(PipelineError, "example_source.export"):
+            preflight(self.recipe())
+
+    def test_an_installed_package_can_import_an_adjacent_helper(self):
+        package = self.installed() / "example_suite"
+        package.mkdir()
+        (package / "__init__.py").write_text("from .bridge import VALUE")
+        (package / "bridge.py").write_text("from helper import VALUE")
+        self.write_worker("from example_suite import VALUE")
+        self.assertEqual(self.execute(), ("executed", "1"))
+        (self.pack / "unused.py").write_text("x = 7")
+        self.assertEqual(self.execute(), ("reused", "1"))
+        self.helper.write_text("VALUE = 2")
+        self.assertEqual(self.execute(), ("executed", "2"))
+        self.helper.unlink()
+        with self.assertRaisesRegex(PipelineError, "helper"):
+            preflight(self.recipe())
+
+    def test_an_installed_submodule_can_also_load_a_sibling(self):
+        package = self.installed() / "example_suite"
+        package.mkdir()
+        (package / "__init__.py").write_text("")
+        (package / "bridge.py").write_text("from helper import VALUE")
+        self.write_worker("from example_suite import bridge", "bridge.VALUE")
+        self.assertEqual(self.execute(), ("executed", "1"))
+        self.helper.write_text("VALUE = 3")
+        self.assertEqual(self.execute(), ("executed", "3"))
+
+    def test_inherited_site_packages_are_available_but_not_fingerprinted(self):
+        site = self.installed()
+        base = self.root / "base"
+        parent_site = base / "lib" / site.parent.name / "site-packages"
+        parent_site.mkdir(parents=True)
+        (parent_site / "inherited_lib.py").write_text("raise AssertionError")
+        (self.root / "env/pyvenv.cfg").write_text(f"home = {base}/bin\ninclude-system-site-packages = true\n")
+        self.write_worker("from inherited_lib import VALUE")
+        inspected = preflight(self.recipe())
+        self.assertFalse(inspected["convert"].complete)
+
+    def test_optional_import_in_an_exception_tuple_can_be_missing(self):
+        self.write_worker("try:\n    import absent_choice\nexcept (OSError, ImportError):\n    from helper import VALUE")
+        self.assertEqual(self.execute(), ("executed", "1"))
+
+    def test_alias_search_path_changes_prevent_reuse_and_allow_explicit_inputs(self):
+        extra = self.pack / "extra"
+        extra.mkdir()
+        replacement = extra / "helper.py"
+        replacement.write_text("VALUE = 2")
+        self.write_worker("import sys as runtime\nruntime.path.insert(0, " + repr(str(extra)) + ")\n"
+                          "from helper import VALUE")
+        self.assertEqual(self.execute(), ("executed", "2"))
+        self.assertEqual(self.execute(), ("executed", "2"))
+        self.helper.unlink()
+        self.stage["cache"] = False
+        self.stage["inputs"].append("$recipe_dir/extra")
+        replacement.write_text("VALUE = 3")
+        self.assertEqual(self.execute(), ("executed", "3"))
+
+    def test_a_defined_package_attribute_wins_over_an_unimported_module(self):
+        package = self.pack / "config"
+        package.mkdir()
+        (package / "__init__.py").write_text("VALUE = 4")
+        other = package / "VALUE.py"
+        other.write_text("raise AssertionError")
+        self.write_worker("from config import VALUE")
+        self.assertEqual(self.execute(), ("executed", "4"))
+        other.write_text("raise RuntimeError")
+        self.assertEqual(self.execute(), ("reused", "4"))
+
+    def test_ignore_environment_flag_does_not_hide_same_timestamp_edits(self):
+        self.stage["command"].insert(1, "-E")
+        py_compile.compile(str(self.helper), doraise=True)
+        stat = self.helper.stat()
+        self.assertEqual(self.execute(), ("executed", "1"))
+        self.helper.write_text("VALUE = 9\n")
+        os.utime(self.helper, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        self.assertEqual(self.execute(), ("executed", "9"))

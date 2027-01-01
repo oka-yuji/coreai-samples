@@ -349,12 +349,17 @@ root inside helpers. Package initializers and referenced submodules are inputs.
 A new or changed local module can shadow a library module. Check `resolved_inputs`
 and `cache` in the plan to see the files and reuse decision for each stage.
 
-Preflight inspects source syntax and checks required top-level imports without
-executing the worker, importing its helpers or running Python startup files.
+Preflight inspects source syntax and required module paths without executing the
+worker, importing its helpers or running Python startup files. It follows static
+imports through small, tracked Python libraries back to the script directory.
+When an installed dependency is too large, native or dynamic, preflight includes
+other Python files and regular packages beside the script as possible inputs.
+In that case, editing a nearby file can cause an extra run.
 Use the exact interpreter from the pinned environment. The Qwen3 exporter uses
 the environment's editable installation and checks its source location. Direct
 scripts use a fresh bytecode cache prefix in their stage scratch directory so a
 same-size edit with the previous timestamp cannot reuse old Python bytecode.
+With Python's `-E` flag, the runner supplies the prefix on the command line.
 
 Keep explicit inputs for data files, external commands, editable checkouts and
 sources discovered at runtime. An installed library outside the fingerprinted

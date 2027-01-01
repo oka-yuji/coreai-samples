@@ -308,7 +308,10 @@ def run_locked(recipe, work, *, refresh):
                     cwd = expand(stage.get("cwd", "$out"), actual)
                     child_env = {**environment, "TMPDIR": str(scratch) + "/"}
                     if code.direct:
-                        child_env["PYTHONPYCACHEPREFIX"] = str(scratch / "python-cache")
+                        prefix = str(scratch / "python-cache")
+                        child_env["PYTHONPYCACHEPREFIX"] = prefix
+                        if "-E" in command and executable.name.startswith("python"):
+                            command[1:1] = ["-X", "pycache_prefix=" + prefix]
                     execution_started = time.perf_counter()
                     print(f"{label}: executing", flush=True)
                     if shutil.disk_usage(work).free < stage.get("min_free_bytes", 0):
@@ -317,7 +320,8 @@ def run_locked(recipe, work, *, refresh):
                     row["execute_s"] = time.perf_counter() - execution_started
                     check_results(artifacts, stage["checks"])
                     artifact_inventory = outputs(stage, artifacts)
-                    if (inventory(stage, bindings) != source or host_identity(recipe, environment) != host
+                    after = checked_dependencies(stage, bindings, environment, recipe["python"])
+                    if (after != code or inventory(stage, bindings, after) != source or host_identity(recipe, environment) != host
                             or file_hash(executable) != executable_hash or engine_identity(Path(__file__).parent) != engine):
                         raise PipelineError("Inputs or toolchain changed during execution; result not cached")
                     for dependency in stage["depends"]:
