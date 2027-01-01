@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "spec": "https://github.com/oka-yuji/coreai-samples/issues/881",
+  "spec_sha256": "cc153d2f5ba930bff24546e1573f6a483923793e9fba5a14142922fca24cfdb3",
+  "conditions": [
+    {
+      "id": "AC-1",
+      "verification": "test",
+      "text": "直接起動したスクリプトが隣の補助ファイルから読む値を1から2に変えると、明示入力に加えなくても再実行して2が返る。"
+    },
+    {
+      "id": "AC-2",
+      "verification": "test",
+      "text": "間接参照やローカルパッケージの変更を検出し、無関係なファイルだけの変更では同じ工程を再利用できる。"
+    },
+    {
+      "id": "AC-3",
+      "verification": "test",
+      "text": "必要な補助ファイルが見つからないときは前段も開始せず、計画と事前検査で補助コードを実行しない。"
+    },
+    {
+      "id": "AC-4",
+      "verification": "test",
+      "text": "標準・外部ライブラリと同名のローカルファイルも追跡し、依存先を確定できない場合は古い結果を使わない。"
+    },
+    {
+      "id": "AC-5",
+      "verification": "test",
+      "text": "明示した入力、モジュール起動と実行中の入力変更の検出を維持し、失敗した工程を再利用しない。"
+    },
+    {
+      "id": "AC-6",
+      "verification": "cmd",
+      "text": "`python3 -m Tools.Conversion validate` で13登録・55定義を照合し、専用環境の `python -m unittest discover -s Tools/Conversion/tests -v` が成功する。"
+    }
+  ]
+}
