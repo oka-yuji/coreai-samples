@@ -8,7 +8,7 @@ import re
 import shutil
 from string import Template
 
-from .core.cache import dependencies
+from .core.cache import check_external, dependencies
 from .storage import PipelineError, contained, file_hash, read_json
 
 
@@ -225,18 +225,27 @@ def inspect_source(path):
         raise PipelineError(f"Empty source directory: {path}")
 
 
+def checked_dependencies(stage, variables, environment, python, paths=None):
+    code = dependencies(stage, variables)
+    executable = executable_path(expand(stage["command"][0], variables), environment)
+    if not code.direct:
+        return code
+    return check_external(code, executable, environment, python,
+                          paths if paths is not None else source_paths(stage, variables))
+
+
 def preflight(recipe):
+    inspected = {}
     variables = recipe["variables"]
     environment = runtime_environment(recipe)
     for stage in recipe["steps"]:
-        dependencies(stage, variables)
         paths = source_paths(stage, variables)
-        for path in paths:
+        code = checked_dependencies(stage, variables, environment, recipe["python"], paths)
+        inspected[stage["id"]] = code
+        for path in set(paths) | code.files:
             inspect_source(path)
-        command = expand(stage["command"], {**variables, **{d: "/dependency/" + d for d in stage["depends"]},
-                                            "out": "/stage/output", "scratch": "/stage/scratch"})
-        executable_path(command[0], environment)
         if "cwd" in stage and stage["cwd"] not in ("$out", "$" + "{out}") and not Path(expand(stage["cwd"], variables)).is_dir():
             raise PipelineError(f"Working directory is unavailable: {stage['cwd']}")
     if recipe["python"]:
         executable_path(recipe["python"], environment)
+    return inspected

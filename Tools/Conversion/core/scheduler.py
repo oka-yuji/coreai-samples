@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 from .registry import ROOT, TOOL, regular
-from .cache import dependencies
+from .cache import module_dependencies
 from ..components.workspace import default_lock
 from ..storage import PipelineError, directory_lock
 
@@ -71,7 +71,7 @@ def affected(models, paths):
             for root in locations(model):
                 modules = [root] if root.is_file() else root.rglob("*.py")
                 for module in modules:
-                    refs = dependencies({"command": [str(module)]}, {"repo": str(ROOT)})
+                    refs = module_dependencies(module, ROOT)
                     if not refs.complete or refs.files.intersection(paths):
                         selected.add(model.id)
                         break
