@@ -153,6 +153,14 @@ class DirectImportTests(unittest.TestCase):
         (self.pack / "leaf.py").write_text("VALUE = 20")
         self.assertEqual(self.execute(), ("executed", "20"))
 
+    def test_the_parent_directory_can_be_reached_by_an_alias(self):
+        alias = self.root / "alias"
+        alias.symlink_to(self.pack, target_is_directory=True)
+        self.stage["command"][1] = str(alias / "worker.py")
+        self.assertEqual(self.execute(), ("executed", "1"))
+        self.helper.write_text("VALUE = 8")
+        self.assertEqual(self.execute(), ("executed", "8"))
+
     def test_relative_entry_uses_its_working_directory_and_does_not_follow_links(self):
         self.stage.update(command=[sys.executable, "worker.py", "$out"], cwd="$recipe_dir")
         self.assertEqual(self.execute(), ("executed", "1"))

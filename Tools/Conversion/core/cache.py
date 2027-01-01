@@ -119,7 +119,8 @@ def entry_points(stage, variables, tool):
         if not path.is_absolute() and cwd.is_absolute():
             path = cwd / path
         if path.is_absolute() and not any(v in {"-I", "-P"} for v in command[:index]):
-            yield path, path.parent
+            parent = path.parent.resolve()
+            yield parent / path.name, parent
         return
 
 
