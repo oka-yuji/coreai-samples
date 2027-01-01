@@ -7,7 +7,6 @@ import sys
 
 from .components.workspace import default_lock
 from .core import catalog, scheduler
-from .core.cache import dependencies
 from .core.pipeline import Workflow, bind
 from .core.registry import ROOT, lookup, registered
 from .core.scaffold import initialize
@@ -154,12 +153,12 @@ def dispatch(args):
     if args.action == "plan":
         if args.refresh:
             raise PipelineError("--refresh is only available for run")
-        preflight(recipe)
+        inspected = preflight(recipe)
         stages = []
         for stage in recipe["steps"]:
             values = {**recipe["variables"], **{d: f"<artifact:{d}>" for d in stage["depends"]},
                       "out": "<new-stage-output>", "scratch": "<temporary>"}
-            code = dependencies(stage, recipe["variables"])
+            code = inspected[stage["id"]]
             inputs = set(source_paths(stage, recipe["variables"])) | code.files
             stages.append({**expand(stage, values), "cache": stage["cache"] and code.complete,
                            "resolved_inputs": [str(p) for p in sorted(inputs)]})

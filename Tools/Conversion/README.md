@@ -341,11 +341,32 @@ Successful scratch directories are removed before publication.
 No source model, previous experiment, global HF reference or published bundle is
 intentionally rewritten by the runner.
 
-For Python steps in Tools/Conversion, the runner also follows local static imports,
-including relative and transitive references. Recognized dynamic imports disable
-reuse for the step. Keep data files, external programs, editable checkouts and
-runtime-discovered sources explicit in inputs. If they cannot be bounded, set
-`cache` to false. The first run after an engine change computes fresh keys.
+For Python steps in Tools/Conversion, the runner follows local static imports,
+including relative and transitive references. When a recipe runs
+`$python $recipe_dir/worker.py`, ordinary imports such as `from helper import VALUE`
+are resolved from the script's directory. The same directory remains the search
+root inside helpers. Package initializers and referenced submodules are inputs.
+A new or changed local module can shadow a library module. Check `resolved_inputs`
+and `cache` in the plan to see the files and reuse decision for each stage.
+
+Preflight inspects source syntax and required module paths without executing the
+worker, importing its helpers or running Python startup files. It follows static
+imports through small, tracked Python libraries back to the script directory.
+When an installed dependency is too large, native or dynamic, preflight includes
+other Python files and regular packages beside the script as possible inputs.
+In that case, editing a nearby file can cause an extra run.
+Use the exact interpreter from the pinned environment. The Qwen3 exporter uses
+the environment's editable installation and checks its source location. Direct
+scripts use a fresh bytecode cache prefix in their stage scratch directory so a
+same-size edit with the previous timestamp cannot reuse old Python bytecode.
+With Python's `-E` flag, the runner supplies the prefix on the command line.
+
+Keep explicit inputs for data files, external commands, editable checkouts and
+sources discovered at runtime. An installed library outside the fingerprinted
+environment or declared inputs, detected dynamic imports and changes to the
+Python search path can disable reuse. Static inspection does not emulate custom
+import hooks or arbitrary launchers. Set `cache` to false for any other step whose
+dependencies are not fully known. The first run after an engine change computes fresh keys.
 Previously published objects remain in place. External commands
 must not read undeclared changing files, clock/random state without fixed seeds,
 unrecorded services or hidden working-directory configuration. Declare those inputs

@@ -22,7 +22,6 @@ def main():
     destination = args.out / contract["output_name"]
     if destination.exists():
         raise FileExistsError(destination)
-    sys.path.insert(0, str(upstream / "python/src"))
     with pinned_hub(snapshot, contract):
         import coreai_models
         if not Path(coreai_models.__file__).resolve().is_relative_to(upstream / "python/src"):

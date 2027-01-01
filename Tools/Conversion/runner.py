@@ -16,7 +16,7 @@ import uuid
 
 from .core.cache import dependencies, engine_identity
 from .core.reporting import save_report
-from .recipe import executable_path, expand, preflight, runtime_environment, source_paths
+from .recipe import checked_dependencies, executable_path, expand, preflight, runtime_environment, source_paths
 from .storage import (
     PipelineError, ProcessCleanupError, blocked_signals, check_results, cleanup_failure, contained, digest, directory_lock, file_hash,
     read_json, tree_hash, write_json,
@@ -225,10 +225,10 @@ def cached_object(work, key):
 
 
 def run(recipe, work_dir, *, lock_dir=None, refresh=False):
-    preflight(recipe)
+    inspected = preflight(recipe)
     work = Path(work_dir).resolve()
     for stage in recipe["steps"]:
-        for source in source_paths(stage, recipe["variables"]):
+        for source in set(source_paths(stage, recipe["variables"])) | inspected[stage["id"]].files:
             if source.resolve().is_relative_to(work) or work.is_relative_to(source.resolve()):
                 raise PipelineError("Work directory and source inputs must not overlap")
     needs_machine_lock = any(s["heavy"] for s in recipe["steps"])
@@ -263,7 +263,7 @@ def run_locked(recipe, work, *, refresh):
         for stage in recipe["steps"]:
             label = stage["id"]
             stage_started = time.perf_counter()
-            code = dependencies(stage, bindings)
+            code = checked_dependencies(stage, bindings, environment, recipe["python"])
             if not code.complete:
                 stage = {**stage, "cache": False}
             source = inventory(stage, bindings, code)
@@ -285,7 +285,7 @@ def run_locked(recipe, work, *, refresh):
             object_dir = cached_object(work, key)
             row = {"id": label, "role": stage["role"], "key": key, "status": "running"}
             if not code.complete:
-                row["cache_disabled"] = "dynamic_import"
+                row["cache_disabled"] = code.reason
             report["stages"].append(row)
             save_report(report_path, report)
             with directory_lock(work / "locks" / key, {"run": identifier, "stage": label}):
@@ -307,6 +307,11 @@ def run_locked(recipe, work, *, refresh):
                     command[0] = str(executable)
                     cwd = expand(stage.get("cwd", "$out"), actual)
                     child_env = {**environment, "TMPDIR": str(scratch) + "/"}
+                    if code.direct:
+                        prefix = str(scratch / "python-cache")
+                        child_env["PYTHONPYCACHEPREFIX"] = prefix
+                        if "-E" in command and executable.name.startswith("python"):
+                            command[1:1] = ["-X", "pycache_prefix=" + prefix]
                     execution_started = time.perf_counter()
                     print(f"{label}: executing", flush=True)
                     if shutil.disk_usage(work).free < stage.get("min_free_bytes", 0):
@@ -315,7 +320,8 @@ def run_locked(recipe, work, *, refresh):
                     row["execute_s"] = time.perf_counter() - execution_started
                     check_results(artifacts, stage["checks"])
                     artifact_inventory = outputs(stage, artifacts)
-                    if (inventory(stage, bindings) != source or host_identity(recipe, environment) != host
+                    after = checked_dependencies(stage, bindings, environment, recipe["python"])
+                    if (after != code or inventory(stage, bindings, after) != source or host_identity(recipe, environment) != host
                             or file_hash(executable) != executable_hash or engine_identity(Path(__file__).parent) != engine):
                         raise PipelineError("Inputs or toolchain changed during execution; result not cached")
                     for dependency in stage["depends"]:
